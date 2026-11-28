@@ -53,6 +53,21 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
      - Test 14 overnight again with the fix.
      - Seen, not changed: a session every room left plays on unheard to its end;
        gmrender re-sends its UPnP volume on every Play.
+     - **Later on 2026-11-28, test 13 on the host** (BubbleUPnP on room 1,
+       tutonaut on room 2, the same album queued in both): tracks 01–07 passed in
+       sync. Stream linger verified (`dms_streams` follows the helpers, 0 at the end).
+       - Track 08: room 2 fell out of the session (helper 5 s to be ready, gmrender
+         gave up after 3 s). Fixed: gmrender waits 15 s (fork `85add42`).
+       - From track 09: my container `make dlna-build` mid-test broke the host's
+         `target/dlna` (absolute helper link). Fixed: relative link. **Never build
+         into `target/dlna` while a host test runs.**
+       - **Before the rerun:** `make dlna-build` on the host (gmrender's install
+         has container paths now), restart dms and both gmrenders.
+     - Findings 1–10 with solutions: `docs/dlna-tests.md`, "Findings". The volume
+       solution (finding 6) is agreed, for later.
+     - **Following a room to the next track** (finding 8): designed in
+       `docs/dlna.md`, not built. The user decides later whether and when; the
+       current state is acceptable for now.
 
      State at the end of 2026-11-27 (details: `docs/dlna.md` status and PoC steps,
      `docs/dlna-tests.md` "Where we stand"):
@@ -88,7 +103,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `7c44a4b`,
-       gmrender, both on `aanno/fixes`), then this repo.
+       gmrender `85add42`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
