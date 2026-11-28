@@ -400,6 +400,151 @@ Licenses: gmrender is GPL-2.0-or-later (the source headers). Loading the GPL-3.0
 `snapsrc` into it is compatible; the combination is GPL-3.0. dms is BSD-3-Clause and
 does not link anything of ours (it talks to the daemon over a socket).
 
+## Following a room to the next track (design, not built)
+
+Status: **design only** (2026-11-28). Whether and when to build it is open. The
+current state is acceptable for now. The problem is in `dlna-tests.md`, "Findings"
+8.
+
+### The problem
+
+A session is one track. At its end, each renderer asks *its own* control point
+for the next one. Room 1's control point (BubbleUPnP, with the album queued) goes
+on. Room 2 was joined by a second control point without that queue, so it stops.
+Plain DLNA control points know nothing about other rooms, so they can't fix this.
+
+Today's workaround is the same queue on both control points (test 13). It works,
+but a skip or reorder on one control point splits the rooms.
+
+### The idea
+
+Room 2 follows room 1, the way Snapcast groups rooms anyway: the server moves the
+listeners of the ended session onto the next one.
+
+1. **The leader:** a room that asks for the next item soon after its session ended.
+   Its control point picked the track.
+2. **Followers:** the session's other rooms that haven't asked for anything else
+   since it ended.
+3. **dms moves the followers** to the new session's stream (`Group.SetStream`)
+   before it answers the leader. The new session starts paused, and the leader's
+   Play starts it for everybody, so the rooms start together.
+4. **A follower's gmrender stays in the session for a while** after it ended. When
+   the server moves it to another stream, it plays along and tells its control
+   point what it plays now.
+
+A room's own choice always wins. If room 2's control point sends an item, room 2
+plays that, as today, and it's no follower any more.
+
+### Who is in a session: the client id
+
+dms needs to know which Snapcast client belongs to which renderer. IP addresses
+aren't enough: two rooms can run on one machine (as in test 13).
+
+- **snapsrc** gets a read-only property `client-id`: the id it gives the Snapcast
+  server (host id or MAC, plus `#<instance>`). It is known once the element runs.
+  For the negotiation, before playback, gmrender gets it from a snapsrc instance
+  made for that purpose, or from the last session.
+- **gmrender** sends it with the negotiation: `Snapcast-Client-Id: <id>` on the
+  `HEAD` and `GET`. It's an optional header; a server that doesn't know it ignores
+  it.
+- **dms** records the client ids that asked for each session: its participants.
+
+### dms
+
+- **When a session ended:** the helper prints `end of the track` at the end of the
+  file. dms already reads its output, so it notes the time per session.
+- **The rule, on a GET from client X for item B:**
+  1. X's last session A ended less than the follow window ago (30 s; BubbleUPnP
+     took up to 6 s to send the next track in test 12).
+  2. The followers are A's participants other than X that haven't asked dms for
+     anything since A ended.
+  3. dms opens B's session, as today.
+  4. For each follower whose group still plays A's stream, dms sends
+     `Group.SetStream(group, B's stream)` over the JSON-RPC control port. dms
+     takes the port from `-snapcastStream`'s `control=`.
+  5. dms answers X.
+- **JSON-RPC in Go:** `Server.GetStatus` (groups and their clients) and
+  `Group.SetStream`, over TCP. A few dozen lines; dms stays pure Go. It could sit
+  behind the `SessionFeeder` interface (a method `Move(from, to string, clients
+  []string)`), so that another feeder can do it its own way.
+- **A switch:** `-snapcastFollow` (default on), to turn it off.
+- **The item's URL for the follower:** the helper publishes it in the stream's
+  metadata, as `url`: dms passes `--item-url <the /res URL>` to the helper. A
+  follower reports that URL to its control point.
+
+### snapsrc and the engine
+
+- **Follow the group's stream.** Today the session follows the stream named in
+  the URI. Instead, it follows whatever stream its group plays:
+  - on `Group.OnStreamChanged` for its group, or a `Server.OnUpdate` showing
+    another `stream_id`, it switches to that stream's properties;
+  - after a reconnect it rejoins the stream it last played, not the URI's.
+
+  The audio needs no change: the Snapcast server sends the new stream on the same
+  client connection, in sync with the leader.
+- **The `snapcast-session` message** gets a field `stream` (the stream it follows
+  now) and `url` (from the stream's metadata, if any).
+- Tests in `client/session.rs` (a move, then properties of the new stream; a
+  reconnect after a move), and a snapsrc integration test with two streams.
+
+### gmrender
+
+- **At the end of a session with no next URI:** today gmrender reports STOPPED and
+  leaves (playbin to READY). In follow mode, it reports STOPPED to UPnP (so a
+  control point with a queue still moves on), but it **stays connected** for the
+  follow window (30 s): playbin keeps playing silence.
+- **If the server moves it within the window:** when snapsrc reports another
+  `stream` that is playing, gmrender follows:
+  - `TransportState` PLAYING;
+  - `AVTransportURI` and `CurrentTrackURI`: the item's URL from `url`, never the
+    session URI (as today);
+  - `CurrentTrackMetaData`: title and duration from the session;
+  - position, pause, seek and volume as for any session.
+- **Otherwise:** after the window, it leaves, as today.
+- **Its own control point always wins:** a `SetAVTransportURI` or Stop ends
+  following at once.
+- **A switch:** `--snapcast-follow` (default on with `--snapcast-sessions`).
+
+### Cases
+
+| Case | What happens |
+|---|---|
+| Room 1 (queue) at the end of A; room 2 has no queue | Room 1 asks for B; dms moves room 2 to B; both start with room 1's Play |
+| Both rooms have the same queue | Room 1 asks for B and moves room 2. Room 2 then asks for B itself and is already in it. Nothing changes |
+| Room 2's queue has C | If room 2 asks for C first, it isn't a follower. If room 1 asks first, room 2 is moved to B, then its own request takes it to C. Its own choice wins either way |
+| Room 1 stops (Stop) during A | Room 1 leaves; room 2 plays A to its end. Nobody asks for a next item, so room 2 stops after the window |
+| The leader's control point needs longer than the window | No move; room 2 stops, as today |
+| A room's control point is BubbleUPnP and sees its renderer play a track it didn't send | BubbleUPnP shows the new URI from the event. It may treat it as playback started elsewhere. To check in a test |
+| Both rooms ask for different items at the same moment | Each is the other's follower only if it asked for nothing since A ended: whoever asks second has asked, so it isn't moved |
+
+### Alternatives considered
+
+- **One stream per group of rooms, not per item:** dms feeds the leader's next file
+  into the same stream, so followers just stay. But the session is then no longer
+  "the item": a room joins an item by asking for it (decided 2026-11-24), and
+  dms can't tell who leads which stream without the same client ids. Rejected.
+- **Renderers talking to each other:** gmrender instances coordinating over the
+  LAN. That duplicates what the Snapcast server already does (groups, streams).
+  Rejected.
+- **Moving rooms by hand in Snapweb:** works today, but per track, since every
+  track is a new stream. Not a solution.
+- **A control point that drives several renderers:** right in principle, but
+  needs a new control point. The design above works with any control point.
+
+### What it would take
+
+| Where | Change |
+|---|---|
+| engine `client/session.rs`, snapsrc | Follow the group's stream; `client-id` property; `stream` and `url` in the message; tests |
+| `session-sender` | `--item-url`, published as the stream's metadata `url` |
+| dms (fork) | Participants per session, the end time, the follow rule, JSON-RPC `Group.SetStream`, `-snapcastFollow`; tests with a fake control port |
+| gmrender (fork) | `Snapcast-Client-Id` header; stay in the session after its end; follow a move; report URI and metadata; `--snapcast-follow` |
+| `dlna-snapcast-protocol.md` | The optional header and the follow behaviour, for other implementers |
+| `dlna-tests.md` | A test: BubbleUPnP plays an album on room 1; room 2 joins one track from tutonaut and follows the album |
+
+About a day of work, most of it in gmrender (the states around the end of a
+session) and in testing.
+
 ## Video with the audio split off (later)
 
 The media server offers the video (HTTP), and its audio track as a Snapcast session.
@@ -497,9 +642,9 @@ move into a repo of its own.
    point, or are moved with a Snapcast controller. (`dlna-tests.md`, "Findings"
    3.)
 5. **A joined room follows to the next track?** Today a room joined by a second
-   control point stops at the end of the track. Proposed: dms moves a session's
-   other listeners to the next session of its leading room, and gmrender follows
-   when its own control point has nothing next. (`dlna-tests.md`, "Findings" 8.)
+   control point stops at the end of the track. Designed (2026-11-28, "Following a
+   room to the next track"), not built; whether and when is open. (`dlna-tests.md`,
+   "Findings" 8.)
 
 Answered:
 

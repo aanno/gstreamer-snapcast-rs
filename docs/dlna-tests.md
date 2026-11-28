@@ -245,8 +245,10 @@ details are in the tests named.
      - **It works with BubbleUPnP and tutonaut** (2026-11-28, test 13), after a
        glitch in tutonaut's queue at the first change (finding 4). Two BubbleUPnP
        instances should work the same way; not tried yet.
-   - **Solution, later: room 2 follows room 1.** It needs changes in dms and in
-     gmrender:
+   - **Solution, designed, not built: room 2 follows room 1.** The full design is in
+     `docs/dlna.md`, "Following a room to the next track". Whether and when to
+     build it is open; the current state is acceptable for now (the user,
+     2026-11-28). In short, it needs changes in dms and in gmrender:
      1. **dms:** when a renderer asks for the next item right after its session
         ended, dms moves that session's other listeners to the new session. It
         does that through the Snapcast server (`Group.SetStream`), the way
