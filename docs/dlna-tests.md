@@ -605,29 +605,32 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          room that is too quiet may have a low one saved (seen: 0.0009, about
          −61 dB). Raise it once in pwvucontrol.
       4. **With PipeWire's own tools** (WirePlumber 0.5; check with
-         `wpctl --version`). **Tried 2026-11-28 (WirePlumber 0.5.19): turning
-         off `node.stream.restore-target` didn't help.** At the next track both
-         rooms went to the default output (pwvucontrol: "Default (…)"), though
-         each asked for its device. So the requested device isn't honoured at
-         all, and the saved route only came on top. Then, with the setting
-         back on, `move_room` moved both rooms, but the next track went to the
-         default again. Probes: `gst-launch-1.0 audiotestsrc ! pulsesink
-         device=<eMeet>`, `paplay -d <eMeet>` and `pw-play --target <eMeet>`
-         all played on the default. So **no client on that host gets the
-         output it asks for**, whether PulseAudio or native PipeWire: the cause
-         is in WirePlumber or its configuration, not in gmrender. Still open
-         (next: `wpctl settings`, the config files under
-         `~/.config/wireplumber`, the WirePlumber journal, `pw-link -l`).
-         Side notes: a stream moved to the output that is the default anyway
-         shows as "Default (…)" in pwvucontrol (presumably "follow the
-         default"). `paplay` and `pw-play` started with a saved volume of 0.
+         `wpctl --version`). Host, 2026-11-28 (WirePlumber 0.5.19):
+         - **pwvucontrol's "Default (…)" is misleading.** It shows "Default"
+           for a stream unless an output was set on it afterwards (a move, a
+           saved route), whatever device the stream itself asked for. A probe
+           `audiotestsrc ! pulsesink device=<loopback card>` showed "Default"
+           but was linked to the loopback card (`pw-link -l`). So check the
+           real link: `pactl list short sink-inputs` (2nd column: the sink's
+           number) or `pw-link -l`, not pwvucontrol's label. (A first reading
+           from pwvucontrol made it look as if no client got its device. That
+           was wrong.)
+         - **The cause of the swap** is the saved route (step 3): with
+           `node.stream.restore-target` on (WirePlumber's default), a route once
+           picked by hand wins over the device on gmrender's command line.
+           With it off, each room should get its own device. **To be verified**
+           with `pactl` over several tracks.
+         - Side notes: a stream moved to the output that is the default anyway
+           is saved without a target (it follows the default). `paplay` and
+           `pw-play` started with a low saved volume (`node.stream.restore-props`).
          - See the rooms and their links: `wpctl status` (the rooms are
            listed under "Streams"), `wpctl inspect <id>` (its properties,
            `target.object`). `pw-metadata -n default` lists the `target.object`
            entries that WirePlumber's restore wrote for the streams. As
            far as known, such an entry wins over the stream's own
            `target.object`, which would explain the swap.
-         - **Turn off the saved outputs** (didn't help, see above). The setting
+         - **Turn off the saved outputs, so that the requested device wins**
+           (the likely fix, see above). The setting
            `node.stream.restore-target` does this. While WirePlumber
            runs (until it restarts):
 
