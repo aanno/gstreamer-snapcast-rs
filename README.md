@@ -14,7 +14,7 @@ The plugins embed the Snapcast server and client engines from
 ```text
 sender:    pipewiresrc ! audioconvert ! audioresample ! snapsink stream=desktop
                                                           │  (Snapcast TCP, port 1704)
-receiver:  snapsrc host=sender ! audioconvert ! audioresample ! pipewiresink
+receiver:  snapsrc host=sender ! audioconvert ! audioresample ! autoaudiosink
 ```
 
 All `snapsink` elements of a user share one Snapcast server per port, also across
@@ -42,7 +42,8 @@ When not to use it: a plain receiver (e.g. a Raspberry Pi on an amplifier) is si
 `snapserver`. Pros and cons, the comparison with snapcast-rs, licence (GPL-3.0) and
 publishing: [docs/architecture.md](docs/architecture.md).
 
-> **Status (2026-11-22): prototype evaluated with a go; shared server daemon done.**
+> **Status (2026-11-28): prototype evaluated with a go; shared server daemon done; DLNA
+> proof of concept plays two rooms in sync.**
 > `snapsink → server → snapsrc` works for `pcm` and `flac`, and interoperates with the C++
 > Snapcast in both directions (`snapsink` → `snapclient`, `snapserver` → `snapsrc`;
 > `make test-interop`). Measured on a loopback sound card, receivers play within about
@@ -52,19 +53,33 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >
 > - **Server:** pipelines of a user share one server per port through the daemon
 >   `gst-snapcast-daemon` (started by the first `snapsink`, one per user, ends 5 s after
->   the last; reconnects after a crash); several streams per server; `mode=embedded`
->   (and the fallback without the daemon) keeps the server in the pipeline's process.
+>   the last; reconnects after a crash); several streams per server; a released stream
+>   is removed after 60 s (`--stream-linger-secs`); `mode=embedded` (and the fallback
+>   without the daemon, which now warns) keeps the server in the pipeline's process.
 > - **Control:** the Snapcast JSON-RPC API and Snapweb (`control-port`, `http-port`,
 >   `snapweb-dir`; opt-in), track tags as stream metadata, Snapweb's player buttons as a
 >   bus message (`controls`).
 > - **Receiver:** `snapsrc` finds a sender via mDNS, reconnects after a server restart,
->   applies the server's volume and mute, and outputs silence (GAP buffers) on a
->   continuous timeline while nothing is sent.
+>   applies the server's volume and mute (with the C++ snapclient's volume curve), and
+>   outputs silence (GAP buffers) on a continuous timeline while nothing is sent. It
+>   plays `snapcast-tcp://host/stream?control=port` URIs (`playbin` picks it) and
+>   follows and controls that stream as a shared session.
+> - **DLNA/UPnP (proof of concept, `docs/dlna.md`):** forks of the media server dms and
+>   the renderer gmrender-resurrect (submodules under `dlna/`). A renderer asks the
+>   media server for a Snapcast session on the item's ordinary URL (HTTP content
+>   negotiation, `docs/dlna-snapcast-protocol.md`), so control points such as
+>   BubbleUPnP need no changes. Rooms that play the same item join one session, and
+>   pause, seek and the end of the track act on all of them. On the host, two rooms
+>   played seven tracks of an album in sync, each from its own control point
+>   (`docs/dlna-tests.md`, test 13, with findings and designs for what's next).
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
 > in-browser player is not supported; `snapsrc` wanders by ±1.5…3 ms in some runs;
-> Android is not built yet. State, decisions, known limitations and the plan:
+> Android is not built yet; in the DLNA PoC a joined room doesn't follow to the next
+> track by itself (designed, not built). PipeWire ideas and open `pipewiresink`
+> questions: [docs/pipewire.md](docs/pipewire.md). State, decisions, known limitations
+> and the plan:
 > [docs/claude/memory.md](docs/claude/memory.md); architecture:
 > [docs/architecture.md](docs/architecture.md); the shared server:
 > [docs/shared-server.md](docs/shared-server.md); the evaluation of the prototype (F1–F5,

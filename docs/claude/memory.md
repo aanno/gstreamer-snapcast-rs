@@ -318,6 +318,28 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
 4. **Next candidates** (the user's choice): the wander experiment (Open items); upstream
    PRs for the fork commits (now 15, including runtime streams and the `auth` feature).
 
+5. **Upstream plan** (2026-11-28, with the user):
+   - **snapcast-rs:** PRs for the fork commits (15, including runtime streams and the
+     `auth` feature) to `metaneutrons/snapcast-rs`, one per change.
+   - **gmrender-resurrect and dms:** `docs/dlna.md`, "Offering the changes upstream".
+     Ask the maintainers first (an issue), then small PRs, one idea each, off by
+     default, without Snapcast in the general parts. Order:
+     1. the gmrender **relay** (useful for classic DLNA; not built yet);
+     2. small fixes: the locale fix in gmrender, dms's non-Snapcast fixes;
+     3. dms's negotiation plus feeder in a general form ("a configured type gets a
+        URL from a configured command");
+     4. the session-aware gmrender output only if upstream wants Snapcast support.
+        Otherwise it stays in the fork.
+   - Before any PR: the forks pushed, and the PoC state tested on the host.
+6. **PipeWire** (2026-11-28, `docs/pipewire.md`, ideas, nothing decided):
+   - `snapsrc` pushes the session's title and artist as tags, so pwvucontrol shows
+     the track (small);
+   - host tests 11–13 for `pipewiresink`. The hang on stop was seen only in the
+     devcontainer, and `adjust-sink` leaves it at `slave-method=none`;
+   - a PipeWire sink node per Snapcast stream: first a virtual sink plus
+     `pipewiresrc` (a script), maybe later a native node in the daemon (the timing
+     would have to be done again).
+
 **After that** (not scheduled): upstream PRs for the fork commits; finishing `snapsink`
 (L6, Android build and CI); infrastructure (CI, packaging); L11 if a WebSocket audio client
 must work; a longer F1 listening session.

@@ -375,6 +375,33 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     Note dropouts, drift you can hear, and the daemon's memory over time
     (`ps -o rss= -C gst-snapcast-da`). This also feeds the open snapsrc wander item
     (`docs/claude/memory.md`).
+11. **`pipewiresink` stops cleanly?** (2026-11-28, `docs/pipewire.md` section 2.) The
+    hang on stop was only seen in the devcontainer. On the host:
+
+    ```sh
+    for i in $(seq 10); do
+        timeout 10 gst-launch-1.0 -q audiotestsrc num-buffers=100 ! pipewiresink; echo "run $i: exit $?"
+    done
+    ```
+
+    Exit 0 every time means it stops; exit 124 is a hang (the timeout killed it).
+    Then gmrender with `--gstout-audiosink pipewiresink` (DLNA setup) over five
+    tracks: each track change stops and starts the sink.
+12. **`snapsrc` into `pipewiresink` by ear.** Two receivers on one sender (`SRC=ticks`):
+    one with `pulsesink`, one with `pipewiresink`, for half an hour, then again with
+    `pipewiresink slave-method=resample`:
+
+    ```sh
+    make listen-send SRC=ticks
+    make listen-recv SINK=pulsesink
+    make listen-recv SINK=pipewiresink                   # then: SINK="pipewiresink slave-method=resample"
+    ```
+
+    The ticks should stay one click. Note whether an echo grows (drift), and any
+    clicks or dropouts. `snapsrc` leaves `pipewiresink` at `slave-method=none`.
+13. **Measured through PipeWire** (only if 11 and 12 make `pipewiresink` worth it):
+    the aloop timing tests with PipeWire in between. This needs the tests to take a
+    sink that targets the loopback card through PipeWire. Not built yet.
 
 ## Gotchas
 

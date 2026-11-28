@@ -577,9 +577,11 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
         `audiotestsrc`; `docs/testing-devcontainer.md`, and a gotcha row in
         `docs/testing-host.md`). It's not verified with the host's PipeWire. gmrender
         stops its pipeline at every track, so a hang would stop the room.
-      - `snapsrc` tunes the sink's sync properties (`adjust-sink`). `pulsesink` has
-        the ones `alsasink` has, and `pipewiresink` hasn't
-        (`docs/testing-host.md`). With two outputs, the rooms can't be
+      - `snapsrc` tunes the sink's rate matching (`adjust-sink`: `slave-method`
+        from `skew` to `resample`). `pulsesink` works like `alsasink` there.
+        `pipewiresink` only has `none` (its default) and `resample`, so `snapsrc`
+        leaves it at `none`, which is untested (`docs/pipewire.md`, host tests
+        11–13). With two outputs, the rooms can't be
       compared by ear as one sound. Listen to each output, or put them side by
       side.
     - **Terminal 4 (optional), tutonaut** as the second control point:
