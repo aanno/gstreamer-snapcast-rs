@@ -583,12 +583,27 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
 
          If `target.object` and the sink (`Sink:`/`Ziel:`, the number from
          `pactl list short sinks`) disagree, move each room once to its own
-         output. WirePlumber then saves that output, and the next tracks keep
-         it:
+         output (or in pwvucontrol). WirePlumber then saves that output, and
+         the next tracks keep it. The sink input's number changes with every
+         track (a new stream each), so look it up by the room's name:
 
          ```sh
-         pactl move-sink-input <sink input number> <sink name>   # or move it in pwvucontrol
+         move_room() {  # move_room "<room name>" <sink name>
+           id=$(LC_ALL=C pactl list sink-inputs | awk -v app="$1" '
+             /^Sink Input #/ { id = substr($3, 2) }
+             index($0, "application.name = \"" app "\"") { print id }')
+           [ -n "$id" ] && pactl move-sink-input "$id" "$2" && echo "$1: #$id -> $2"
+         }
+         move_room "room 1" alsa_output.usb-eMeet_Tech_eMeet_M0_000000000012-00.mono-fallback
+         move_room "room 2" alsa_output.pci-0000_01_00.1.hdmi-stereo
          ```
+
+         The saved state is in `~/.local/state/wireplumber/stream-properties`,
+         one line per room (`Output/Audio:application.name:room\s1=…`), with
+         the `target` and also a saved **stream volume** (`channelVolumes`).
+         That volume applies on top of the Snapcast volume at every track: a
+         room that is too quiet may have a low one saved (seen: 0.0009, about
+         −61 dB). Raise it once in pwvucontrol.
 
       gmrender logs `Setting audio sink-pipeline to …` at startup. Use
       `pulsesink`, not `pipewiresink`, for two reasons:
