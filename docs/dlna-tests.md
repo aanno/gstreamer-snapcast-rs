@@ -631,11 +631,11 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
 
            | What | PulseAudio tools | PipeWire tools |
            |---|---|---|
-           | List the outputs | `pactl list short sinks` | `wpctl status` ("Audio", "Sinks"; `*` marks the default). The name for `target-object`: `wpctl inspect <id> \| grep node.name` |
+           | List the outputs | `pactl list short sinks` | `wpctl status -n` ("Audio", "Sinks"; `*` marks the default). It shows the `node.name`s, which are the same names `pactl` shows: pipewire-pulse uses them as the sink names |
            | Give a room its output | `pulsesink device=<name> client-name="room 1"` | `pipewiresink target-object=<node.name> client-name="room 1"` (untested on the host, see below) |
            | Which output a room plays on | `pactl list short sink-inputs` (2nd column) | `pw-link -l` (the room's `output_FL` and what it links to), or `wpctl status` ("Streams") |
            | Move a room | `pactl move-sink-input`, `move_room` (step 3) | `pw-metadata <stream id> target.object <node.name>` (what pwvucontrol does; probably saved like a move there) |
-           | A room's volume | `pactl set-sink-input-volume <n> 50%` | `wpctl set-volume <stream id> 0.5` |
+           | A room's volume | `pactl set-sink-input-volume <n> 50%` | `wpctl get-volume <id>`, `wpctl set-volume <id> 0.5`. wpctl takes the object's number (or `@DEFAULT_AUDIO_SINK@`), not a name. Sinks, sources and streams have numbers: a room is under "Streams" while it plays, with a new number every track |
            | The saved routes and volumes | — | `wpctl settings node.stream.restore-target`, `node.stream.restore-props`; the file `~/.local/state/wireplumber/stream-properties` |
 
            Don't trust pwvucontrol's "Default (…)" (above); `pw-link -l` shows the
