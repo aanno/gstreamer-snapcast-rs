@@ -9,7 +9,7 @@ frozen; the evaluation in [../evaluation.md](../evaluation.md).
 
 Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prepared).
 
-## Resume here (2026-11-28)
+## Resume here (2026-11-28, end of day)
 
 1. **The feasibility prototype is done: go** (user, 2026-11-22, agreeing to
    `docs/evaluation.md`). F1–F5 met; F1 and F2 with caveats (see Open items).
@@ -67,7 +67,23 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        solution (finding 6) is agreed, for later.
      - **Following a room to the next track** (finding 8): designed in
        `docs/dlna.md`, not built. The user decides later whether and when; the
-       current state is acceptable for now.
+       current state is acceptable for now. Three ways are written up there:
+       - the follow design (dms moves followers; gmrender stays and follows);
+       - **the relay in gmrender** (the user's idea, liked as "in line with DLNA"):
+         the leader forwards URIs, Play and Stop to other renderers. Followers by
+         name, all discovered ("party mode"), a pattern, or later at run time. It
+         is separable from the Snapcast changes, useful for classic DLNA too, and
+         the first upstream PR candidate;
+       - Snapweb's groups as follow groups.
+     - **Snapweb isn't served in the DLNA setup** (the helper asks for JSON-RPC
+       only). Finding 11: snapsrc joins by setting its *group's* stream, so
+       Snapweb-grouped rooms would drag each other. Decide before offering
+       Snapweb.
+     - **Upstream plan** (`docs/dlna.md`, "Offering the changes upstream"): an
+       issue first, then small PRs, one idea each, off by default, Snapcast-free
+       where possible. The relay goes first. The session-aware gmrender output
+       stays in the fork. dms's negotiation and feeder are offered in a general
+       form ("a configured type gets a URL from a configured command").
 
      State at the end of 2026-11-27 (details: `docs/dlna.md` status and PoC steps,
      `docs/dlna-tests.md` "Where we stand"):

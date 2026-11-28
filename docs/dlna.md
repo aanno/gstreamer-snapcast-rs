@@ -576,11 +576,18 @@ relay only decides *what* each room plays:
 - **On the command line:** `--relay-to <name or description URL>`, repeatable.
   This is the first step: a standing group ("the kitchen plays what the living
   room plays").
-- **Discovery** (SSDP, with libupnp's control point API) only resolves a friendly
-  name to its address, and follows it when the address changes. It doesn't say who
-  belongs to the group; that stays configured.
-- **Later, perhaps:** a group set at run time. That would be a custom UPnP action
-  (no control point offers it), or Snapweb's groups (see "Snapweb", below).
+- **Discovery** (SSDP, with libupnp's control point API: `UpnpSearchAsync` for
+  `MediaRenderer`) finds **all** renderers on the LAN, as BubbleUPnP's cast button
+  does, and notices when they come and go. What it can't tell is which of them
+  should follow: a control point lets you pick, and a relay without a UI needs a
+  rule. Possible rules, from simple to flexible:
+  - **names on the command line:** discovery finds their addresses, also when
+    they change (the first step);
+  - **all discovered renderers, except some** (`--relay-to-all`,
+    `--relay-except <name>`): a "party mode", the same music everywhere;
+  - **a name pattern** (e.g. every renderer whose name starts with "room");
+  - **a group set at run time:** a custom UPnP action (no control point offers
+    it), or Snapweb's groups (see "Snapweb", below).
 
 **Pros:**
 - **Only gmrender changes.** dms, the engine, snapsrc and the protocol stay as they
@@ -596,7 +603,7 @@ relay only decides *what* each room plays:
 
 **Cons:**
 - **Standing groups, not ad hoc.** A room doesn't join by playing the same item:
-  the group is configured.
+  the group is configured (by names, a pattern or "all"), not picked per track.
 - **One way.** Commands sent to a follower directly aren't relayed. A loop
   (A → B → A) must be refused: a relayed action carries no mark in UPnP, so
   loops are prevented by configuration plus a check at startup (a follower that is
