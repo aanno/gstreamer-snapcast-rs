@@ -580,14 +580,41 @@ relay only decides *what* each room plays:
   `MediaRenderer`) finds **all** renderers on the LAN, as BubbleUPnP's cast button
   does, and notices when they come and go. What it can't tell is which of them
   should follow: a control point lets you pick, and a relay without a UI needs a
-  rule. Possible rules, from simple to flexible:
-  - **names on the command line:** discovery finds their addresses, also when
-    they change (the first step);
-  - **all discovered renderers, except some** (`--relay-to-all`,
-    `--relay-except <name>`): a "party mode", the same music everywhere;
+  rule. Possible rules:
+  - **The default: all other renderers** (the user, 2026-11-28: the sane default
+    for a home). `--relay` turns relaying on; then every other renderer discovered
+    is a follower, under the two rules below. `--relay-except <name>` (repeatable)
+    leaves some out, e.g. the TV.
+  - **names on the command line** (`--relay-to <name>`, repeatable) instead of
+    all: discovery finds their addresses, also when they change;
   - **a name pattern** (e.g. every renderer whose name starts with "room");
   - **a group set at run time:** a custom UPnP action (no control point offers
     it), or Snapweb's groups (see "Snapweb", below).
+
+**Two rules that make "all others" safe:**
+1. **A relayed command isn't relayed again.** At home, every gmrender may run with
+   `--relay`, and the one the control point talks to leads. So a follower must
+   know that a command came from a leader:
+   - the leader marks the `SetAVTransportURI` it forwards: a `<desc>` element in
+     the DIDL metadata, with the leader's UUID. Other renderers ignore it;
+   - a renderer whose current URI came marked is a follower for that track. It
+     relays nothing, including the Play, Stop and next URI that follow;
+   - an unmarked URI from its own control point makes it a leader again.
+
+   This also stops loops (A → B → A) without any configuration.
+2. **Join idle rooms, don't take over busy ones.** A leader relays only to
+   renderers that are idle (`GetTransportInfo`: `STOPPED` or `NO_MEDIA_PRESENT`),
+   or already follow *this* leader (they report its UUID in their metadata).
+   Without that rule, starting a track in room 2 from a second control point would
+   switch every room in the house, room 1 included. With it:
+   - a room playing its own music keeps it;
+   - a room that is stopped joins the music that's on;
+   - a follower given its own track by its control point leaves the group, and the
+     group plays on without it.
+
+   An idle TV may still be woken up by it, which is what `--relay-except` is for.
+   A narrower default ("only renderers that can play Snapcast sessions") would need
+   them to advertise it; gmrender doesn't today.
 
 **Pros:**
 - **Only gmrender changes.** dms, the engine, snapsrc and the protocol stay as they
@@ -604,10 +631,13 @@ relay only decides *what* each room plays:
 **Cons:**
 - **Standing groups, not ad hoc.** A room doesn't join by playing the same item:
   the group is configured (by names, a pattern or "all"), not picked per track.
-- **One way.** Commands sent to a follower directly aren't relayed. A loop
-  (A → B → A) must be refused: a relayed action carries no mark in UPnP, so
-  loops are prevented by configuration plus a check at startup (a follower that is
-  this renderer itself).
+- **One way.** Commands sent to a follower directly aren't relayed. Loops are
+  prevented by the mark on relayed URIs (rule 1). It's our own convention, so
+  only gmrenders with the relay understand it. A follower without the relay just
+  plays and never relays, so nothing loops there either.
+- **"Idle" is a guess.** A room that was stopped a minute ago, on purpose, joins
+  the next track that is started elsewhere. That's the price of the home default.
+  `--relay-to` gives fixed groups for whoever doesn't want it.
 - **A slow or offline follower must not block the leader.** Actions go out
   asynchronously, and failures are only logged.
 - **The follower's own control point is surprised:** its renderer plays tracks it
