@@ -425,6 +425,52 @@ Things to know:
 
 More in [docs/testing-host.md](docs/testing-host.md) (mDNS, several receivers, gotchas).
 
+### Several receivers on one machine, each on its own output (PipeWire)
+
+Give each receiver its output by name. On PipeWire, `pactl list short sinks` and
+`wpctl status -n` show the same names:
+
+```sh
+gst-launch-1.0 snapsrc ! audioconvert ! audioresample \
+    ! pulsesink device=alsa_output.usb-…analog-stereo client-name="kitchen"
+```
+
+The DLNA renderer does the same per room (`--gstout-audiopipe 'pulsesink device=… client-name="room 1"'`,
+[docs/dlna-tests.md](docs/dlna-tests.md), test 13).
+
+**On a desktop with WirePlumber (Fedora, Ubuntu, …), this is important:** WirePlumber may send
+the receiver somewhere else, whatever device it asks for. The cause is the setting
+`node.stream.restore-target`, and for receivers with a fixed output it should be off:
+
+```sh
+wpctl settings --save node.stream.restore-target false
+```
+
+What its two values do:
+
+- **`true` (WirePlumber's default): remember outputs picked by hand.** When you move an
+  application's stream to another output (pwvucontrol, pavucontrol, `pactl move-sink-input`),
+  WirePlumber saves that output under the application's name. Every later stream with that name
+  goes there, **even if it asks for another device**. Useful for applications that can't name
+  an output. Bad for receivers: a single earlier move silently beats the `device=` on the
+  command line. With a renderer like gmrender, which opens a new stream for every track, the
+  old output comes back at every track. Seen on the host: two rooms, each started with its own
+  device, played swapped.
+- **`false`: the stream decides.** A stream that names a device gets that device; one that
+  doesn't gets the default output. A move by hand still works, but only for the stream that is
+  playing; the next one isn't moved. Volumes are still remembered (that's
+  `node.stream.restore-props`).
+
+The setting applies to every application on the desktop: an application you used to move by
+hand (say, a browser to the headphones) now starts on the default again. Without `--save` it
+lasts until WirePlumber restarts; `wpctl settings --delete node.stream.restore-target` goes back
+to the default. The saved outputs are in `~/.local/state/wireplumber/stream-properties`.
+
+**Check where a receiver really plays** with `pactl list short sink-inputs` (2nd column: the
+sink's number), `pw-link -l`, or pavucontrol. Not with pwvucontrol: it shows such a stream as
+"Default (…)" even when it plays on another output (seen with pwvucontrol on Fedora 45,
+2026-11-28).
+
 ### Debugging
 
 `gstreamer-snapcast-rs.code-workspace` contains CodeLLDB launch

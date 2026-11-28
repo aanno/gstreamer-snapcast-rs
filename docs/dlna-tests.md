@@ -548,10 +548,14 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       at startup. Their `snapsrc` clients get instance numbers 1 and 2 by
       themselves.
     - **A sound output per room (optional).** By default, gmrender plays to
-      GStreamer's default output. Each track opens a new audio stream, so an
-      output picked in pwvucontrol (or pavucontrol) doesn't stick: the new stream
-      goes to the default again. Instead, name the output on gmrender's command
-      line:
+      GStreamer's default output, and each track opens a new audio stream. Name
+      the output on gmrender's command line (steps 1 and 2), and **turn off
+      WirePlumber's saved outputs once** (`wpctl settings --save
+      node.stream.restore-target false`, step 4; the README explains the two
+      values). Without that, an output once picked by hand in pwvucontrol or
+      pavucontrol comes back at every track and beats the command line (step 3).
+      Check with pavucontrol or `pactl list short sink-inputs`, not pwvucontrol
+      (step 4).
       1. List the outputs (PipeWire, through its PulseAudio server):
 
          ```sh
@@ -610,15 +614,16 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          −61 dB). Raise it once in pwvucontrol.
       4. **With PipeWire's own tools** (WirePlumber 0.5; check with
          `wpctl --version`). Host, 2026-11-28 (WirePlumber 0.5.19):
-         - **pwvucontrol's "Default (…)" is misleading.** It shows "Default"
-           for a stream unless an output was set on it afterwards (a move, a
-           saved route), whatever device the stream itself asked for. A probe
-           `audiotestsrc ! pulsesink device=<loopback card>` showed "Default"
-           but was linked to the loopback card (`pw-link -l`). So check the
-           real link: `pactl list short sink-inputs` (2nd column: the sink's
-           number) or `pw-link -l`, not pwvucontrol's label. (A first reading
-           from pwvucontrol made it look as if no client got its device. That
-           was wrong.)
+         - **pwvucontrol shows the wrong output (a bug in pwvucontrol).** It
+           shows "Default (…)" for a stream unless an output was set on it
+           afterwards (a move, a saved route), whatever device the stream
+           itself asked for and is linked to. A probe `audiotestsrc ! pulsesink
+           device=<loopback card>` showed "Default" but was linked to the
+           loopback card (`pw-link -l`). **pavucontrol shows the right output**,
+           as do `pactl list short sink-inputs` (2nd column: the sink's number)
+           and `pw-link -l`. (A first reading from pwvucontrol made it look as
+           if no client got its device. That was wrong.) A bug report is
+           drafted below ("A bug report for pwvucontrol").
          - **The cause of the swap** is the saved route (step 3): with
            `node.stream.restore-target` on (WirePlumber's default), a route once
            picked by hand wins over the device on gmrender's command line.
@@ -642,8 +647,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            | A room's volume | `pactl set-sink-input-volume <n> 50%` | `wpctl get-volume <id>`, `wpctl set-volume <id> 0.5`. wpctl takes the object's number (or `@DEFAULT_AUDIO_SINK@`), not a name. Sinks, sources and streams have numbers: a room is under "Streams" while it plays, with a new number every track |
            | The saved routes and volumes | — | `wpctl settings node.stream.restore-target`, `node.stream.restore-props`; the file `~/.local/state/wireplumber/stream-properties` |
 
-           Don't trust pwvucontrol's "Default (…)" (above); `pw-link -l` shows the
-           real link. Example: a silent probe on the loopback card, and where it
+           Don't trust pwvucontrol's "Default (…)" (above); pavucontrol and
+           `pw-link -l` show the real link. Example: a silent probe on the loopback card, and where it
            goes:
 
            ```sh
@@ -678,6 +683,44 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            probably the same problem. The restore applies to every playback
            stream, whichever client opens it. It's also untested on the host
            (see below and `docs/pipewire.md`, host tests 11–13).
+      5. **A bug report for pwvucontrol** (draft, not sent; the user sends it to
+         pwvucontrol's issue tracker). Fill in the versions first
+         (`rpm -q pwvucontrol pipewire wireplumber`).
+
+         > **Title:** Playback tab shows "Default" for a stream that plays on another
+         > output it requested itself
+         >
+         > **Versions:** pwvucontrol <version>, PipeWire 1.6.12, WirePlumber 0.5.19,
+         > Fedora 45 (Xfce).
+         >
+         > **What happens:** A playback stream that asks for a specific sink when it
+         > connects (`target.object` in its properties) is linked to that sink, but
+         > the output selector on the Playback tab shows "Default (<the default
+         > sink>)". pavucontrol, `pactl list short sink-inputs` and `pw-link -l`
+         > show the sink it really plays on. The selector only shows the right sink
+         > after the stream is moved (when `target.object` is in the "default"
+         > metadata).
+         >
+         > **Steps to reproduce:** with a default sink A and a second sink B:
+         >
+         > ```sh
+         > wpctl settings node.stream.restore-target false   # so that no saved route interferes
+         > pw-play --target <B's node.name> some.wav
+         > # or: gst-launch-1.0 audiotestsrc ! pulsesink device=<B's node.name>
+         > pw-link -l              # the stream's ports are linked to B
+         > ```
+         >
+         > Open the Playback tab: the stream shows "Default (A)".
+         >
+         > **Expected:** the selector shows B, the sink the stream is linked to.
+         > Perhaps it takes the stream's own `target.object` property, or its links,
+         > when the metadata has no target for it.
+         >
+         > **Why it matters:** users who give an application an output by name
+         > (a command line option, a per-room renderer) are told it plays on the
+         > default. Moving it to "the right one" in pwvucontrol then writes a
+         > target that WirePlumber saves and later applies to other streams of
+         > that application.
 
       gmrender logs `Setting audio sink-pipeline to …` at startup. Use
       `pulsesink`, not `pipewiresink`, for two reasons:
