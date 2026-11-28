@@ -101,18 +101,20 @@ With BubbleUPnP as the control point, on the host:
   5. Pause, seek, volume and the end of the track go through the session.
 
   Tests 10, 11 and 12 passed.
-- **Two renderers in one session** passed in the devcontainer (SOAP). On the host
-  that's test 13.
-- **A long run** is test 14 (`scripts/dlna-soak.sh` records it).
+- **Two renderers in one session** passed in the devcontainer (SOAP), and on the
+  host (test 13, third run, 2026-11-28): 10 tracks of an album in two rooms, one
+  session per track, in sync, with a control point per room.
+- **A long run** is test 14 (`scripts/dlna-soak.sh` records it). 45 minutes with
+  two rooms passed, flat; the night run is still to do.
 - **Doesn't work, by design:** offering the session as a second resource
   (`snapcast:` protocol or an unknown MIME type). BubbleUPnP never passes it on
   (tests 1 to 9). That's why the session is negotiated on the ordinary URL
   (`docs/dlna-snapcast-protocol.md`).
 - **2026-11-28:** test 12 c and d passed on the host (40 minutes of an album). That
   run found dead streams piling up on the daemon, fixed the same day (stream linger).
-- **Still open:** test 13 on the host, which needs two control points: BubbleUPnP
-  follows only one renderer. Also test 14 overnight, with the fix. Both have their
-  full command lines below.
+- **Still open:** test 14 overnight. Each room's own output: WirePlumber's saved
+  routes beat the device on gmrender's command line (test 13, per-room output,
+  steps 3 and 4).
 - **Findings** so far, with the proposed solutions, are in the next section.
 
 ## Findings (2026-11-28)
@@ -623,12 +625,31 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          - Side notes: a stream moved to the output that is the default anyway
            is saved without a target (it follows the default). `paplay` and
            `pw-play` started with a low saved volume (`node.stream.restore-props`).
-         - See the rooms and their links: `wpctl status` (the rooms are
-           listed under "Streams"), `wpctl inspect <id>` (its properties,
-           `target.object`). `pw-metadata -n default` lists the `target.object`
-           entries that WirePlumber's restore wrote for the streams. As
-           far as known, such an entry wins over the stream's own
-           `target.object`, which would explain the swap.
+         - **PipeWire's tools instead of `pactl`.** The rooms are PipeWire
+           streams either way (`pulsesink` goes through pipewire-pulse), so both
+           sets of tools see them. The stream ids change with every track.
+
+           | What | PulseAudio tools | PipeWire tools |
+           |---|---|---|
+           | List the outputs | `pactl list short sinks` | `wpctl status` ("Audio", "Sinks"; `*` marks the default). The name for `target-object`: `wpctl inspect <id> \| grep node.name` |
+           | Give a room its output | `pulsesink device=<name> client-name="room 1"` | `pipewiresink target-object=<node.name> client-name="room 1"` (untested on the host, see below) |
+           | Which output a room plays on | `pactl list short sink-inputs` (2nd column) | `pw-link -l` (the room's `output_FL` and what it links to), or `wpctl status` ("Streams") |
+           | Move a room | `pactl move-sink-input`, `move_room` (step 3) | `pw-metadata <stream id> target.object <node.name>` (what pwvucontrol does; probably saved like a move there) |
+           | A room's volume | `pactl set-sink-input-volume <n> 50%` | `wpctl set-volume <stream id> 0.5` |
+           | The saved routes and volumes | — | `wpctl settings node.stream.restore-target`, `node.stream.restore-props`; the file `~/.local/state/wireplumber/stream-properties` |
+
+           Don't trust pwvucontrol's "Default (…)" (above); `pw-link -l` shows the
+           real link. Example: a silent probe on the loopback card, and where it
+           goes:
+
+           ```sh
+           gst-launch-1.0 audiotestsrc num-buffers=1000 ! pulsesink device=alsa_output.platform-snd_aloop.0.analog-stereo client-name=probe &
+           sleep 2; pw-link -l | grep -A2 -i probe; wait
+           ```
+
+           `pw-metadata -n default` lists the `target.object` entries set on
+           streams (by moves, or by WirePlumber's restore). As far as known,
+           such an entry wins over the stream's own `target.object`.
          - **Turn off the saved outputs, so that the requested device wins**
            (the likely fix, see above). The setting
            `node.stream.restore-target` does this. While WirePlumber
@@ -648,10 +669,6 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            global. No application keeps an output picked by hand any more,
            e.g. a browser moved to the headphones. Undo with
            `wpctl settings --delete node.stream.restore-target`.
-         - **Set a stream's link by hand:** `pw-metadata <node id> target.object
-           <sink name>` does what a move in pwvucontrol does, but only for
-           this stream. It's gone at the next track, so it helps only to try
-           things out.
          - **`pipewiresink` instead of `pulsesink`**
            (`pipewiresink target-object=<sink name> client-name="room 1"`):
            probably the same problem. The restore applies to every playback
@@ -743,7 +760,29 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
           minutes while playing plain files; to watch in test 14.
       - **Repeat** after `make dlna-build` on the host, with both gmrenders
         restarted (the 15 s timeout).
-    - Result on the host: (open)
+    - **Third host run, 2026-11-28, 16:04–16:46 (the fixes from the second run;
+      BubbleUPnP on room 1, tutonaut on room 2, the same album, 10 tracks):
+      passed.**
+      - **One session per track, both rooms in it, every track.** dms: 10
+        `opening`, 10 `closed`, each with a GET from each room. No room fell
+        back to playing outside the session (no `outside any session` in the
+        logs). From track 03 on, the rooms joined 0.1–2 s apart (tracks 01 and
+        02: room 2 started by hand, 38 s and 17 s later).
+      - **In sync.** The rooms moved on together: both logged `Session playing ->
+        stopped` within a millisecond at each track end.
+      - **Control from one room reached both.** Pause, play and three seeks came
+        from room 1 (BubbleUPnP). Room 2 logged the same state changes without a
+        command of its own.
+      - **The helpers closed after 120 s idle, each.** The daemon removed each
+        released stream 60 s later (9 `Removed the released stream`). The tenth
+        was the last stream: its release stopped the server at once (`Server
+        stopped`), as designed with no stream left.
+      - **Errors:** only tutonaut's Play before any URI at startup (room 2,
+        `Playing failed (704)`, finding 4).
+      - **Not settled:** each room's own output (`--gstout-audiopipe 'pulsesink
+        device=…'`). WirePlumber's saved routes beat it (the per-room output
+        section, steps 3 and 4). Both rooms played on the default for most of
+        the run.
 
 14. **The long run** (PoC step 5, since 2026-11-27; instructions rewritten
     2026-11-28): a night of playing, as for the daemon (`docs/testing-host.md`).
@@ -794,7 +833,17 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       gmrender stayed flat. The daemon's stream count and threads grew with every
       track. That's fixed now (stream linger, see "Findings"). Repeat the night run
       with the fix.
-    - Result on the host: (open)
+    - **Second run, 2026-11-28, 16:00–16:47 (45 min, two rooms, 10 tracks; test
+      13's third host run), with the fix: passed** (`target/dlna-soak-20261128-1600.csv`):
+      - `dms_streams` 1–3, following `session-sender_count` (1–2: a helper stays
+        120 s after its track); 0 at the end.
+      - The daemon: RSS 6.5 → 8.2 MB (+0.04 MB a track, flat in the last
+        minutes), threads 18–22 while playing and back to 14, fds back to 13.
+      - dms: 21–23 MB, 18 threads, flat. Helpers: about 17 MB each.
+      - gmrender (both rooms): RSS 63.2 → 65.6 MB over 10 tracks (about 0.25 MB
+        a track), fds 68 flat, then 54 after the end. Small; to watch over a night.
+      - Counts: 10 opening, 10 closed, 9 removed (plus the last, see test 13).
+      - The night run is still to do.
 
 12. **dms feeds a session per item** (PoC step 4, since 2026-11-27).
     - **Setup:**
