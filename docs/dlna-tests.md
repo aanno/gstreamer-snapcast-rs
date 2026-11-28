@@ -641,7 +641,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            | What | PulseAudio tools | PipeWire tools |
            |---|---|---|
            | List the outputs | `pactl list short sinks` | `wpctl status -n` ("Audio", "Sinks"; `*` marks the default). It shows the `node.name`s, which are the same names `pactl` shows: pipewire-pulse uses them as the sink names |
-           | Give a room its output | `pulsesink device=<name> client-name="room 1"` | `pipewiresink target-object=<node.name> client-name="room 1"` (untested on the host, see below) |
+           | Give a room its output | `pulsesink device=<name> client-name="room 1"` | `pipewiresink target-object=<node.name> client-name="room 1"` (**recommended on PipeWire desktops**, see below) |
            | Which output a room plays on | `pactl list short sink-inputs` (2nd column) | `pw-link -l` (the room's `output_FL` and what it links to), or `wpctl status` ("Streams") |
            | Move a room | `pactl move-sink-input`, `move_room` (step 3) | `pw-metadata <stream id> target.object <node.name>` (what pwvucontrol does; probably saved like a move there) |
            | A room's volume | `pactl set-sink-input-volume <n> 50%` | `wpctl get-volume <id>`, `wpctl set-volume <id> 0.5`. wpctl takes the object's number (or `@DEFAULT_AUDIO_SINK@`), not a name. Sinks, sources and streams have numbers: a room is under "Streams" while it plays, with a new number every track |
@@ -680,9 +680,11 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            `wpctl settings --delete node.stream.restore-target`.
          - **`pipewiresink` instead of `pulsesink`**
            (`pipewiresink target-object=<sink name> client-name="room 1"`):
-           probably the same problem. The restore applies to every playback
-           stream, whichever client opens it. It's also untested on the host
-           (see below and `docs/pipewire.md`, host tests 11–13).
+           the same saved routes apply to it (every playback stream), so the
+           `restore-target` fix is needed either way. WirePlumber saves its
+           streams under another key (`media.name:room 1`, not
+           `application.name:room 1`), and pavucontrol shows them as
+           "gmediarender: room 1".
       5. **A bug report for pwvucontrol** (draft, not sent; the user sends it to
          pwvucontrol's issue tracker). Fill in the versions first
          (`rpm -q pwvucontrol pipewire wireplumber`).
@@ -722,19 +724,23 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          > target that WirePlumber saves and later applies to other streams of
          > that application.
 
-      gmrender logs `Setting audio sink-pipeline to …` at startup. Use
-      `pulsesink`, not `pipewiresink`, for two reasons:
-      - `pipewiresink` hung on stop in the devcontainer (PipeWire 1.4.2, also with
-        `audiotestsrc`; `docs/testing-devcontainer.md`, and a gotcha row in
-        `docs/testing-host.md`). It's not verified with the host's PipeWire. gmrender
-        stops its pipeline at every track, so a hang would stop the room.
-      - `snapsrc` tunes the sink's rate matching (`adjust-sink`: `slave-method`
-        from `skew` to `resample`). `pulsesink` works like `alsasink` there.
-        `pipewiresink` only has `none` (its default) and `resample`, so `snapsrc`
-        leaves it at `none`, which is untested (`docs/pipewire.md`, host tests
-        11–13). With two outputs, the rooms can't be
-      compared by ear as one sound. Listen to each output, or put them side by
-      side.
+      gmrender logs `Setting audio sink-pipeline to …` at startup. **On a
+      PipeWire desktop, use `pipewiresink`** (since 2026-11-28): PipeWire is
+      the standard audio server on Linux, and `pipewiresink` talks to it
+      directly instead of through pipewire-pulse. Test 13 with `pipewiresink`
+      in both rooms, on the host (PipeWire 1.6.12): clean stops at every track
+      change, each room on its own output, and no audible shift between two
+      rooms on different hardware (USB and HDMI) over 10 tracks. `pulsesink`
+      works too. What is still open:
+      - **Measured timing:** by ear only so far. `snapsrc` leaves
+        `pipewiresink` at `slave-method=none` (its `adjust-sink` only changes
+        `skew`). The aloop measurements go through `alsasink` (host test 13 in
+        `docs/testing-host.md`: the same through PipeWire).
+      - **The hang on stop** seen in the devcontainer (PipeWire 1.4.2, started
+        by hand there) didn't occur on the host.
+
+      With two outputs, the rooms can't be compared by ear as one sound. Listen
+      to each output, or put them side by side.
     - **Terminal 4 (optional), tutonaut** as the second control point:
 
       ```sh

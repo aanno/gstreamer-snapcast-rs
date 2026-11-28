@@ -117,7 +117,8 @@ or `pipewiresrc`), it can be started privately. Known problems:
   the `auto_null` dummy sink exists. Add the loopback card by hand (below), or see
   [udev](#udev-and-sound-card-discovery).
 - **`pipewiresink` deadlocks on stop** (PipeWire 1.4.2; also with `audiotestsrc`). Use
-  `pulsesink`/`autoaudiosink` via pipewire-pulse instead.
+  `pulsesink`/`autoaudiosink` via pipewire-pulse instead. Only here: on the host
+  (PipeWire 1.6.12) it stops cleanly and is the recommended sink (2026-11-28).
 - While it runs, `~/.asoundrc`'s `default` is still the plain dmix. Use `pulsesink` or
   `pipewiresink` to go through PipeWire.
 

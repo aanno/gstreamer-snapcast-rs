@@ -49,8 +49,17 @@ timing.
   matching between PipeWire's graph clock and the pipeline's clock. Expected: a
   slowly growing offset, or a correction now and then. **Never measured.**
 
-So the advice "use `pulsesink`, not `pipewiresink`" is based on one container
-observation and on the properties. Tests on the host settle it.
+So the old advice "use `pulsesink`, not `pipewiresink`" was based on one container
+observation and on the properties.
+
+**On the host, 2026-11-28: `pipewiresink` works, and is now the recommendation on
+PipeWire desktops.** DLNA test 13 with `pipewiresink` in both gmrender rooms
+(PipeWire 1.6.12, WirePlumber 0.5.19): clean stops at every track change (10
+tracks), each room on its own output (`target-object`), and no audible shift between
+the two rooms on different hardware (USB and HDMI, each with its own clock). Open:
+measured timing (test 3 below), and whether `slave-method=resample` is better.
+Names: with `client-name="room 1"`, pavucontrol shows "gmediarender: room 1" (the
+room is the stream's name), and WirePlumber saves it under `media.name:room 1`.
 
 **Tests (host):** recorded as host tests 11–13 in `docs/testing-host.md`, "Host test
 plan".
@@ -67,8 +76,8 @@ plan".
    target) instead of `alsasink`. Only if tests 1 and 2 make `pipewiresink` worth
    it.
 
-**If it works:** `snapsrc`'s `adjust-sink` could set `pipewiresink` to `resample`
-too, and the advice in the docs changes.
+**Next:** measure it (test 3). If `resample` turns out better, `snapsrc`'s
+`adjust-sink` could set it on `pipewiresink` too.
 
 ## 3. A PipeWire node per `snapsink` stream
 

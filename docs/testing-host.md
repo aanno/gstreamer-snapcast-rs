@@ -92,7 +92,7 @@ Only `make test-aloop` uses ALSA directly, on purpose: it plays and records on t
 |---|---|---|
 | PipeWire via its PulseAudio layer (default) | `SINK=autoaudiosink` (→ `pulsesink`) | — |
 | PipeWire via its ALSA layer | `SINK=alsasink` | `SOUNDCARD=default` (default) |
-| PipeWire natively | `SINK=pipewiresink` (hangs on stop, see gotchas) | — |
+| PipeWire natively (recommended on PipeWire desktops) | `SINK=pipewiresink` (works on the host, 2026-11-28; it hung only in the devcontainer) | — |
 | **ALSA directly, without PipeWire** | `SINK="alsasink device=hw:1,0"` | `SOUNDCARD=hw:1,0` |
 
 For ALSA directly, find the card with `aplay -l`. PipeWire must not hold it at the same
@@ -427,7 +427,7 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 | Echo with `SRC=desktop` | The desktop plays the source locally *and* the receivers play it again | Mute local playback, or play the receivers on another machine/output |
 | `test-aloop` (or the devcontainer) gets `Device or resource busy` on `hw:Loopback,…` | PipeWire/WirePlumber treats the loopback card as a normal sound card and may hold it open (e.g. if it became the default output) | Don't pick "Loopback" as output. To hide it from PipeWire completely, see the snippet below (not yet verified on the user's host) |
 | Music (or ticks) through `snapsrc` → `pulsesink` "wobbles" with short pauses; `GST_DEBUG=snapsrc:5` shows `Dropping frame … too late` | Fixed 2026-11-19: snapsrc dropped frames as late without counting the pipeline latency (`pulsesink`: 130 ms). About every fourth 96 ms block was lost. Regression test: `aloop_snapsrc_loses_no_frames_behind_a_high_latency_sink` | `make install` again. For an older build: `SINK="queue max-size-time=3000000000 max-size-buffers=0 max-size-bytes=0 ! pulsesink"` |
-| `pipewiresink` hangs when the pipeline stops (`Setting pipeline to NULL ...`) | Deadlock in GStreamer's PipeWire plugin (seen with PipeWire 1.4.2, also with `audiotestsrc`, so not ours) | Use `autoaudiosink` (→ `pulsesink` via pipewire-pulse) or `alsasink`. The default `SINK=autoaudiosink` is fine |
+| `pipewiresink` hangs when the pipeline stops (`Setting pipeline to NULL ...`) | Deadlock in GStreamer's PipeWire plugin, seen **only in the devcontainer** (PipeWire 1.4.2 started by hand, also with `audiotestsrc`, so not ours). On the host (PipeWire 1.6.12) it stops cleanly: DLNA test 13, 2026-11-28 | In the devcontainer use `autoaudiosink` (→ `pulsesink` via pipewire-pulse) or `alsasink`. On the host, `pipewiresink` is fine |
 | Plugin changes don't show up | `GST_PLUGIN_PATH` points at a build that takes precedence over the installed copy, or vice versa | `make doctor`; `make install` after changes, or `LOCAL=1` |
 
 Hiding the loopback card from WirePlumber (0.5 syntax), in

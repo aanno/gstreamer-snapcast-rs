@@ -77,8 +77,9 @@ publishing: [docs/architecture.md](docs/architecture.md).
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
 > in-browser player is not supported; `snapsrc` wanders by ±1.5…3 ms in some runs;
 > Android is not built yet; in the DLNA PoC a joined room doesn't follow to the next
-> track by itself (designed, not built). PipeWire ideas and open `pipewiresink`
-> questions: [docs/pipewire.md](docs/pipewire.md). State, decisions, known limitations
+> track by itself (designed, not built). On PipeWire desktops `pipewiresink` is the
+> recommended output (verified by ear, not yet measured); PipeWire ideas:
+> [docs/pipewire.md](docs/pipewire.md). State, decisions, known limitations
 > and the plan:
 > [docs/claude/memory.md](docs/claude/memory.md); architecture:
 > [docs/architecture.md](docs/architecture.md); the shared server:
@@ -427,16 +428,19 @@ More in [docs/testing-host.md](docs/testing-host.md) (mDNS, several receivers, g
 
 ### Several receivers on one machine, each on its own output (PipeWire)
 
-Give each receiver its output by name. On PipeWire, `pactl list short sinks` and
-`wpctl status -n` show the same names:
+Give each receiver its output by name. On PipeWire, `wpctl status -n` and
+`pactl list short sinks` show the same names. `pipewiresink` is the recommended sink on a
+PipeWire desktop; `pulsesink` (through pipewire-pulse) works too:
 
 ```sh
 gst-launch-1.0 snapsrc ! audioconvert ! audioresample \
-    ! pulsesink device=alsa_output.usb-…analog-stereo client-name="kitchen"
+    ! pipewiresink target-object=alsa_output.usb-…analog-stereo client-name="kitchen"
+# or: ! pulsesink device=alsa_output.usb-…analog-stereo client-name="kitchen"
 ```
 
-The DLNA renderer does the same per room (`--gstout-audiopipe 'pulsesink device=… client-name="room 1"'`,
-[docs/dlna-tests.md](docs/dlna-tests.md), test 13).
+The DLNA renderer does the same per room (`--gstout-audiopipe 'pipewiresink target-object=… client-name="room 1"'`,
+[docs/dlna-tests.md](docs/dlna-tests.md), test 13). Verified on the host by ear: two rooms on
+different hardware stayed in sync over 10 tracks (2026-11-28); not yet measured.
 
 **On a desktop with WirePlumber (Fedora, Ubuntu, …), this is important:** WirePlumber may send
 the receiver somewhere else, whatever device it asks for. The cause is the setting

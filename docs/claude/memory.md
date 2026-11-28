@@ -347,8 +347,11 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
 6. **PipeWire** (2026-11-28, `docs/pipewire.md`, ideas, nothing decided):
    - `snapsrc` pushes the session's title and artist as tags, so pwvucontrol shows
      the track (small);
-   - host tests 11–13 for `pipewiresink`. The hang on stop was seen only in the
-     devcontainer, and `adjust-sink` leaves it at `slave-method=none`;
+   - **`pipewiresink` is recommended on PipeWire desktops** (user, 2026-11-28):
+     DLNA test 13 with it in both rooms on the host passed (clean stops at every
+     track, own outputs, no audible shift between USB and HDMI). Still open: a
+     measurement (host test 13), and `adjust-sink` leaves it at
+     `slave-method=none`. The hang was only in the devcontainer;
    - a PipeWire sink node per Snapcast stream: first a virtual sink plus
      `pipewiresrc` (a script), maybe later a native node in the daemon (the timing
      would have to be done again).
