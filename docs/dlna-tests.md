@@ -605,15 +605,21 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          room that is too quiet may have a low one saved (seen: 0.0009, about
          −61 dB). Raise it once in pwvucontrol.
       4. **With PipeWire's own tools** (WirePlumber 0.5; check with
-         `wpctl --version`). **Not tried on the host yet.**
+         `wpctl --version`). **Tried 2026-11-28 (WirePlumber 0.5.19): turning
+         off `node.stream.restore-target` didn't help.** At the next track both
+         rooms went to the default output (pwvucontrol: "Default (…)"), though
+         each asked for its device. So the requested device isn't honoured at
+         all, and the saved route only came on top. Cause still open; undo
+         with `wpctl settings --delete node.stream.restore-target` and use
+         `move_room` (step 3).
          - See the rooms and their links: `wpctl status` (the rooms are
            listed under "Streams"), `wpctl inspect <id>` (its properties,
            `target.object`). `pw-metadata -n default` lists the `target.object`
            entries that WirePlumber's restore wrote for the streams. As
            far as known, such an entry wins over the stream's own
            `target.object`, which would explain the swap.
-         - **Turn off the saved outputs, so that the requested device wins.**
-           The setting `node.stream.restore-target` does this. While WirePlumber
+         - **Turn off the saved outputs** (didn't help, see above). The setting
+           `node.stream.restore-target` does this. While WirePlumber
            runs (until it restarts):
 
            ```sh
