@@ -563,12 +563,31 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          ```sh
          target/dlna/gmediarender -f "room 1" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c01 -p 49500 \
              --snapcast-sessions --logfile stdout \
-             --gstout-audiopipe 'pulsesink device=<name 1> client-name="room 1"' \
+             --gstout-audiopipe 'pulsesink device=alsa_output.usb-eMeet_Tech_eMeet_M0_000000000012-00.mono-fallback client-name="room 1"' \
              2>&1 | tee target/dlna-logs/room1.log
          target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 49501 \
              --snapcast-sessions --logfile stdout \
-             --gstout-audiopipe 'pulsesink device=<name 2> client-name="room 2"' \
+             --gstout-audiopipe 'pulsesink device=alsa_output.pci-0000_01_00.1.hdmi-stereo client-name="room 2"' \
              2>&1 | tee target/dlna-logs/room2.log
+         ```
+
+      3. **If a room still plays on the wrong output:** WirePlumber saves the
+         output picked by hand in pwvucontrol per application name (`room 1`), and
+         applies it to each new stream even if the stream asks for another
+         device. Seen 2026-11-28: both rooms swapped, though `target.object`
+         named the right sink. Check while the rooms play:
+
+         ```sh
+         pactl list sink-inputs | grep -E 'Sink Input|Ziel-Eingabe|Sink:|Ziel:|application.name|target.object'
+         ```
+
+         If `target.object` and the sink (`Sink:`/`Ziel:`, the number from
+         `pactl list short sinks`) disagree, move each room once to its own
+         output. WirePlumber then saves that output, and the next tracks keep
+         it:
+
+         ```sh
+         pactl move-sink-input <sink input number> <sink name>   # or move it in pwvucontrol
          ```
 
       gmrender logs `Setting audio sink-pipeline to …` at startup. Use
