@@ -351,7 +351,10 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      DLNA test 13 with it in both rooms on the host passed (clean stops at every
      track, own outputs, no audible shift between USB and HDMI). Still open: a
      measurement (host test 13), and `adjust-sink` leaves it at
-     `slave-method=none`. The hang was only in the devcontainer;
+     `slave-method=none`. The hang was only in the devcontainer. Open: twice
+     `all buffers have been removed … link to remote node was destroyed`
+     mid-track (cause unknown; gmrender only logs it). `make listen-recv`
+     defaults to `pipewiresink` when PipeWire runs (not in a container);
    - a PipeWire sink node per Snapcast stream: first a virtual sink plus
      `pipewiresrc` (a script), maybe later a native node in the daemon (the timing
      would have to be done again).

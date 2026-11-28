@@ -883,7 +883,36 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            `pw-link -l`), and whether pavucontrol shows the rooms' names.
          - The daemon's RSS in the soak CSV.
       4. If an echo grows: again with `pipewiresink slave-method=resample …`.
-      - Result: (open)
+      - **Result, 2026-11-28, 18:22–19:04 (10 tracks, both rooms on
+        `pipewiresink`, `restore-target false`): passed, with one open error.**
+        - **Track changes clean**, every one: 10 sessions, both rooms in each,
+          joining 0.1–1.5 s apart, no fallback, no hang on stop (the hang was only
+          in the devcontainer).
+        - **In sync by ear:** no audible shift between the rooms over 40
+          minutes, on different hardware (eMeet on USB, HDMI). Not measured
+          (host test 13 in `docs/testing-host.md`, open).
+        - **Own outputs** (`target-object`) held at every track. Names:
+          pavucontrol shows "gmediarender: room 1"; WirePlumber saves the
+          streams under `media.name:room 1`. Their volume started at 0 at the
+          first start (cause unknown; a new probe stream started at about 50%).
+        - **Open: `pipewiresink0: Error: all buffers have been removed … PipeWire
+          link to remote node was destroyed`**, in room 2 at 18:52:20 and in
+          both rooms at 18:58:33, in the middle of a track. Something removed the
+          link to the output (a move, or the output node going away and coming
+          back, like the HDMI sink that got a new number earlier). gmrender only
+          logs bus errors, so the room probably stays silent until the next
+          track, while its position counts on (it comes from the session).
+          `pulsesink` would be moved by pipewire-pulse instead. To find out: what
+          happened at those times, and whether a room went silent. A fix in
+          gmrender could restart the pipeline after a sink error during a
+          session.
+        - **Soak** (`target/dlna-soak-20261128-1822.csv`): the daemon 6.9 → 8.3 MB,
+          flat (no jump like the 13.5 MB in the short run before, so that one came
+          with the output experiments). gmrender: 67.0 → 69.3 MB over 10 tracks
+          (about 0.23 MB a track, as with `pulsesink`, so not the sink), fds 141
+          flat (68 with `pulsesink`: each `pipewiresink` has its own PipeWire
+          connection), 54 after the end. dms and the helpers flat.
+        - Counts: 10 opening, 10 closed, 9 removed (the last stopped the server).
 
 14. **The long run** (PoC step 5, since 2026-11-27; instructions rewritten
     2026-11-28): a night of playing, as for the daemon (`docs/testing-host.md`).
