@@ -830,6 +830,54 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
         didn't hold in this run: WirePlumber's saved routes beat it. Fixed
         afterwards with `node.stream.restore-target false` (the per-room output
         section, step 4; verified in a short run the same day).
+    - **Short run, 2026-11-28, 17:58–18:16 (4 tracks, `restore-target false`):**
+      - Each room on its own output at every track (verified with `pactl`). No
+        errors, no fallback. Tracks 02 and 03 moved on together.
+      - Playing a session again after its end works (room 2 and room 1 replayed
+        track 01: "play starts it again", a seek to 0).
+      - **Room 2 reached dms on another address:** its session URIs name
+        `10.186.31.1`, room 1's `192.168.10.139`. dms answers with the address
+        the request came in on, so tutonaut found dms on that interface. Fine on
+        one host, but a renderer on another machine can't reach such an address,
+        and the rooms get different URI strings for one session (matters for
+        anything that compares URIs, e.g. the relay's idle rule).
+      - **The daemon's RSS rose 7.4 → 13.5 MB in track 01 (18:01–18:07)**, then
+        stayed flat (14.2 MB at the end; 8.2 MB in the 45-minute run). Not a
+        growing queue: the server's chunk channel is bounded (256 chunks, about
+        1 MB). It coincided with the output experiments (moves in pwvucontrol,
+        `move_room`). Open; watch in the next runs.
+      - dms stopped while rooms were connected: the server logged `Broadcast
+        closed` twice (WARN). Harmless; a candidate for INFO in snapcast-rs.
+    - **With `pipewiresink` in gmrender (next, 2026-11-28):**
+      1. Host test 11 first (`docs/testing-host.md`): 10 short `pipewiresink`
+         pipelines must all exit 0. A 124 is a hang; then stop, gmrender would
+         hang at the first track change.
+      2. Restart both gmrenders with `pipewiresink` (dms and the daemon keep
+         running), logs under new names:
+
+         ```sh
+         target/dlna/gmediarender -f "room 1" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c01 -p 49500 \
+             --snapcast-sessions --logfile stdout \
+             --gstout-audiopipe 'pipewiresink target-object=alsa_output.usb-eMeet_Tech_eMeet_M0_000000000012-00.mono-fallback client-name="room 1"' \
+             2>&1 | tee target/dlna-logs/room1-pw.log
+         target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 49501 \
+             --snapcast-sessions --logfile stdout \
+             --gstout-audiopipe 'pipewiresink target-object=alsa_output.pci-0000_01_00.1.hdmi-stereo client-name="room 2"' \
+             2>&1 | tee target/dlna-logs/room2-pw.log
+         ```
+
+      3. Watch:
+         - **A hang at a track change:** a room goes silent, its log stops after
+           `Set uri`. Save a stack before killing it:
+           `gdb -batch -ex 'thread apply all bt' -p <pid> > target/dlna-logs/room1-hang.txt`.
+         - **Sync by ear** over 20–30 minutes: `snapsrc` leaves `pipewiresink`
+           at `slave-method=none`. A slowly growing echo is drift, a fixed one a
+           latency offset.
+         - **The outputs** after a track change (`pactl list short sink-inputs`,
+           `pw-link -l`), and whether pavucontrol shows the rooms' names.
+         - The daemon's RSS in the soak CSV.
+      4. If an echo grows: again with `pipewiresink slave-method=resample …`.
+      - Result: (open)
 
 14. **The long run** (PoC step 5, since 2026-11-27; instructions rewritten
     2026-11-28): a night of playing, as for the daemon (`docs/testing-host.md`).
