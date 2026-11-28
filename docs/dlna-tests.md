@@ -907,7 +907,29 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
           pavucontrol, which doesn't touch links; at 18:58:33 both rooms lost
           their links within 20 ms, on two devices, so something PipeWire-wide:
           see the PipeWire and WirePlumber journals), and whether a room went
-          silent. A fix in
+          silent.
+          - **The journal** (`journalctl --user -u pipewire -u wireplumber`, local
+            time): at **18:52:20** exactly, PipeWire logged `port_set_param(Format)
+            failed: Invalid argument` for a client node. PipeWire tried to set a new
+            format on a stream's port and the client refused; after that it
+            removes the stream's buffers, which is `pipewiresink`'s error. For
+            **18:58:33** (both rooms) there is no journal line: still unexplained.
+          - The same Format error came at other times too (09:56, 11:17, 11:23,
+            11:43, 16:11, 16:23, 18:00:43), mostly in `pulsesink` runs without an
+            audible effect. Not always our rooms, probably: pavucontrol and
+            pwvucontrol attach level-meter streams to every playback stream. The
+            journal doesn't name the client.
+          - **In the short `pulsesink` run before:** `node_set_param(PortConfig)
+            failed: Input/output error` at 18:00:48, then `(room 2-127) running ->
+            error` at 18:04:35. **The daemon's RSS began to climb at 18:01–18:02**
+            (7.4 → 13.5 MB). Hypothesis: room 2's output stalled, its `snapsrc`
+            stopped taking data, and the server held more for that client. To
+            check if it happens again: the daemon's RSS against such node errors.
+          - 19:13, WirePlumber `link failed: some node was destroyed before the
+            link was created`: host test 11's short pipelines. Harmless.
+          - So the renegotiation fails with both sinks. `pipewiresink` ends its
+            stream with an error, and gmrender only logs it. A fix in gmrender:
+            restart the pipeline after a sink error during a session. A fix in
           gmrender could restart the pipeline after a sink error during a
           session.
         - **Soak** (`target/dlna-soak-20261128-1822.csv`): the daemon 6.9 → 8.3 MB,

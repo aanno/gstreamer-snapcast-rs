@@ -76,6 +76,13 @@ plan".
    target) instead of `alsasink`. Only if tests 1 and 2 make `pipewiresink` worth
    it.
 
+**Seen 2026-11-28:** a mid-track `pipewiresink0: all buffers have been removed (PipeWire
+link to remote node was destroyed)`. The journal had `port_set_param(Format) failed:
+Invalid argument` in the same second: a format renegotiation the stream refused. The
+same journal error came during `pulsesink` runs too, where pipewire-pulse absorbs it.
+With `pipewiresink` the application gets the error and must restart the pipeline
+(gmrender doesn't yet). Details: `docs/dlna-tests.md`, test 13.
+
 **Next:** measure it (test 3). If `resample` turns out better, `snapsrc`'s
 `adjust-sink` could set it on `pipewiresink` too.
 

@@ -371,8 +371,10 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      `all buffers have been removed … link to remote node was destroyed`
      mid-track (cause unknown; gmrender only logs it). `make listen-recv`
      defaults to `pipewiresink` when PipeWire runs (not in a container);
-   - the journal at the two link losses (`journalctl --user -u pipewire -u
-     wireplumber`), and whether gmrender should restart its pipeline after a sink
+   - the link losses: the journal shows a refused format renegotiation
+     (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
+     node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a
+     stalled client). To decide: gmrender restarts its pipeline after a sink
      error during a session;
    - a PipeWire sink node per Snapcast stream: first a virtual sink plus
      `pipewiresrc` (a script), maybe later a native node in the daemon (the timing
