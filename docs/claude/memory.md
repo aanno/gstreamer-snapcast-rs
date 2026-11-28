@@ -70,10 +70,11 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        current state is acceptable for now. Three ways are written up there:
        - the follow design (dms moves followers; gmrender stays and follows);
        - **the relay in gmrender** (the user's idea, liked as "in line with DLNA"):
-         the leader forwards URIs, Play and Stop to other renderers. **Default
-         (user): all other renderers** (`--relay`, `--relay-except`), made safe
-         by two rules: relayed URIs carry a mark (a follower doesn't relay, no
-         loops), and only idle rooms or this leader's followers join. It is
+         the leader forwards URIs, Play and Stop to other renderers. **Relaying
+         is a flag only the master has** (user): `--relay` on one gmrender, which
+         then relays to **all other renderers** by default (`--relay-except`,
+         `--relay-to`). Followers are plain renderers, so no loops. Only idle
+         rooms, or rooms still playing the master's last URI, are relayed to. It is
          separable from the Snapcast changes, useful for classic DLNA too, and
          the first upstream PR candidate;
        - Snapweb's groups as follow groups.

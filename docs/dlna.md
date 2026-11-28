@@ -582,39 +582,36 @@ relay only decides *what* each room plays:
   should follow: a control point lets you pick, and a relay without a UI needs a
   rule. Possible rules:
   - **The default: all other renderers** (the user, 2026-11-28: the sane default
-    for a home). `--relay` turns relaying on; then every other renderer discovered
-    is a follower, under the two rules below. `--relay-except <name>` (repeatable)
-    leaves some out, e.g. the TV.
+    for a home). **Relaying is a flag, and only the master has it** (the user,
+    2026-11-28): `--relay` on one gmrender makes it the master, and every other
+    renderer discovered is a follower, under the rule below. Followers are plain
+    renderers without the flag. `--relay-except <name>` (repeatable) leaves some
+    out, e.g. the TV.
   - **names on the command line** (`--relay-to <name>`, repeatable) instead of
     all: discovery finds their addresses, also when they change;
   - **a name pattern** (e.g. every renderer whose name starts with "room");
   - **a group set at run time:** a custom UPnP action (no control point offers
     it), or Snapweb's groups (see "Snapweb", below).
 
-**Two rules that make "all others" safe:**
-1. **A relayed command isn't relayed again.** At home, every gmrender may run with
-   `--relay`, and the one the control point talks to leads. So a follower must
-   know that a command came from a leader:
-   - the leader marks the `SetAVTransportURI` it forwards: a `<desc>` element in
-     the DIDL metadata, with the leader's UUID. Other renderers ignore it;
-   - a renderer whose current URI came marked is a follower for that track. It
-     relays nothing, including the Play, Stop and next URI that follow;
-   - an unmarked URI from its own control point makes it a leader again.
+**No loops, by construction:** only the master relays, and followers never do, so
+a command can't come back. Nothing has to be marked. Two masters on one network
+would each relay to the other: the master warns at startup if it discovers
+another one (it can tell by asking for a description element the master
+adds), and leaves it out.
 
-   This also stops loops (A → B → A) without any configuration.
-2. **Join idle rooms, don't take over busy ones.** A leader relays only to
-   renderers that are idle (`GetTransportInfo`: `STOPPED` or `NO_MEDIA_PRESENT`),
-   or already follow *this* leader (they report its UUID in their metadata).
-   Without that rule, starting a track in room 2 from a second control point would
-   switch every room in the house, room 1 included. With it:
-   - a room playing its own music keeps it;
-   - a room that is stopped joins the music that's on;
-   - a follower given its own track by its control point leaves the group, and the
-     group plays on without it.
+**The rule that makes "all others" safe: join idle rooms, don't take over busy
+ones.** The master relays only to renderers that are idle (`GetTransportInfo`:
+`STOPPED` or `NO_MEDIA_PRESENT`), or already play what it sent last (their
+`GetMediaInfo` `CurrentURI` is the URI it forwarded). Without that rule, every
+command to the master would switch every room. With it:
+- a room playing its own music (from its own control point) keeps it;
+- a stopped room joins the music the master plays;
+- a follower given its own track by its control point leaves the group. When it
+  is idle again, it rejoins at the master's next track.
 
-   An idle TV may still be woken up by it, which is what `--relay-except` is for.
-   A narrower default ("only renderers that can play Snapcast sessions") would need
-   them to advertise it; gmrender doesn't today.
+An idle TV may still be woken up by it, which is what `--relay-except` is for. A
+narrower default ("only renderers that can play Snapcast sessions") would need
+them to advertise it; gmrender doesn't today.
 
 **Pros:**
 - **Only gmrender changes.** dms, the engine, snapsrc and the protocol stay as they
@@ -631,10 +628,8 @@ relay only decides *what* each room plays:
 **Cons:**
 - **Standing groups, not ad hoc.** A room doesn't join by playing the same item:
   the group is configured (by names, a pattern or "all"), not picked per track.
-- **One way.** Commands sent to a follower directly aren't relayed. Loops are
-  prevented by the mark on relayed URIs (rule 1). It's our own convention, so
-  only gmrenders with the relay understand it. A follower without the relay just
-  plays and never relays, so nothing loops there either.
+- **One way.** Commands sent to a follower directly aren't relayed: the room only
+  follows the master. That's intended; only the master has `--relay`.
 - **"Idle" is a guess.** A room that was stopped a minute ago, on purpose, joins
   the next track that is started elsewhere. That's the price of the home default.
   `--relay-to` gives fixed groups for whoever doesn't want it.
