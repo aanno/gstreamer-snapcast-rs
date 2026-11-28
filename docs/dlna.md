@@ -545,6 +545,175 @@ aren't enough: two rooms can run on one machine (as in test 13).
 About a day of work, most of it in gmrender (the states around the end of a
 session) and in testing.
 
+### Alternative: a relay in gmrender
+
+Proposed by the user (2026-11-28). It fits the idea of DLNA: a home audio and video
+setup made of plain devices that work together.
+
+**The idea:** gmrender A (the leader) forwards the UPnP commands it gets to other
+renderers B, C, … (the followers). Each follower is an ordinary DLNA renderer. A
+sends them actions as a control point would.
+
+**Why it gives "follow":** keeping rooms in sync is still done by the sessions. The
+relay only decides *what* each room plays:
+
+1. A's control point sends `SetAVTransportURI(url)` to A. A forwards it to B.
+2. B asks dms for the same URL and gets the same session.
+3. A's forwarded `Play` starts both rooms together.
+4. At the end of the track, A's control point sends A the next URL, and A
+   forwards it. B is in the next session too.
+
+**What to forward:**
+
+| Action | Forward? | Why |
+|---|---|---|
+| `SetAVTransportURI`, `SetNextAVTransportURI` | yes | the point of the relay |
+| `Play`, `Stop` | yes | start and stop together; a follower leaves with the leader |
+| `Pause`, `Seek` | only without a session | in a session they reach every room already; forwarded too, they'd act twice (a double seek is a small glitch) |
+| `SetVolume`, `SetMute` | no | per room |
+
+**Which followers:**
+- **On the command line:** `--relay-to <name or description URL>`, repeatable.
+  This is the first step: a standing group ("the kitchen plays what the living
+  room plays").
+- **Discovery** (SSDP, with libupnp's control point API) only resolves a friendly
+  name to its address, and follows it when the address changes. It doesn't say who
+  belongs to the group; that stays configured.
+- **Later, perhaps:** a group set at run time. That would be a custom UPnP action
+  (no control point offers it), or Snapweb's groups (see "Snapweb", below).
+
+**Pros:**
+- **Only gmrender changes.** dms, the engine, snapsrc and the protocol stay as they
+  are. There's no client-id header, no participant tracking and no stream moves.
+- **Simple to reason about:** one control point drives the leader, and the leader
+  drives the followers.
+- **Followers are any DLNA renderers.** With Snapcast sessions they play in sync;
+  without them they play the same tracks, not in sync.
+- **The parts exist:** libupnp, which gmrender uses, has the control point side
+  (`UpnpRegisterClient`, `UpnpSendActionAsync`, `UpnpSearchAsync`).
+- **Small:** about half a day for followers given on the command line, against
+  about a day for the follow design.
+
+**Cons:**
+- **Standing groups, not ad hoc.** A room doesn't join by playing the same item:
+  the group is configured.
+- **One way.** Commands sent to a follower directly aren't relayed. A loop
+  (A → B → A) must be refused: a relayed action carries no mark in UPnP, so
+  loops are prevented by configuration plus a check at startup (a follower that is
+  this renderer itself).
+- **A slow or offline follower must not block the leader.** Actions go out
+  asynchronously, and failures are only logged.
+- **The follower's own control point is surprised:** its renderer plays tracks it
+  didn't send. That's more visible than in the follow design, because the URI
+  changes on every track.
+
+**Compared with the follow design:** the relay suits standing groups and is
+simpler; following suits joining a room for a while from any control point, and is
+more flexible. They don't exclude each other. If standing groups are the main
+case, the relay comes first.
+
+### Keeping the relay separate
+
+The relay can be a change of its own, independent of the Snapcast changes, so
+far and later:
+
+- **Its own module:** `src/upnp_relay.{c,h}`. It parses the followers, resolves
+  them, keeps their AVTransport control URLs, and sends actions asynchronously.
+- **Its own hook:** a call in each AVTransport action handler of
+  `upnp_transport.c` after the local handling. It is one line per action, and
+  nothing if `--relay-to` isn't given.
+- **One interface to the Snapcast part:** "does this action reach the followers
+  anyway?" It's a function the output module may provide, and false by default.
+  With a session, Pause and Seek answer yes. That is the only coupling.
+- **Its own branch and PR:** built and tested without Snapcast (two plain gmrenders,
+  any media server).
+
+### Is the relay useful for classic DLNA too?
+
+Yes, which is why it's worth offering upstream on its own:
+
+- **"The same music in several rooms"** is a common wish, and plain DLNA has no
+  answer. Many control points (BubbleUPnP among them, test 13) drive one renderer
+  at a time, and proprietary systems solve it only within their own brand.
+- **Rooms that can't hear each other** don't need sample-accurate sync. Two
+  renderers that start the same file within a fraction of a second, apart from
+  some drift over a long track, are fine for a kitchen and a living room. Where
+  sync matters, Snapcast sessions add it, with the same relay.
+- **Any renderer can follow:** a TV, a DLNA speaker, another gmrender. Only the
+  leader needs the relay.
+- **It's easy to explain:** "this renderer can pass what it plays on to other
+  renderers".
+
+### Snapweb in this scenario
+
+Snapweb (Snapcast's web UI) shows streams and clients, and moves clients between
+streams. Can it be part of the DLNA setup?
+
+**Today:**
+- **Not served.** `session-sender` asks the daemon for JSON-RPC over TCP (1705)
+  only. The daemon's first sender decides the options, so there's no HTTP port
+  and no Snapweb. **Fix, small:** `session-sender --http-port 1780 --snapweb-dir
+  <dir>`, passed on by dms's `-snapcastFeeder`.
+- **What would work once served:**
+  - the streams, named `dms-…`, with title and position;
+  - each room's volume (see finding 6 for keeping UPnP in step);
+  - play and pause from Snapweb. The helper obeys, and gmrender's transport
+    follows (test 11).
+
+**Problems, and how they could be solved:**
+
+| Problem | Solution |
+|---|---|
+| Both rooms on one machine show the same name (the host name) | gmrender sets snapsrc's `client-name` to its friendly name (`-f`). Small |
+| Streams come and go with every track (`dms-<hash>`, removed 60 s after the end) | By design (a session per item). Snapweb shows the title; the stream id isn't meant for people |
+| A room moved to another stream in Snapweb: gmrender reports the old session's state | The engine follows the group's stream (the follow design, "snapsrc and the engine") |
+| A volume set in Snapweb is overwritten at the next track | Finding 6 (agreed, later) |
+| Snapweb's in-browser player plays nothing | Needs WebSocket audio (L11, `snapcast-ws`), not in snapcast-rs |
+| **Hidden today: Snapweb groups and per-item sessions clash.** snapsrc joins a session by setting its *group's* stream (`Group.SetStream` in `client/session.rs`). If Snapweb put two rooms into one group, a room playing another item moves the whole group, and the other room with it | Either snapsrc leaves the group first (a group of its own, `Group.SetClients`), or the group is treated as a follow group on purpose (next row). Decide before Snapweb is offered |
+
+**Snapweb's groups as follow groups:** the clash above is also an opportunity.
+- Snapcast's own groups already mean "these rooms play the same stream".
+- If rooms grouped in Snapweb are a follow group, the leader's join moves the whole
+  group to its next session. That happens today already, without dms knowing.
+- What's missing is the gmrender part of the follow design: a follower stays in
+  the session after its end and plays along when its group moves.
+- dms then needs no participant tracking. Snapweb becomes the place to set up
+  groups at run time, which neither the relay nor plain DLNA has.
+
+Worth considering together with the relay, which covers standing groups.
+
+### Offering the changes upstream
+
+The goal: changes that are useful without Snapcast, small, and easy to
+understand. Where that isn't possible, they stay in the forks. Ask the maintainers
+first (an issue describing the idea), then open small PRs, one idea each.
+
+**gmrender-resurrect** (the fork changes so far: about 550 lines):
+
+| Change | Useful without Snapcast? | How to offer |
+|---|---|---|
+| **The relay** (`--relay-to`) | yes: the same music in several rooms (above) | the first PR, separate from everything else |
+| Locale-independent number formatting (`g_ascii_formatd`) | yes, wherever gmrender writes numbers for others | a tiny fix PR, if the upstream code has the same pattern |
+| Content negotiation before playing (`Accept`, HEAD/GET) | partly: a general "ask the server for a better representation" hook. Today it only knows Snapcast transports | a PR only if upstream is interested. Off by default, and needs only GIO |
+| The session-aware output (Pause, Seek, position and volume through a session) | no | stays in the fork, unless upstream wants Snapcast support. It's the largest part (about 270 lines in `output_gstreamer.c`) |
+| `client-name` from the friendly name | no (Snapcast only) | with the session part |
+
+**dms:**
+
+| Change | Useful without Snapcast? | How to offer |
+|---|---|---|
+| The fork's non-Snapcast fixes (e.g. `ssdp/ssdp.go`) | yes | separate PRs, one per fix |
+| Content negotiation on `/res` (`Accept`, `Vary`, a URI as the answer) | could be, if generalized: "a renderer that asks for type X gets a URL to another representation". Snapcast is one use; others would be a live transcode or a stream URL from an external tool | offer the general form: a configured MIME type → a command that prints a URI. `SessionFeeder` is close to that already |
+| The session feeder (`ProcessFeeder`, one helper per item, idle close) | the general part: "run an external process per item and wait for its ready line" | together with the negotiation, as one small feature with a clear switch |
+
+**How to present it:**
+- One idea per PR, off by default, with a short README section and tests (dms has Go
+  tests; gmrender needs a manual test description).
+- No Snapcast words in the general parts: the negotiation and the feeder are about
+  "alternative representations", and Snapcast is one example in the docs.
+- The Snapcast-specific parts point at `dlna-snapcast-protocol.md` and this
+  project.
+
 ## Video with the audio split off (later)
 
 The media server offers the video (HTTP), and its audio track as a Snapcast session.
@@ -643,8 +812,14 @@ move into a repo of its own.
    3.)
 5. **A joined room follows to the next track?** Today a room joined by a second
    control point stops at the end of the track. Designed (2026-11-28, "Following a
-   room to the next track"), not built; whether and when is open. (`dlna-tests.md`,
-   "Findings" 8.)
+   room to the next track"), with the relay in gmrender as an alternative for
+   standing groups and Snapweb's groups as a third way. Not built; whether and when
+   is open. (`dlna-tests.md`, "Findings" 8.)
+6. **Snapweb in the DLNA setup?** Not served today (the helper asks for JSON-RPC
+   only). Before offering it, decide how Snapweb groups and per-item sessions go
+   together ("Snapweb in this scenario").
+7. **Upstream:** which changes to offer, and in what form ("Offering the changes
+   upstream"). Ask the maintainers first.
 
 Answered:
 

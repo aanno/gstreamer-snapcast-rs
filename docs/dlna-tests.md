@@ -304,6 +304,13 @@ details are in the tests named.
       run `make dlna-build` on the host, and don't build into `target/dlna` from
       the other side while a test runs (`docs/testing-host.md`, gotchas).
 
+11. **Not seen yet, found while designing: Snapweb groups and sessions clash.**
+    snapsrc joins a session by setting its *group's* stream (`Group.SetStream`).
+    If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),
+    one room playing another item would move the other room too. Today each
+    renderer's client starts in a group of its own, so the tests didn't meet it.
+    Decide before Snapweb is offered (`docs/dlna.md`, "Snapweb in this scenario").
+
 The numbered tests below keep their history. Their setup changed over time; the
 current setup is above, and in tests 11 to 14.
 
