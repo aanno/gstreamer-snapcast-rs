@@ -604,6 +604,41 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          That volume applies on top of the Snapcast volume at every track: a
          room that is too quiet may have a low one saved (seen: 0.0009, about
          −61 dB). Raise it once in pwvucontrol.
+      4. **With PipeWire's own tools** (WirePlumber 0.5; check with
+         `wpctl --version`). **Not tried on the host yet.**
+         - See the rooms and their links: `wpctl status` (the rooms are
+           listed under "Streams"), `wpctl inspect <id>` (its properties,
+           `target.object`). `pw-metadata -n default` lists the `target.object`
+           entries that WirePlumber's restore wrote for the streams. As
+           far as known, such an entry wins over the stream's own
+           `target.object`, which would explain the swap.
+         - **Turn off the saved outputs, so that the requested device wins.**
+           The setting `node.stream.restore-target` does this. While WirePlumber
+           runs (until it restarts):
+
+           ```sh
+           wpctl settings node.stream.restore-target false
+           wpctl settings node.stream.restore-target            # check
+           ```
+
+           `wpctl settings --save node.stream.restore-target false` keeps it.
+           So does a config file `~/.config/wireplumber/wireplumber.conf.d/50-no-restore-target.conf`
+           with `wireplumber.settings = { node.stream.restore-target = false }`,
+           which takes effect after `systemctl --user restart wireplumber` (that
+           relinks every stream, so not during a test). The volume stays
+           saved (`node.stream.restore-props`). **The catch:** the setting is
+           global. No application keeps an output picked by hand any more,
+           e.g. a browser moved to the headphones. Undo with
+           `wpctl settings --delete node.stream.restore-target`.
+         - **Set a stream's link by hand:** `pw-metadata <node id> target.object
+           <sink name>` does what a move in pwvucontrol does, but only for
+           this stream. It's gone at the next track, so it helps only to try
+           things out.
+         - **`pipewiresink` instead of `pulsesink`**
+           (`pipewiresink target-object=<sink name> client-name="room 1"`):
+           probably the same problem. The restore applies to every playback
+           stream, whichever client opens it. It's also untested on the host
+           (see below and `docs/pipewire.md`, host tests 11–13).
 
       gmrender logs `Setting audio sink-pipeline to …` at startup. Use
       `pulsesink`, not `pipewiresink`, for two reasons:
