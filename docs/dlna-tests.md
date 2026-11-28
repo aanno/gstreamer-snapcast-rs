@@ -112,9 +112,10 @@ With BubbleUPnP as the control point, on the host:
   (`docs/dlna-snapcast-protocol.md`).
 - **2026-11-28:** test 12 c and d passed on the host (40 minutes of an album). That
   run found dead streams piling up on the daemon, fixed the same day (stream linger).
-- **Still open:** test 14 overnight. Each room's own output: WirePlumber's saved
-  routes beat the device on gmrender's command line (test 13, per-room output,
-  steps 3 and 4).
+- **Still open:** test 14 overnight.
+- **Each room's own output works** with WirePlumber's saved routes turned off
+  (`wpctl settings --save node.stream.restore-target false`; test 13, per-room
+  output, step 4).
 - **Findings** so far, with the proposed solutions, are in the next section.
 
 ## Findings (2026-11-28)
@@ -573,7 +574,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
              2>&1 | tee target/dlna-logs/room2.log
          ```
 
-      3. **If a room still plays on the wrong output:** WirePlumber saves the
+      3. **If a room still plays on the wrong output** (the fix is in step 4:
+         `wpctl settings --save node.stream.restore-target false`): WirePlumber saves the
          output picked by hand in pwvucontrol per application name (`room 1`), and
          applies it to each new stream even if the stream asks for another
          device. Seen 2026-11-28: both rooms swapped, though `target.object`
@@ -620,8 +622,10 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          - **The cause of the swap** is the saved route (step 3): with
            `node.stream.restore-target` on (WirePlumber's default), a route once
            picked by hand wins over the device on gmrender's command line.
-           With it off, each room should get its own device. **To be verified**
-           with `pactl` over several tracks.
+           **With it off, each room gets its own device: verified 2026-11-28**
+           (a new track, no moves, each room on the sink its `target.object`
+           names; `pw-metadata` without targets for the rooms). pwvucontrol
+           still showed both as "Default (…)".
          - Side notes: a stream moved to the output that is the default anyway
            is saved without a target (it follows the default). `paplay` and
            `pw-play` started with a low saved volume (`node.stream.restore-props`).
@@ -650,8 +654,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            `pw-metadata -n default` lists the `target.object` entries set on
            streams (by moves, or by WirePlumber's restore). As far as known,
            such an entry wins over the stream's own `target.object`.
-         - **Turn off the saved outputs, so that the requested device wins**
-           (the likely fix, see above). The setting
+         - **The fix: turn off the saved outputs, so that the requested device
+           wins** (verified, see above). The setting
            `node.stream.restore-target` does this. While WirePlumber
            runs (until it restarts):
 
@@ -779,10 +783,10 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
         stopped`), as designed with no stream left.
       - **Errors:** only tutonaut's Play before any URI at startup (room 2,
         `Playing failed (704)`, finding 4).
-      - **Not settled:** each room's own output (`--gstout-audiopipe 'pulsesink
-        device=…'`). WirePlumber's saved routes beat it (the per-room output
-        section, steps 3 and 4). Both rooms played on the default for most of
-        the run.
+      - **Each room's own output** (`--gstout-audiopipe 'pulsesink device=…'`)
+        didn't hold in this run: WirePlumber's saved routes beat it. Fixed
+        afterwards with `node.stream.restore-target false` (the per-room output
+        section, step 4; verified in a short run the same day).
 
 14. **The long run** (PoC step 5, since 2026-11-27; instructions rewritten
     2026-11-28): a night of playing, as for the daemon (`docs/testing-host.md`).

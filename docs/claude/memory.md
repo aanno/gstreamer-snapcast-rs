@@ -68,12 +68,13 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        no fallback. Test 14 for those 45 min passed flat
        (`target/dlna-soak-20261128-1600.csv`); the night run is still to do.
        gmrender's RSS grows about 0.25 MB a track: to watch.
-     - **Open: each room's own output.** `--gstout-audiopipe 'pulsesink device=…'`
+     - **Each room's own output (solved).** `--gstout-audiopipe 'pulsesink device=…'`
        reaches PipeWire (`target.object` set), but WirePlumber 0.5.19's saved
        routes (`node.stream.restore-target`, set by earlier pwvucontrol moves)
        win. pwvucontrol's "Default (…)" label is misleading; `pw-link -l` shows
-       the real link (a probe to the loopback card was linked right). The user
-       set `restore-target false` and is verifying. Doc: test 13, per-room
+       the real link (a probe to the loopback card was linked right). **Fixed:**
+       `wpctl settings --save node.stream.restore-target false`, verified with
+       `pactl` at a track change (each room on its `target.object`). Doc: test 13, per-room
        output, steps 3 and 4 (with a pactl/PipeWire tools table).
      - Findings 1–10 with solutions: `docs/dlna-tests.md`, "Findings". The volume
        solution (finding 6) is agreed, for later.
