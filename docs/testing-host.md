@@ -90,9 +90,9 @@ Only `make test-aloop` uses ALSA directly, on purpose: it plays and records on t
 
 | Path | snapsrc | C++ snapclient |
 |---|---|---|
-| PipeWire via its PulseAudio layer (default) | `SINK=autoaudiosink` (→ `pulsesink`) | — |
+| PipeWire via its PulseAudio layer | `SINK=autoaudiosink` (→ `pulsesink`), `SINK=pulsesink` | — |
 | PipeWire via its ALSA layer | `SINK=alsasink` | `SOUNDCARD=default` (default) |
-| PipeWire natively (recommended on PipeWire desktops) | `SINK=pipewiresink` (works on the host, 2026-11-28; it hung only in the devcontainer) | — |
+| PipeWire natively (**the default** since 2026-11-28, if PipeWire runs) | `SINK=pipewiresink` (works on the host; it hung only in the devcontainer) | — |
 | **ALSA directly, without PipeWire** | `SINK="alsasink device=hw:1,0"` | `SOUNDCARD=hw:1,0` |
 
 For ALSA directly, find the card with `aplay -l`. PipeWire must not hold it at the same

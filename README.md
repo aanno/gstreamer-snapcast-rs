@@ -373,7 +373,7 @@ Variables go on the command line, e.g. `make listen-send SRC=sine` or
 | `LATENCY_MS` | `0` | Extra output latency of the receivers (e.g. a Bluetooth speaker) | `LATENCY_MS=150` |
 | `CONTROL` | `0` | `1`: the sender also serves JSON-RPC on 1705 and Snapweb on http://<host>:1780/ | `CONTROL=1` |
 | `SNAPWEB_DIR` | `~/.local/share/snapweb` | Snapweb's files for `CONTROL=1` (get them with `scripts/fetch-snapweb.sh`) | `SNAPWEB_DIR=/opt/snapweb` |
-| `SINK` | `autoaudiosink` | GStreamer sink of `listen-recv` | `SINK=pulsesink` |
+| `SINK` | `pipewiresink` if PipeWire runs (not in a container), else `autoaudiosink` | GStreamer sink of `listen-recv` | `SINK="pipewiresink target-object=<name>"`, `SINK=pulsesink` |
 | `SOUNDCARD` | `default` | ALSA device of the C++ `snapclient` | `SOUNDCARD=hw:Loopback,0,1` |
 | `SNAPCLIENT`, `SNAPSERVER` | from `PATH` | The C++ binaries | `SNAPCLIENT=/opt/snapcast/bin/snapclient` |
 | `QUIET` | `0` | `1`: print the commands without the notes | `QUIET=1` |

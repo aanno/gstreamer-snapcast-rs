@@ -23,7 +23,8 @@
 #              ticks: a short click every second. With several receivers on the same
 #              speakers, in sync sounds like one click, out of sync like a double click.
 #              desktop: whatever the desktop plays (PipeWire default sink monitor).
-#   SINK       GStreamer sink for `recv` (default: autoaudiosink)
+#   SINK       GStreamer sink for `recv` (default: pipewiresink if PipeWire runs and this
+#              isn't a container, else autoaudiosink)
 #   SOUNDCARD  ALSA PCM for the C++ snapclient (default: default), e.g. hw:Loopback,0,1
 #   HOST       server for receivers (default 127.0.0.1; empty, i.e. HOST=, finds one via mDNS)
 #   PORT       stream port (default 1704)
@@ -42,7 +43,20 @@
 set -euo pipefail
 
 SRC=${SRC:-ticks}
-SINK=${SINK:-autoaudiosink}
+# The default sink: pipewiresink on a PipeWire desktop (recommended since 2026-11-28,
+# docs/pipewire.md), else autoaudiosink. Not in a container: there pipewiresink hung on
+# stop (devcontainer, PipeWire 1.4.2 started by hand).
+default_sink() {
+    if [ -e /run/.containerenv ] || [ -e /.dockerenv ]; then
+        echo autoaudiosink
+    elif [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ] \
+        && gst-inspect-1.0 --exists pipewiresink 2>/dev/null; then
+        echo pipewiresink
+    else
+        echo autoaudiosink
+    fi
+}
+SINK=${SINK:-$(default_sink)}
 HOST=${HOST-127.0.0.1}   # set but empty = mDNS discovery
 PORT=${PORT:-1704}
 STREAM=${STREAM:-default}
@@ -233,6 +247,10 @@ It sets slave-method=resample on the audio sink below (adjust-sink)"
     if [ "$SINK" = autoaudiosink ]; then
         part "$SINK" "plays on the system's default output (PipeWire, PulseAudio or ALSA).
 Choose another with SINK=..., e.g. SINK=\"alsasink device=plughw:1,0\""
+    elif [ "$SINK" = pipewiresink ]; then
+        part "$SINK" "plays on PipeWire's default output (the default sink on a PipeWire
+desktop). Another output: SINK=\"pipewiresink target-object=<name>\" (names:
+wpctl status -n). adjust-sink leaves it at slave-method=none"
     else
         part "$SINK" "your SINK"
     fi
