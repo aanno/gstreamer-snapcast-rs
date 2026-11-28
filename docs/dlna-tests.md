@@ -609,9 +609,18 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          off `node.stream.restore-target` didn't help.** At the next track both
          rooms went to the default output (pwvucontrol: "Default (…)"), though
          each asked for its device. So the requested device isn't honoured at
-         all, and the saved route only came on top. Cause still open; undo
-         with `wpctl settings --delete node.stream.restore-target` and use
-         `move_room` (step 3).
+         all, and the saved route only came on top. Then, with the setting
+         back on, `move_room` moved both rooms, but the next track went to the
+         default again. Probes: `gst-launch-1.0 audiotestsrc ! pulsesink
+         device=<eMeet>`, `paplay -d <eMeet>` and `pw-play --target <eMeet>`
+         all played on the default. So **no client on that host gets the
+         output it asks for**, whether PulseAudio or native PipeWire: the cause
+         is in WirePlumber or its configuration, not in gmrender. Still open
+         (next: `wpctl settings`, the config files under
+         `~/.config/wireplumber`, the WirePlumber journal, `pw-link -l`).
+         Side notes: a stream moved to the output that is the default anyway
+         shows as "Default (…)" in pwvucontrol (presumably "follow the
+         default"). `paplay` and `pw-play` started with a saved volume of 0.
          - See the rooms and their links: `wpctl status` (the rooms are
            listed under "Streams"), `wpctl inspect <id>` (its properties,
            `target.object`). `pw-metadata -n default` lists the `target.object`
