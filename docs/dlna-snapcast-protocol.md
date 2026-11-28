@@ -226,7 +226,9 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    `playbackStatus` (`stopped` at the end of the track), `position` (seconds, about
    once a second) and `metadata.duration`. With `snapsink` that's
    handling its `snapcast-stream-control` bus message and driving the pipeline. It
-   publishes the properties itself. See `snapsink`'s example `session-sender`.
+   publishes the properties itself. See `snapsink`'s example `session-sender`
+   (`docs/session-sender.md`: its interface with dms, and why it isn't part of this
+   protocol).
 
 ## 6. What a renderer needs
 

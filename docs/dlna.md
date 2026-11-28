@@ -264,7 +264,7 @@ for the PoC:
 - **Fallback:** if the helper can't start, or isn't ready within 10 s, the renderer
   gets the media.
 - **The helper** is `snapsink`'s example `session-sender` (`target/dlna/session-sender`
-  after `make dlna-build`). It plays the file through GStreamer into
+  after `make dlna-build`; all about it: `docs/session-sender.md`). It plays the file through GStreamer into
   `snapsink stream=<stream> mode=shared`, so all sessions share the daemon's server
   on one port.
 - **The helper handles the session's control itself:**

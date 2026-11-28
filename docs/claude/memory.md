@@ -76,6 +76,22 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        `wpctl settings --save node.stream.restore-target false`, verified with
        `pactl` at a track change (each room on its `target.object`). Doc: test 13, per-room
        output, steps 3 and 4 (with a pactl/PipeWire tools table).
+     - **Evening 2026-11-28:** test 13 with `pipewiresink` in both rooms passed
+       (10 tracks; host test 11 passed too; the crackle at the start of a beep is
+       the test tone). Open from it: the link to the output destroyed mid-track
+       in both rooms at once (journal not looked at yet), and new `pipewiresink`
+       streams starting at volume 0. README explains `restore-target`; a
+       pwvucontrol bug report is drafted (`docs/dlna-tests.md`, test 13, step 5;
+       not sent). The daemon's RSS jumped 7.4 → 13.5 MB once, during the output
+       experiments, not in normal runs.
+     - **`docs/session-sender.md`** (2026-11-28) is the main doc of dms's helper:
+       a cargo example of `gst-plugin-snapsink`; its interface with dms is
+       arguments in, one `Session ready` line out, exit at the end (control goes
+       through Snapcast); its role in the protocol (one feeder, not part of it);
+       why to replace it and how (a real tool first, then the daemon supervising
+       helpers, or decoding in Rust with symphonia; GStreamer in the daemon
+       rejected); Snapweb (two options in the helper, about an hour; making it
+       good is more). Nothing of it decided.
      - Findings 1–10 with solutions: `docs/dlna-tests.md`, "Findings". The volume
        solution (finding 6) is agreed, for later.
      - **Following a room to the next track** (finding 8): designed in
@@ -134,7 +150,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
      - **Open:** how `snapsink` (or the daemon) publishes the session URIs per
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
-     - **Not pushed:** everything since 2026-11-25. Forks first (dms `7c44a4b`,
+     - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
        gmrender `85add42`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
@@ -355,6 +371,9 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      `all buffers have been removed … link to remote node was destroyed`
      mid-track (cause unknown; gmrender only logs it). `make listen-recv`
      defaults to `pipewiresink` when PipeWire runs (not in a container);
+   - the journal at the two link losses (`journalctl --user -u pipewire -u
+     wireplumber`), and whether gmrender should restart its pipeline after a sink
+     error during a session;
    - a PipeWire sink node per Snapcast stream: first a virtual sink plus
      `pipewiresrc` (a script), maybe later a native node in the daemon (the timing
      would have to be done again).
