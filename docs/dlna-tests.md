@@ -903,7 +903,11 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
           logs bus errors, so the room probably stays silent until the next
           track, while its position counts on (it comes from the session).
           `pulsesink` would be moved by pipewire-pulse instead. To find out: what
-          happened at those times, and whether a room went silent. A fix in
+          happened at those times (the user only changed volumes in
+          pavucontrol, which doesn't touch links; at 18:58:33 both rooms lost
+          their links within 20 ms, on two devices, so something PipeWire-wide:
+          see the PipeWire and WirePlumber journals), and whether a room went
+          silent. A fix in
           gmrender could restart the pipeline after a sink error during a
           session.
         - **Soak** (`target/dlna-soak-20261128-1822.csv`): the daemon 6.9 → 8.3 MB,

@@ -387,6 +387,13 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     Exit 0 every time means it stops; exit 124 is a hang (the timeout killed it).
     Then gmrender with `--gstout-audiosink pipewiresink` (DLNA setup) over five
     tracks: each track change stops and starts the sink.
+    - **Result, 2026-11-28 (PipeWire 1.6.12):** 10 beeps, no hang (exit codes to
+      confirm). The gmrender part: DLNA test 13 with `pipewiresink` in both rooms,
+      10 clean track changes. **A crackle at the start of each beep**, cause open:
+      the output waking up from suspend (typical for HDMI), or `pipewiresink`'s
+      start. To tell: the same loop with `pulsesink`, and the loop with the
+      output kept awake (`audiotestsrc wave=silence ! pipewiresink &` in the
+      background).
 12. **`snapsrc` into `pipewiresink` by ear.** Two receivers on one sender (`SRC=ticks`):
     one with `pulsesink`, one with `pipewiresink`, for half an hour, then again with
     `pipewiresink slave-method=resample`:
