@@ -652,6 +652,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          added to the `pipewiresink`: `media.name` becomes `Foo – Bar`, then
          `Baz`; pavucontrol shows "room 1: Foo – Bar"; WirePlumber's key is
          `application.name:room\s1`, with no key for a title.
+    - **Result, 2026-11-29 (step 4): passed.** The build has the revised
+      handler (`strings … | grep "name '%s'"`). Without `application.name`:
+      `app=null name=room 1 title=Foo artist=Bar`, then `Baz`, as in step 2.
+      With it: `app=room 1 name=Foo – Bar`, then `name=Baz – Bar`. WirePlumber
+      used the existing `application.name:room\s1` entry (the same key as the
+      `pulsesink` room 1); no new key, none with a title. Open: step 3.
 
 ## Gotchas
 

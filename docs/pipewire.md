@@ -298,9 +298,11 @@ users, and no new property is needed.
 `application.name`: `0182d8865` on the 1.6.12 branch, `33e43a6f0` on the master
 branch, both compile-checked). The first version (only `media.title`/`media.artist`)
 was built on the host and passed host test 17 steps 1–2, but those were checked
-with `probe`, and pavucontrol wouldn't have shown the title. Open: rebuild, host
-test 17 again (step 4 with `application.name`), a title change mid-stream (step
-3), then the merge request. The checkout is temporary at
+with `probe`, and pavucontrol wouldn't have shown the title. Host test 17 step 4
+passed with the revised patch (2026-11-29): without `application.name` only
+`media.title`/`media.artist` change; with it, `media.name` becomes "Foo – Bar",
+and WirePlumber keeps `application.name:room 1`. Open: a title change
+mid-stream (step 3), then the merge request. The checkout is temporary at
 `pipewire/` in the repo root (not a submodule; excluded in `.git/info/exclude`),
 with two branches holding the same commit:
 - `pipewiresink-tags-1.6.12` (from tag `1.6.12`, the host's version): for the

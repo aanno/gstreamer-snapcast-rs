@@ -400,14 +400,16 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      "`application.name`: `media.name`" (test 16), so **revised the same day**
      (user): `media.name` from the tags too, but only if the stream has an
      `application.name` (WirePlumber's key is then `application.name:<room>`):
-     `0182d8865` (1.6.12) and `33e43a6f0` (master), compile-checked; open: host
-     test 17 step 4, mid-stream title change, the MR. The user has requested fork access on freedesktop and sends the MR; and a
+     `0182d8865` (1.6.12) and `33e43a6f0` (master), host test 17 step 4 passed
+     (2026-11-29); open: mid-stream title change (step 3), the MR. Test 16 step
+     4 passed too (the bold name in pavucontrol stays "gmediarender": the
+     PipeWire client is per process). The user has requested fork access on freedesktop and sends the MR; and a
      gmrender stopgap behind a switch, off by default (DIDL title into
      `stream-properties`, NULL instead of READY per track; marked as a hack in
      code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender
      `7792b89`); host test 16: works, but invisible in pavucontrol; since
      `75b9242` it also sets `media.name` and `application.name` (= `client-name`),
-     host re-run open (test 16 step 4). Next after that (user, 2026-11-29): **one
+     host re-run passed (test 16 step 4). Next after that (user, 2026-11-29): **one
      volume per room** (BubbleUPnP, Snapweb and pavucontrol the same; planned in
      chat: `snapsrc` `apply-volume=false`, gmrender syncs the Snapcast volume with
      the stream's volume, the local volume wins at a session start; `pulsesink`
