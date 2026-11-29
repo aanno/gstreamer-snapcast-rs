@@ -437,6 +437,19 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      when it's picked up: try A, and C's PipeWire side against the C++
      snapserver.
 
+**Next session** (the user, 2026-11-29; to be carved out then):
+1. **`session-sender`:** `docs/session-sender.md`, "Ways forward", point 1 (a
+   real tool: own binary, installed and shipped, a versioned line protocol, exit
+   when stdin closes), then point 3 (the daemon owns the sessions; way a, the
+   daemon supervises helpers, first).
+2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
+   upstream), then the Snapcast variant (open question 5, following a room).
+3. **Snapweb in the DLNA setup:** serving it is small already (`--http-port`,
+   `--snapweb-dir` for `session-sender`); with the daemon owning the sessions it
+   becomes the daemon's own option, cleaner. Still to decide: Snapweb groups vs.
+   per-item sessions (`docs/dlna.md`, "Snapweb in this scenario"); room names
+   (gmrender's `client-name`). Volume across tracks is done (finding 12).
+
 **After that** (not scheduled): upstream PRs for the fork commits; finishing `snapsink`
 (L6, Android build and CI); infrastructure (CI, packaging); L11 if a WebSocket audio client
 must work; a longer F1 listening session.

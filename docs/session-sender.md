@@ -226,7 +226,9 @@ follows).
 scenario"):
 - the rooms' names: gmrender sets `snapsrc`'s `client-name` to its friendly name
   (small);
-- the volume set in Snapweb survives the next track (finding 6, agreed for later);
+- the volume set in Snapweb survives the next track: **done for rooms on
+  `pulsesink`** (one volume per room, finding 12, 2026-11-29); with
+  `pipewiresink` it waits for a volume patch there (`docs/pipewire.md`, section 2);
 - **groups:** `snapsrc` joins a session by setting its *group's* stream, so rooms
   grouped in Snapweb drag each other along. Decide first whether groups become
   follow groups (`docs/dlna.md`), a day or more with the follow design;
