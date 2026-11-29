@@ -612,6 +612,15 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          unused), and **no key with a title**;
        - turn room 2 down in pavucontrol: the next track keeps the volume and
          the output.
+    - **Result, 2026-11-29 (step 4): passed, except the bold name.** pavucontrol
+      shows "gmediarender: Title – Artist". WirePlumber has the new key
+      `application.name:room\s2` (the old `media.name:room\s2` stays, unused),
+      no key with a title. The bold name is the PipeWire *client's*
+      `application.name`, not the stream's: `pipewiresink` shares one client per
+      process (its core), and PipeWire names it after the binary
+      (`/proc/self/exe`, `pw_get_client_name`). `pulsesink` opens one PulseAudio
+      context per element, named by `client-name`, so it shows "room 1". See
+      `docs/pipewire.md`, section 1 (stopgap).
 17. **A patched `pipewiresink`** (written 2026-11-29, `docs/pipewire.md` section 2).
     Built from the temporary checkout `pipewire/`, branch
     `pipewiresink-tags-1.6.12` (the host's version):

@@ -212,8 +212,22 @@ into the sink's `stream-properties` before each track: `media.title`,
 
 **On the host:** host test 16. First run (gmrender `7792b89`, 2026-11-29): the
 titles reached `media.title`/`media.artist`, but pavucontrol didn't show them.
-Second run with `75b9242` open: pavucontrol should show "room 2: Title – Artist",
-and WirePlumber should keep one key, `application.name:room\s2`.
+Second run (`75b9242`): pavucontrol shows "gmediarender: Title – Artist", and
+WirePlumber saves the room under `application.name:room\s2`, with no key per
+title. **The bold name stays "gmediarender":** pavucontrol shows the PulseAudio
+*client's* name there, and pipewire-pulse takes it from the PipeWire client.
+`pipewiresink` shares one client per process (`GstPipeWireCore`, a
+`pw_context_new` without properties), named after the binary
+(`/proc/self/exe`). The stream's `application.name` doesn't reach it. `pulsesink`
+opens a PulseAudio context per element, named by `client-name`. Ways to get
+"room 2" there, none built:
+- a per-process client config: `context.properties = { application.name = "room 2" }`
+  is applied after PipeWire's default (`pw_context_conf_update_props`), but only
+  from a client config file for that process (e.g. `PIPEWIRE_CONFIG_NAME`
+  pointing to a full copy of `client.conf`): clumsy, untested;
+- a `pipewiresink` property for the client's properties (another upstream
+  change, and the core is shared by all PipeWire elements of a process);
+- `pulsesink`, which does this already (recommended anyway).
 
 ### Desktop media controls: MPRIS (an idea, not planned)
 
