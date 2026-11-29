@@ -421,26 +421,45 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     sink that targets the loopback card through PipeWire. Not built yet.
 14. **Do the sinks use tags?** (2026-11-29, `docs/pipewire.md` section 1.) Before
     `snapsrc` sends titles, check what `pulsesink` and `pipewiresink` do with a tag
-    event, with no `snapsrc` involved:
+    event, with no `snapsrc` involved. The playback stream exists only while it
+    plays and gets a new id each time, so this function finds it itself (`jq`:
+    `sudo dnf install jq`). Don't use `wpctl inspect` on an id from the sinks
+    list, nor on a level-meter stream of pavucontrol ("PulseAudio-Lautstärkeregler")
+    linked to the room:
 
     ```sh
-    gst-launch-1.0 audiotestsrc num-buffers=1000 ! taginject tags="title=Foo,artist=Bar" \
-        ! pulsesink client-name="room 1"
-    gst-launch-1.0 audiotestsrc num-buffers=1000 ! taginject tags="title=Foo,artist=Bar" \
-        ! pipewiresink client-name="room 1"
+    probe() {   # $1 = sink with its properties, $2 = title
+        gst-launch-1.0 -q audiotestsrc volume=0.05 num-buffers=400 \
+            ! taginject tags="title=$2,artist=Bar" ! $1 &
+        sleep 3
+        pw-dump | jq -r '.[] | select(.info.props["media.class"]=="Stream/Output/Audio")
+            | .info.props | "id=\(."object.id") app=\(."application.name") name=\(."media.name") title=\(."media.title") artist=\(."media.artist") target=\(."target.object")"'
+        wait
+        grep 'room\\s1\|Foo\|Baz' ~/.local/state/wireplumber/stream-properties
+        echo ---
+    }
+    probe 'pulsesink client-name="room 1"' Foo
+    probe 'pulsesink client-name="room 1"' Baz
+    probe 'pipewiresink client-name="room 1"' Foo
+    probe 'pipewiresink client-name="room 1"' Baz
     ```
 
-    While each plays (about 20 s), note:
-    - the stream's `media.title`, `media.artist`, `media.name` and
-      `application.name` (`wpctl status` for the id, then `wpctl inspect <id>`;
-      or `pactl list sink-inputs`);
-    - what pavucontrol shows;
-    - the new or changed line in `~/.local/state/wireplumber/stream-properties`
-      (`grep 'room\\s1' …`): is the key still `…:room\s1`, or `media.name:Foo`?
+    Per run: the stream's properties while it plays, then WirePlumber's saved keys.
+    The second title shows whether the key moves with the title. Look at
+    pavucontrol meanwhile.
+    - **Result, 2026-11-29 (PipeWire 1.6.12, WirePlumber 0.5.19):**
 
-    Then the same with a second title (`title=Baz`), to see whether the key moves
-    with the title. If `pipewiresink`'s key follows the title, `snapsrc` must not
-    send titles as they are (see the risk in `docs/pipewire.md`).
+      | | `pulsesink` | `pipewiresink` |
+      |---|---|---|
+      | `application.name` | `room 1` | not set on the stream |
+      | `media.name` | `»Foo« durch »Bar«` (made from the tags, localized) | `room 1` (from `client-name`) |
+      | `media.title`, `media.artist` | `Foo`, `Bar` | not set: **the tags are ignored** |
+      | WirePlumber key | `application.name:room\s1`, the same for both titles | `media.name:room\s1`, the same for both titles |
+
+      So the key doesn't follow the title with either sink (the risk in
+      `docs/pipewire.md` doesn't happen). But `pipewiresink`, the recommended
+      sink, shows no title. Not checked: tags that arrive mid-stream (`taginject`
+      sends them once at the start; `snapsrc` will send them on each change).
 
 ## Gotchas
 

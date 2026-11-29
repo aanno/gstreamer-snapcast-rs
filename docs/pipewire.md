@@ -24,15 +24,15 @@ tests, look the same.
 
 On a PipeWire desktop, `pipewiresink` is the recommended sink (section 2); `pulsesink`
 reaches PipeWire through pipewire-pulse. Seen on the host with PipeWire 1.6.12 and
-WirePlumber 0.5.19 (DLNA test 13), unless marked "to check":
+WirePlumber 0.5.19 (DLNA test 13, host test 14), unless marked "to confirm":
 
 | What | `pulsesink` | `pipewiresink` |
 |---|---|---|
-| A name per room | `client-name="room 1"`: the application's name (`application.name`) | `client-name="room 1"`: pavucontrol shows "gmediarender: room 1", so the room is the stream's name (`media.name`) |
+| A name per room | `client-name="room 1"`: the application's name (`application.name`) | `client-name="room 1"`: the stream's name (`media.name`); the stream has no `application.name`. pavucontrol shows "gmediarender: room 1" |
 | The output | `device=<sink name>` | `target-object=<sink name>` |
 | The role (`media.role=Music`), for the session manager's role rules | `stream-properties="props,media.role=Music"` | the same |
 | WirePlumber saves volume (and output) under | `application.name:room 1` | `media.name:room 1` |
-| The title and artist from tag events | used (`media.title`, `media.artist`, as far as known; to check) | to check |
+| The title and artist from tag events | used: `media.title`, `media.artist`, and `media.name` becomes "»title« by »artist«" (localized) | **ignored** (host test 14) |
 | The volume of a stream whose name WirePlumber hasn't seen | the usual default | seen at 0 (host test 11; to confirm) |
 
 The sink names are the same in `pactl`, `wpctl status -n` and the sinks'
@@ -77,12 +77,23 @@ changes. `create()` pushes it before the next buffer, on the streaming thread. I
 doesn't touch the timing. One tag path, fed by whichever source of metadata there
 is (below), so nothing is built twice.
 
-**A risk to check first (host test 14):** if `pipewiresink` turns the title tag
-into the stream's name (`media.name`), WirePlumber's key would change with every
-track. Saved volumes would no longer be found, nor saved outputs (with
-`restore-target true`). With `pulsesink` the key is `application.name` and stays.
-If that happens, `snapsrc` could send only artist and album, or the room's name
-would have to go into another property.
+**Checked (host test 14, 2026-11-29):** WirePlumber's key doesn't follow the
+title. With `pulsesink` it stays `application.name:room 1`, with `pipewiresink`
+`media.name:room 1` (it ignores the tags). So saved volumes and outputs stay found.
+
+**But `pipewiresink` ignores tags** (PipeWire 1.6.12), and it's the sink we
+recommend. So with it, tags from `snapsrc` show nothing in pavucontrol. They are
+still worth it:
+- `pulsesink` shows them (the title becomes the stream's name);
+- they reach the application as tag messages on the bus, like any player's
+  tags, without our element message;
+- `pipewiresink` could learn them: on a tag event, update the stream's
+  properties (`media.title`, `media.artist`, with `pw_stream_update_properties`).
+  A small patch for PipeWire's GStreamer plugin; an upstream candidate, outside
+  this repo. Not checked yet: whether a newer PipeWire already does it.
+
+Not checked either: tags that arrive mid-stream (`snapsrc` sends them on each
+change). To check with `snapsrc` itself, once it sends them.
 
 **Where the metadata comes from:**
 
@@ -131,8 +142,9 @@ it's an extension only snapcast-rs speaks):
   daemon's IPC rejected `custom-protocol` for the other direction, sender to
   server (`docs/shared-server.md`); that still holds.
 
-**Order:** host test 14 first. Then the session tags with way a. Then decide on d
-and c. The gmrender `client-name` default is independent.
+**Order:** host test 14 (done, 2026-11-29). Then the session tags with way a. Then
+decide on d and c. The gmrender `client-name` default and a `pipewiresink` patch
+for tags are independent.
 
 ## 2. `pipewiresink`: what we know, and tests
 

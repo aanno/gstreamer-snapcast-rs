@@ -368,8 +368,9 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
    - Before any PR: the forks pushed, and the PoC state tested on the host.
 6. **PipeWire** (2026-11-28, `docs/pipewire.md`):
    - **What the desktop shows** (section 1, rewritten 2026-11-29): `snapsrc` sends
-     title, artist and album as tags (one tag path). Order: host test 14 (do the
-     sinks use tags; does `pipewiresink`'s WirePlumber key follow the title?), then
+     title, artist and album as tags (one tag path). Host test 14 (2026-11-29):
+     `pulsesink` shows the tags, `pipewiresink` ignores them (an upstream patch
+     candidate); WirePlumber's key doesn't follow the title. Next:
      tags for sessions with way a (no tag without metadata), then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards
