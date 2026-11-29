@@ -418,7 +418,10 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      pavucontrol (2026-11-29). Fixed from it: a bounce after quick steps
      (gmrender `455b52a`, a 0.5 s quiet window), and a resume after a long
      pause (`session-sender --pause-exit`, default 30 min, the user). Open:
-     Snapweb in the DLNA setup (`docs/dlna.md`). MPRIS for gmrender: an idea, not planned;
+     Snapweb in the DLNA setup (`docs/dlna.md`). Planned for later (the user,
+     2026-11-29, not before freedesktop fork access): a second `pipewiresink`
+     patch, `volume`/`mute` properties (`docs/pipewire.md` section 2), so that
+     rooms on `pipewiresink` get one volume too. MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a

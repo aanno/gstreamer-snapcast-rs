@@ -59,12 +59,14 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
   (finding 12; the percent is pavucontrol's). With `pipewiresink`, which has no
   volume property, the two volumes stay: the Snapcast volume in `snapsrc`, the
   stream's in PipeWire. One more reason for `pulsesink`. (Host test 18: room 2
-  on `pipewiresink` got quieter by ear, pavucontrol didn't follow.) **A possible
-  second upstream patch (an idea, not planned):** `volume` and `mute` properties
-  for `pipewiresink`, like `pulsesink`'s: set the stream's volume and mute
-  (`pw_stream_set_control`), and notify when they change from outside (the
-  stream's `Props`). gmrender would then find the `volume` property and sync
-  room 2 too, with no change on our side. Separate from the tags patch.
+  on `pipewiresink` got quieter by ear, pavucontrol didn't follow.) **A second
+  upstream patch, planned (the user, 2026-11-29), not before freedesktop has
+  granted fork access:** `volume` and `mute` properties for `pipewiresink`, like
+  `pulsesink`'s (`GstStreamVolume`): set the stream's volume and mute
+  (`pw_stream_set_control`, `SPA_PROP_channelVolumes`/`mute`), and notify when
+  they change from outside (the stream's `Props` in `param_changed`). gmrender
+  would then find the `volume` property and sync room 2 too, with no change on
+  our side. Its own merge request, separate from the tags patch.
 - **pwvucontrol shows the wrong output:** "Default (…)" for a stream that asked
   for another sink and plays there. pavucontrol, `pactl list short sink-inputs`
   (second column) and `pw-link -l` show the truth. A bug report is drafted in
