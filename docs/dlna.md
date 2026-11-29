@@ -482,6 +482,12 @@ aren't enough: two rooms can run on one machine (as in test 13).
 
   The audio needs no change: the Snapcast server sends the new stream on the same
   client connection, in sync with the leader.
+
+  A simpler way to notice the move (2026-11-29, not decided): our server sends
+  each client its stream's name and metadata on the audio connection whenever its
+  group changes stream (way d in `docs/pipewire.md`, section 1). Then the client
+  learns about the move on the connection that carries the new stream, with no
+  group notifications on the control connection.
 - **The `snapcast-session` message** gets a field `stream` (the stream it follows
   now) and `url` (from the stream's metadata, if any).
 - Tests in `client/session.rs` (a move, then properties of the new stream; a

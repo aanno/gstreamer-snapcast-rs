@@ -1,36 +1,138 @@
 # PipeWire: what the desktop shows, `pipewiresink`, a sink node per stream
 
-Status: **ideas and tests, nothing decided** (2026-11-28). Three topics the user
+Status: **ideas and tests** (2026-11-28); section 1 has decisions (2026-11-29),
+section 2 a recommendation. Three topics the user
 raised during the DLNA tests. On the user's Fedora host, PipeWire is the sound
 server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-pulse.
 
 ## 1. What PipeWire shows of `snapsrc`'s playback
 
-**Today:** pwvucontrol (or pavucontrol) lists a playback item for every pipeline that
-plays a `snapsrc` stream. That item isn't `snapsrc`'s: the **audio sink** downstream
-creates it (`pulsesink`, `pipewiresink`, `autoaudiosink`), and the sink names it:
-- the application is the process (e.g. `gmediarender`, `gst-launch-1.0`);
-- the media name is a generic "Playback Stream", or the title from stream tags if
-  the sink gets any.
+Status (2026-11-29): rewritten after DLNA test 13. **Decided:** tags from `snapsrc`
+for sessions first, and no tag without metadata (way a below). Ways d and c come
+later; the user leans towards building both, to be decided after a.
 
-So two rooms in one gmrender each, or two listening tests, look the same. The
-output picked in pwvucontrol doesn't stick when the sink's stream is recreated (each
-track in gmrender, DLNA test 13).
+### Who makes the playback item
 
-**What can be better, and where:**
+pavucontrol (or pwvucontrol) lists a playback item for every pipeline that plays a
+`snapsrc` stream. That item isn't `snapsrc`'s: the **audio sink** downstream creates
+it (`pulsesink`, `pipewiresink`, `autoaudiosink`), and the sink names it. Without
+settings, the application is the process (`gmediarender`, `gst-launch-1.0`), and
+the stream has a generic name. So two rooms in one gmrender each, or two listening
+tests, look the same.
 
-| What | Where | How |
+### What the two sinks show, and how to set it
+
+On a PipeWire desktop, `pipewiresink` is the recommended sink (section 2); `pulsesink`
+reaches PipeWire through pipewire-pulse. Seen on the host with PipeWire 1.6.12 and
+WirePlumber 0.5.19 (DLNA test 13), unless marked "to check":
+
+| What | `pulsesink` | `pipewiresink` |
 |---|---|---|
-| The application's name (e.g. "room 1") | the sink | `pulsesink client-name=…`, `pipewiresink client-name=…`. gmrender: `--gstout-audiopipe` (DLNA test 13). Could be the default from gmrender's `-f` |
-| The role (`media.role=Music`), so that the session manager can apply role rules | the sink | `stream-properties="props,media.role=Music"` (both sinks) |
-| The output, so that it sticks | the sink | `pulsesink device=…`, `pipewiresink target-object=…` |
-| **The title and artist of what plays** | **`snapsrc`** | `snapsrc` knows the session's metadata (title, artist; `snapcast-session` message). It could push it downstream as a **tag event**, and sinks put tags into their stream's properties (`media.title`, `media.artist`). Then pwvucontrol shows the track, like any player. To check: which sinks use the tags (`pulsesink` does, as far as known; `pipewiresink`: test) |
-| A name for a plain `snapsrc` without sessions | **`snapsrc`** | A tag with the Snapcast stream's name (e.g. "Snapcast: default") when there is no title |
+| A name per room | `client-name="room 1"`: the application's name (`application.name`) | `client-name="room 1"`: pavucontrol shows "gmediarender: room 1", so the room is the stream's name (`media.name`) |
+| The output | `device=<sink name>` | `target-object=<sink name>` |
+| The role (`media.role=Music`), for the session manager's role rules | `stream-properties="props,media.role=Music"` | the same |
+| WirePlumber saves volume (and output) under | `application.name:room 1` | `media.name:room 1` |
+| The title and artist from tag events | used (`media.title`, `media.artist`, as far as known; to check) | to check |
+| The volume of a stream whose name WirePlumber hasn't seen | the usual default | seen at 0 (host test 11; to confirm) |
 
-`snapsrc` can't set the sink's properties itself, and shouldn't: the sink belongs
-to the application. Tags are the GStreamer way for a source to describe its
-content. It is small: a tag event when the metadata changes. It doesn't touch the
-timing.
+The sink names are the same in `pactl`, `wpctl status -n` and the sinks'
+properties. In gmrender, the sink and its properties go into `--gstout-audiopipe`
+(DLNA test 13).
+
+### Reading what really happens
+
+- **Saved outputs win over the requested one.** With WirePlumber's default
+  `node.stream.restore-target true`, an output once picked by hand is saved per
+  stream name, and from then on it beats the sink's `device`/`target-object`
+  (in gmrender: on every track). `wpctl settings --save node.stream.restore-target
+  false` turns this off; volumes are still restored. Explained in README.md,
+  "Several receivers on one machine, each on its own output (PipeWire)".
+- **pwvucontrol shows the wrong output:** "Default (…)" for a stream that asked
+  for another sink and plays there. pavucontrol, `pactl list short sink-inputs`
+  (second column) and `pw-link -l` show the truth. A bug report is drafted in
+  `docs/dlna-tests.md`, test 13.
+- **All properties of a stream** (`application.name`, `media.name`,
+  `media.title`, `target.object`, …): `wpctl inspect <id>`, `pw-cli info <id>` or
+  `pw-dump`, with the id from `wpctl status`. The ids change with every new
+  stream (every track in gmrender).
+
+### What can be better, and where
+
+| What | Who | How |
+|---|---|---|
+| A name, the output and the role per room | the application, **today** | The sink's properties above. No code |
+| The room's name without extra settings | **gmrender** (fork, small) | If the sink has a `client-name` property and the pipeline doesn't set it, gmrender sets it to its friendly name (`-f`). Planned |
+| A title, set by the application | the application, **today** | `taginject tags="title=…"` before the sink. No code |
+| **The title and artist of what plays** | **`snapsrc`** | Tags, next part. Decided for sessions (way a) |
+
+`snapsrc` can't set the sink's properties, and shouldn't: the sink belongs to the
+application. Tags are the GStreamer way for a source to describe its content.
+(`adjust-sink` does change the sink, but only for timing: without it, the sink
+drifts. A name isn't worth that intrusion.)
+
+### Tags from `snapsrc`
+
+**What:** `snapsrc` sends a tag event (title, artist, album) when the metadata
+changes. `create()` pushes it before the next buffer, on the streaming thread. It
+doesn't touch the timing. One tag path, fed by whichever source of metadata there
+is (below), so nothing is built twice.
+
+**A risk to check first (host test 14):** if `pipewiresink` turns the title tag
+into the stream's name (`media.name`), WirePlumber's key would change with every
+track. Saved volumes would no longer be found, nor saved outputs (with
+`restore-target true`). With `pulsesink` the key is `application.name` and stays.
+If that happens, `snapsrc` could send only artist and album, or the room's name
+would have to go into another property.
+
+**Where the metadata comes from:**
+
+- **In a session** (`stream` set, e.g. DLNA): the control connection already
+  follows the stream's properties. The engine (`client::session`,
+  `SessionProperties`) reads `title` and `duration` today. To add: `artist` and
+  `album`, also in the `snapcast-session` message. The sender has them: `snapsink`
+  turns its tags into the stream's metadata.
+- **Without a session**, `snapsrc` doesn't know which stream it plays. The
+  Snapcast audio protocol tells the client only buffer, latency, volume and codec,
+  no stream name. The ways:
+
+| Way | What | Covers | Work | Catch |
+|---|---|---|---|---|
+| **a. No tag** (decided, first) | Without metadata, `snapsrc` sends no tag. The application can set one (`taginject`) | — | none | The item shows only what the application names |
+| b. A fixed title | E.g. "Snapcast (host)" at start | — | small | Says no more than `client-name`. **Rejected** |
+| **c. A watch-only control connection** | Without `stream`, `snapsrc` still connects to the control port, finds its own client in `Server.GetStatus` (by host id, as a session does), and follows its group's stream: metadata, and moves made by a controller | Any server with JSON-RPC, **including the C++ snapserver** (its librespot, MPD and AirPlay sources carry metadata) | medium: the session code already connects, finds the client and follows notifications. New: follow instead of join (no `Group.SetStream`), and group/stream change notifications | Needs the control port: none on our lean daemon build, none through a firewall that only opens the audio port. Must fail quietly and fall back to a. Perhaps a property to turn it off |
+| **d. A custom message on the audio connection** (preferred next) | Our server sends each client its stream's metadata on the audio connection: when it connects, when its group changes stream, when the metadata changes. snapcast-rs has the mechanism (`custom-protocol` feature: `ServerCommand::SendToClient`, `ClientEvent::CustomMessage`; the server's events `ClientConnected`, `GroupStreamChanged`, `StreamMetaChanged`). The payload: the same JSON as `properties` in JSON-RPC, plus the stream's name | **Our servers**: embedded `snapsink`, the daemon, session-sender (all DLNA and listening cases) | small to medium, in `gst-snapcast-engine` (server and client side) and `snapsrc`; probably no snapcast-rs change | Only snapcast-rs servers send it. See the rules below |
+
+**Why d is preferred:**
+- It needs no control port, so it also works with the lean daemon.
+- It comes on the connection that carries the audio, so it's always about the
+  stream the client actually plays, wherever a controller moved it. With the
+  stream's name in it, the client also knows which stream that is. The design for
+  following a room (`docs/dlna.md`) needs exactly that.
+- It can carry the server time from which it applies. `snapsrc` then sends the tag
+  with the first buffer of the new track, not about a buffer early as with
+  JSON-RPC.
+
+**Rules for d** (to go into `docs/architecture.md` once it's built; like `f32lz4`,
+it's an extension only snapcast-rs speaks):
+- It's optional; nothing may depend on it. Sessions keep JSON-RPC for joining and
+  commands.
+- C++ clients keep working. They ignore unknown message types, but log `WARNING …
+  Failed to deserialize message of type: N` for each one
+  (`reference/snapcast/client/client_connection.cpp`). So it's sent only on
+  change.
+- snapcast-rs has no registry for the type ids (9 and up; SnapDog uses 9 for an
+  EQ). We pick one, document it, and put a format version in the payload.
+- The `custom-protocol` feature must be on in the workspace's snapcast-rs deps
+  (server and client). It's plain Rust, so the Android sender isn't affected.
+- The format is ours, so it lives in `gst-snapcast-engine`, not in snapcast-rs. A
+  standard "stream metadata to clients" in snapcast-rs could be an upstream
+  candidate later.
+- It is server to player, the direction the binary protocol is meant for. The
+  daemon's IPC rejected `custom-protocol` for the other direction, sender to
+  server (`docs/shared-server.md`); that still holds.
+
+**Order:** host test 14 first. Then the session tags with way a. Then decide on d
+and c. The gmrender `client-name` default is independent.
 
 ## 2. `pipewiresink`: what we know, and tests
 

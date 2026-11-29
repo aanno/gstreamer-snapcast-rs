@@ -419,6 +419,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
 13. **Measured through PipeWire** (only if 11 and 12 make `pipewiresink` worth it):
     the aloop timing tests with PipeWire in between. This needs the tests to take a
     sink that targets the loopback card through PipeWire. Not built yet.
+14. **Do the sinks use tags?** (2026-11-29, `docs/pipewire.md` section 1.) Before
+    `snapsrc` sends titles, check what `pulsesink` and `pipewiresink` do with a tag
+    event, with no `snapsrc` involved:
+
+    ```sh
+    gst-launch-1.0 audiotestsrc num-buffers=1000 ! taginject tags="title=Foo,artist=Bar" \
+        ! pulsesink client-name="room 1"
+    gst-launch-1.0 audiotestsrc num-buffers=1000 ! taginject tags="title=Foo,artist=Bar" \
+        ! pipewiresink client-name="room 1"
+    ```
+
+    While each plays (about 20 s), note:
+    - the stream's `media.title`, `media.artist`, `media.name` and
+      `application.name` (`wpctl status` for the id, then `wpctl inspect <id>`;
+      or `pactl list sink-inputs`);
+    - what pavucontrol shows;
+    - the new or changed line in `~/.local/state/wireplumber/stream-properties`
+      (`grep 'room\\s1' …`): is the key still `…:room\s1`, or `media.name:Foo`?
+
+    Then the same with a second title (`title=Baz`), to see whether the key moves
+    with the title. If `pipewiresink`'s key follows the title, `snapsrc` must not
+    send titles as they are (see the risk in `docs/pipewire.md`).
 
 ## Gotchas
 

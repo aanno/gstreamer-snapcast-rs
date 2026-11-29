@@ -321,6 +321,12 @@ Short form; dates and reasons in the archive. CLAUDE.md has the coding rules.
   `--stream-linger-secs`, `none` keeps the old behaviour). Before, it stayed until
   the server stopped (L1), and dms's one stream per item piled up dead streams on
   the long-lived daemon (DLNA test 12, third host run).
+- 2026-11-29 (user): **`snapsrc` names what plays with tags**, never with the
+  sink's properties (the sink belongs to the application). First for sessions;
+  without metadata no tag (way a). Next candidates: our servers send metadata to
+  clients as a `custom-protocol` message (way d, optional, C++ clients only log a
+  warning), and a watch-only control connection for C++ servers (way c).
+  `docs/pipewire.md`, section 1.
 - 2026-11-22 (user): **the audio between `snapsink` and the daemon stays on our socket
   protocol** with absolute `CLOCK_MONOTONIC` timestamps; GStreamer as the transport and
   timestamps made in the daemon were discussed and rejected (`docs/shared-server.md`,
@@ -360,9 +366,15 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      4. the session-aware gmrender output only if upstream wants Snapcast support.
         Otherwise it stays in the fork.
    - Before any PR: the forks pushed, and the PoC state tested on the host.
-6. **PipeWire** (2026-11-28, `docs/pipewire.md`, ideas, nothing decided):
-   - `snapsrc` pushes the session's title and artist as tags, so pwvucontrol shows
-     the track (small);
+6. **PipeWire** (2026-11-28, `docs/pipewire.md`):
+   - **What the desktop shows** (section 1, rewritten 2026-11-29): `snapsrc` sends
+     title, artist and album as tags (one tag path). Order: host test 14 (do the
+     sinks use tags; does `pipewiresink`'s WirePlumber key follow the title?), then
+     tags for sessions with way a (no tag without metadata), then decide on d (our
+     metadata as a `custom-protocol` message on the audio connection, preferred) and
+     c (a watch-only control connection, for C++ servers). The user leans towards
+     building both. Also planned: gmrender defaults the sink's `client-name` to
+     its `-f` name;
    - **`pipewiresink` is recommended on PipeWire desktops** (user, 2026-11-28):
      DLNA test 13 with it in both rooms on the host passed (clean stops at every
      track, own outputs, no audible shift between USB and HDMI). Still open: a

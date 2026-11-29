@@ -73,7 +73,9 @@ pipe/TCP sources carry raw PCM only and time it by arrival. Considered and not c
 - *Snapcast's own binary framing* (`snapcast-proto`: `WireChunk` has a timestamp, and the
   `custom-protocol` feature allows extra message types): tested serialization, but its
   messages mean "server to player"; reusing them backwards for "sender to server"
-  would confuse readers and tie the IPC to that crate's evolution.
+  would confuse readers and tie the IPC to that crate's evolution. (Used the
+  way it is meant, server to player, it is a candidate for sending the stream's
+  metadata to clients: way d in `docs/pipewire.md`, section 1.)
 
 So the IPC is a minimal private framing (next section), versioned, and never exposed
 on the network. Only the daemon and `snapsink` speak it; both ship from this repo, so
