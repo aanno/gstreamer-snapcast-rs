@@ -151,7 +151,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
-       gmrender `cf1962b`, both on `aanno/fixes`), then this repo.
+       gmrender `75b9242`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
@@ -396,11 +396,22 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      `media.title`/`media.artist`, never `media.name`): **written 2026-11-29** in
      the temporary checkout `pipewire/` (branches `pipewiresink-tags-1.6.12` for
      the host test 17, `pipewiresink-tags` from master for the MR). Host test 17
-     steps 1–2 passed (2026-11-29); open: mid-stream title change, the MR. The user has requested fork access on freedesktop and sends the MR; and a
+     steps 1–2 passed (2026-11-29), but pavucontrol shows only
+     "`application.name`: `media.name`" (test 16), so **revised the same day**
+     (user): `media.name` from the tags too, but only if the stream has an
+     `application.name` (WirePlumber's key is then `application.name:<room>`):
+     `0182d8865` (1.6.12) and `33e43a6f0` (master), compile-checked; open: host
+     test 17 step 4, mid-stream title change, the MR. The user has requested fork access on freedesktop and sends the MR; and a
      gmrender stopgap behind a switch, off by default (DIDL title into
      `stream-properties`, NULL instead of READY per track; marked as a hack in
      code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender
-     `7792b89`), compile-checked only, host try open. MPRIS for gmrender: an idea, not planned;
+     `7792b89`); host test 16: works, but invisible in pavucontrol; since
+     `75b9242` it also sets `media.name` and `application.name` (= `client-name`),
+     host re-run open (test 16 step 4). Next after that (user, 2026-11-29): **one
+     volume per room** (BubbleUPnP, Snapweb and pavucontrol the same; planned in
+     chat: `snapsrc` `apply-volume=false`, gmrender syncs the Snapcast volume with
+     the stream's volume, the local volume wins at a session start; `pulsesink`
+     only, `pipewiresink` has no volume; replaces finding 6's solution). MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a

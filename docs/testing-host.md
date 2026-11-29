@@ -602,6 +602,16 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       only). Also seen: the test scripts passed `$SINK1`/`$SINK2` in single
       quotes, unexpanded, so both rooms went to the default output (fixed in
       the scripts).
+    4. **Again with gmrender `75b9242`** (the stopgap also sets `media.name`, and
+       `application.name` = `client-name`; `make dlna-build`, restart room 2 with
+       `scripts/test-term3-room2-pw.sh`). Per track:
+       - the log line ends with `media.name 'Title – Artist'`;
+       - pavucontrol shows "room 2: Title – Artist";
+       - `grep 'room\\s2' ~/.local/state/wireplumber/stream-properties`: a new
+         key `application.name:room\s2` (the old `media.name:room\s2` stays,
+         unused), and **no key with a title**;
+       - turn room 2 down in pavucontrol: the next track keeps the volume and
+         the output.
 17. **A patched `pipewiresink`** (written 2026-11-29, `docs/pipewire.md` section 2).
     Built from the temporary checkout `pipewire/`, branch
     `pipewiresink-tags-1.6.12` (the host's version):
@@ -621,7 +631,18 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       `probe` with the patched `pipewiresink`: `title=Foo artist=Bar`, then
       `title=Baz`; `media.name` stays `room 1`; WirePlumber's key stays
       `media.name:room\s1`, with no key for a title. `pulsesink` unchanged.
-      Step 3 is open.
+      Step 3 is open. But pavucontrol wouldn't show these titles (test 16), so
+      the patch was revised: step 4.
+    4. **The revised patch** (2026-11-29, `0182d8865` on
+       `pipewiresink-tags-1.6.12`: also `media.name`, if the stream has an
+       `application.name`). Rebuild (`meson compile -C builddir`), then in
+       `pw-uninstalled.sh`:
+       - `probe` as before, without `application.name`: as in step 2,
+         `media.name` stays `room 1` (nothing changes for existing users);
+       - `probe` with `stream-properties="props,application.name=(string)\"room 1\""`
+         added to the `pipewiresink`: `media.name` becomes `Foo – Bar`, then
+         `Baz`; pavucontrol shows "room 1: Foo – Bar"; WirePlumber's key is
+         `application.name:room\s1`, with no key for a title.
 
 ## Gotchas
 

@@ -33,7 +33,7 @@ WirePlumber 0.5.19 (DLNA test 13, host test 14), unless marked "to confirm":
 | The output | `device=<sink name>` | `target-object=<sink name>` |
 | The role (`media.role=Music`), for the session manager's role rules | `stream-properties="props,media.role=Music"` | the same |
 | WirePlumber saves volume (and output) under | `application.name:room 1` | `media.name:room 1` |
-| The title and artist from tag events | used: `media.title`, `media.artist`, and `media.name` becomes "»title« by »artist«" (localized) | **ignored** (host test 14) |
+| The title and artist from tag events | used: `media.title`, `media.artist`, and `media.name` becomes "»title« by »artist«" (localized) | **ignored** (host test 14). With our patch (section 2): `media.title`, `media.artist`, and `media.name` only if `stream-properties` give an `application.name` (then WirePlumber's key is `application.name:room 1`) |
 | The volume of a stream whose name WirePlumber hasn't seen | the usual default | seen at 0 (host test 11; to confirm) |
 
 The sink names are the same in `pactl`, `wpctl status -n` and the sinks'
@@ -163,8 +163,8 @@ gmrender `client-name` default is independent.
 ### A stopgap for `pipewiresink` in gmrender (built, 2026-11-29)
 
 Until `pipewiresink` uses tags, gmrender can put the track's title and artist
-into the sink's `stream-properties` (`media.title`, `media.artist`) before each
-track. This is a hack, documented as one, in gmrender's code too, because:
+into the sink's `stream-properties` before each track: `media.title`,
+`media.artist`, and `media.name` with an `application.name` (below). This is a hack, documented as one, in gmrender's code too, because:
 - **It works around a missing feature** of another project's element; the right
   fix is the patch in section 2. Remove it when that patch has landed.
 - **It needs NULL instead of READY.** `pipewiresink` reads `stream-properties`
@@ -188,8 +188,21 @@ track. This is a hack, documented as one, in gmrender's code too, because:
   `pipewiresink titles stopgap on`, and at each track `pipewiresink titles:
   title '…', artist '…'`.
 - It merges `media.title` and `media.artist` into the `stream-properties` the user
-  gave (e.g. `media.role`), and **never sets `media.name`**: that is WirePlumber's
-  key (section 2).
+  gave (e.g. `media.role`).
+- **Since gmrender `75b9242`, also `media.name` and `application.name`.**
+  pavucontrol shows "`application.name`: `media.name`", never `media.title` or
+  `media.artist` (host test 16: only "gmediarender: room 2"). Not a pavucontrol
+  bug: it is a PulseAudio client, and in PulseAudio `media.name` is the name to
+  show, `media.title` an optional extra. So `media.name` becomes "Title –
+  Artist" (the title alone without an artist, the `client-name` without a
+  title). That is safe only with an `application.name`: WirePlumber saves a
+  stream under the first of `media.role`, `application.id`, `application.name`,
+  `media.name`, `node.name` it has (`state-stream.lua`, `formKey`), and a
+  `pipewiresink` stream has no `application.name`. So the stopgap adds
+  `application.name` = the sink's `client-name`, unless the user gave one in
+  `stream-properties`. This is what `pulsesink` does by itself. Turning the
+  switch on moves a room's saved volume and output once, from
+  `media.name:<room>` to `application.name:<room>`.
 - Going through NULL is also what "restart the pipeline after a sink error
   during a session" needs (planned, `docs/dlna-tests.md`, test 13). The two can
   share that code.
@@ -197,15 +210,10 @@ track. This is a hack, documented as one, in gmrender's code too, because:
   change): there the old title stays until the next track change. Sessions from
   BubbleUPnP don't take it (a `SetAVTransportURI` per track).
 
-**To try it on the host** (not done yet): `make dlna-build`, then a room as in
-DLNA test 13 with `pipewiresink`, plus `--gstout-pipewire-titles`, over three
-tracks. Check:
-- pavucontrol, or `pw-dump` (the `probe` function of host test 14), shows
-  `media.title` and `media.artist` for the room, changing with each track;
-- `~/.local/state/wireplumber/stream-properties` still has the room under
-  `media.name:room\s1`, and no key with a title;
-- the track change sounds no worse than without the switch (a new PipeWire
-  connection per track).
+**On the host:** host test 16. First run (gmrender `7792b89`, 2026-11-29): the
+titles reached `media.title`/`media.artist`, but pavucontrol didn't show them.
+Second run with `75b9242` open: pavucontrol should show "room 2: Title – Artist",
+and WirePlumber should keep one key, `application.name:room\s2`.
 
 ### Desktop media controls: MPRIS (an idea, not planned)
 
@@ -258,15 +266,27 @@ the album, nor has PulseAudio)
 tags arrive before the caps): then keep them and set them when the stream is
 created or connected.
 
-**Not `media.name`.** `pulsesink` makes the stream's name from the tags. For
-`pipewiresink`, `media.name` is the stream's name from `client-name`, and
-WirePlumber saves volume and output under it (`media.name:room 1`, host test 14).
-If the patch changed it, every track would get a new key, and saved volumes and
-outputs would be lost.
+**`media.name` only with an `application.name`.** pavucontrol (and other
+mixers) show "`application.name`: `media.name`", never `media.title` (host test
+16), so without `media.name` the titles stay invisible. But WirePlumber saves a
+stream under the first of `media.role`, `application.id`, `application.name`,
+`media.name` it has, and a `pipewiresink` stream has no `application.name`: there
+`media.name` (from `client-name`) is the key (`media.name:room 1`, host test 14).
+Changing it per track would lose the saved volume and output at every track. So
+the patch sets `media.name` ("title – artist", or the title alone) only if the
+stream has an `application.name`, e.g. from `stream-properties`:
+`pipewiresink client-name="room 1"
+stream-properties="props,application.name=(string)\"room 1\""`. Then the key is
+`application.name:room 1`, as with `pulsesink`. Nothing changes for existing
+users, and no new property is needed.
 
-**Written (2026-11-29); built on the host, and host test 17 steps 1–2 passed**
-(`media.title`/`media.artist` set, `media.name` and WirePlumber's key unchanged).
-Open: a title change mid-stream (step 3), then the merge request. The checkout is temporary at
+**Written (2026-11-29), revised the same day** (`media.name` with an
+`application.name`: `0182d8865` on the 1.6.12 branch, `33e43a6f0` on the master
+branch, both compile-checked). The first version (only `media.title`/`media.artist`)
+was built on the host and passed host test 17 steps 1–2, but those were checked
+with `probe`, and pavucontrol wouldn't have shown the title. Open: rebuild, host
+test 17 again (step 4 with `application.name`), a title change mid-stream (step
+3), then the merge request. The checkout is temporary at
 `pipewire/` in the repo root (not a submodule; excluded in `.git/info/exclude`),
 with two branches holding the same commit:
 - `pipewiresink-tags-1.6.12` (from tag `1.6.12`, the host's version): for the
@@ -293,7 +313,7 @@ support.system handle`, `docs/testing-host.md`, gotchas).
 
 **The merge request** (the user opens it from a fork, after freedesktop granted
 fork access; requested 2026-11-29). Branch `pipewiresink-tags`; title as the
-commit, `gst: pipewiresink: set media.title and media.artist from tags`.
+commit, `gst: pipewiresink: show the title from tags`.
 Description, a draft:
 
 > pipewiresink ignores tag events, so desktop mixers (pavucontrol and the like)
@@ -303,11 +323,14 @@ Description, a draft:
 > This sets `media.title` and `media.artist` from the title and artist tags, with
 > `pw_stream_update_properties()`, when a tag event arrives.
 >
-> It deliberately leaves `media.name` alone. pulsesink renames its stream from
-> the tags ("»title« by »artist«"), but for pipewiresink `media.name` is the
-> stream's name from `client-name`, and WirePlumber stores the stream's volume
-> and target under it (`media.name:<name>` in `stream-properties`). Renaming it per
-> track would lose those settings at every track.
+> Mixers such as pavucontrol show "application.name: media.name", not
+> media.title, so it also sets `media.name` ("title – artist"), as pulsesink
+> does, but only if the stream has an `application.name` (e.g. from
+> `stream-properties`). WirePlumber stores a stream's volume and target under the
+> first of media.role, application.id, application.name, media.name it has. A
+> pipewiresink stream normally has no application.name, so its media.name (the
+> client-name) is that key, and renaming it per track would lose those settings
+> at every track. Without application.name, media.name stays as it is.
 >
 > A tag list without a title (or artist) leaves the previous value, as pulsesink
 > does. Tested with PipeWire 1.6.12 on Fedora: `taginject` into pipewiresink, and a
