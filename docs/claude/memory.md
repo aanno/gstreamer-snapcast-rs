@@ -389,8 +389,10 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      when a PulseAudio server answers (not in a container). `pipewiresink`
      stays an option;
    - **planned for `pipewiresink`** (user, 2026-11-29): an upstream patch (tags →
-     `media.title`/`media.artist`/`media.album`, never `media.name`; a clone of
-     PipeWire at tag 1.6.12 outside this repo, the user sends the MR), and a
+     `media.title`/`media.artist`, never `media.name`): **written 2026-11-29** in
+     the temporary checkout `pipewire/` (branches `pipewiresink-tags-1.6.12` for
+     the host test 17, `pipewiresink-tags` from master for the MR; compile-checked
+     only). The user has requested fork access on freedesktop and sends the MR; and a
      gmrender stopgap behind a switch, off by default (DIDL title into
      `stream-properties`, NULL instead of READY per track; marked as a hack in
      code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender

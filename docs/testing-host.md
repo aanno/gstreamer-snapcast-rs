@@ -567,10 +567,14 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        - the track change sounds no worse than without the switch (the pipeline
          now goes through NULL: a new PipeWire connection per track). Note the
          gap between tracks with and without the switch, by ear.
-17. **A patched `pipewiresink`** (planned, `docs/pipewire.md` section 2). Built from
-    a PipeWire checkout at the host's version (1.6.12) with the tags patch:
-    1. `GST_PLUGIN_PATH=<checkout>/builddir/src/gst gst-inspect-1.0 pipewiresink |
-       grep Filename` shows the patched plugin, not the system one.
+17. **A patched `pipewiresink`** (written 2026-11-29, `docs/pipewire.md` section 2).
+    Built from the temporary checkout `pipewire/`, branch
+    `pipewiresink-tags-1.6.12` (the host's version):
+    1. Build: `sudo dnf builddep pipewire`, then in `pipewire/` `meson setup
+       builddir && meson compile -C builddir`. Then `export
+       GST_PLUGIN_PATH=$PWD/builddir/src/gst` (in every terminal that should use
+       it), and `gst-inspect-1.0 pipewiresink | grep Filename` shows the patched
+       plugin, not the system one.
     2. Test 14's `probe` with `pipewiresink`: `media.title=Foo`, `media.artist=Bar`
        on the stream; `media.name` stays `room 1`; WirePlumber's key unchanged.
     3. A title change mid-stream: `snapsrc` in a session (test 15's setup, room 1

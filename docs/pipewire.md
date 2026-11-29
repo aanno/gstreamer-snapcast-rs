@@ -232,7 +232,7 @@ under `media.name:room 1`.
   pipeline after a sink error during a session", `docs/dlna-tests.md`, test 13);
 - measured timing (test 3 below), with `slave-method=none` or `resample`.
 
-### A patch for `pipewiresink`: tags (upstream, planned)
+### A patch for `pipewiresink`: tags (upstream, written 2026-11-29)
 
 `pipewiresink` belongs to PipeWire, not to GStreamer: `src/gst/gstpipewiresink.c`
 in https://gitlab.freedesktop.org/pipewire/pipewire (merge requests there; a
@@ -255,17 +255,53 @@ WirePlumber saves volume and output under it (`media.name:room 1`, host test 14)
 If the patch changed it, every track would get a new key, and saved volumes and
 outputs would be lost.
 
-**How to work on it:**
-1. A plain clone outside this repo (not a submodule: it isn't part of our
-   build), e.g. `~/src/pipewire`. Check out tag `1.6.12`, the host's version.
-2. Patch, then build only what's needed with meson (the GStreamer plugin needs
-   libpipewire from the same tree), and load the built plugin on the host with
-   `GST_PLUGIN_PATH`.
-3. Test: host test 14 with the patched plugin (title and artist on the stream,
-   WirePlumber's key unchanged), and a title change mid-stream.
-4. Rebase onto `master` for the merge request. It needs a freedesktop GitLab
-   account with fork permission; new accounts have to request it there. The
-   user sends it, as with the pwvucontrol report.
+**Written (2026-11-29), not built or tested yet.** The checkout is temporary at
+`pipewire/` in the repo root (not a submodule; excluded in `.git/info/exclude`),
+with two branches holding the same commit:
+- `pipewiresink-tags-1.6.12` (from tag `1.6.12`, the host's version): for the
+  host test. A different version would have to talk to the host's daemon;
+- `pipewiresink-tags` (from `master`): for the merge request.
+
+Both pass a compile check in the devcontainer (`-Wall -Wextra`, with stub
+`config.h`/`version.h`); a real build needs meson, on the host.
+
+**How to build and test it (host test 17):**
+
+```sh
+sudo dnf builddep pipewire                  # PipeWire's build dependencies
+cd pipewire && git checkout pipewiresink-tags-1.6.12
+meson setup builddir && meson compile -C builddir
+GST_PLUGIN_PATH=$PWD/builddir/src/gst gst-inspect-1.0 pipewiresink | grep Filename
+```
+
+The last line must show `builddir`, not the system's plugin. A full build, so the
+plugin and its libpipewire match the host's daemon.
+
+**The merge request** (the user opens it from a fork, after freedesktop granted
+fork access; requested 2026-11-29). Branch `pipewiresink-tags`; title as the
+commit, `gst: pipewiresink: set media.title and media.artist from tags`.
+Description, a draft:
+
+> pipewiresink ignores tag events, so desktop mixers (pavucontrol and the like)
+> show no title for what a GStreamer application plays through it. pulsesink
+> shows the title, because it turns tags into its stream's properties.
+>
+> This sets `media.title` and `media.artist` from the title and artist tags, with
+> `pw_stream_update_properties()`, when a tag event arrives.
+>
+> It deliberately leaves `media.name` alone. pulsesink renames its stream from
+> the tags ("»title« by »artist«"), but for pipewiresink `media.name` is the
+> stream's name from `client-name`, and WirePlumber stores the stream's volume
+> and target under it (`media.name:<name>` in `stream-properties`). Renaming it per
+> track would lose those settings at every track.
+>
+> A tag list without a title (or artist) leaves the previous value, as pulsesink
+> does. Tested with PipeWire 1.6.12 on Fedora: `taginject` into pipewiresink, and a
+> live source that sends new tags per track; pavucontrol shows the titles, and
+> WirePlumber keeps one entry per stream.
+
+(The last paragraph only once host test 17 has passed. PipeWire has no property
+key for the album, nor has PulseAudio.)
 
 ### Tests (host)
 
