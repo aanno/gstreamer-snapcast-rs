@@ -43,6 +43,10 @@ rooms in sync on the host, a released stream lingers 60 s, findings in
 `docs/dlna-tests.md`; following a room and a gmrender relay designed, not built). A renderer (gmrender fork) negotiates a
 Snapcast session with the media server (dms fork) on the ordinary resource URL, `snapsrc`
 plays `snapcast-tcp://` URIs as shared sessions, and dms feeds one per item.
+2026-11-29 (`docs/pipewire.md`): `pulsesink` recommended again; `snapsrc` sends the
+session's title/artist/album as tags; one volume per room with `pulsesink` (BubbleUPnP,
+Snapweb and pavucontrol in step; `snapsrc` `apply-volume`); `pipewiresink` patches
+(tags written, volume planned) wait for freedesktop fork access.
 
 ## Commands
 
