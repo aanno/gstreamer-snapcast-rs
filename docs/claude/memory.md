@@ -391,8 +391,8 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
    - **planned for `pipewiresink`** (user, 2026-11-29): an upstream patch (tags →
      `media.title`/`media.artist`, never `media.name`): **written 2026-11-29** in
      the temporary checkout `pipewire/` (branches `pipewiresink-tags-1.6.12` for
-     the host test 17, `pipewiresink-tags` from master for the MR; compile-checked
-     only). The user has requested fork access on freedesktop and sends the MR; and a
+     the host test 17, `pipewiresink-tags` from master for the MR). Host test 17
+     steps 1–2 passed (2026-11-29); open: mid-stream title change, the MR. The user has requested fork access on freedesktop and sends the MR; and a
      gmrender stopgap behind a switch, off by default (DIDL title into
      `stream-properties`, NULL instead of READY per track; marked as a hack in
      code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender

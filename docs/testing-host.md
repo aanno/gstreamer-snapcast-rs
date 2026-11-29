@@ -582,6 +582,11 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     3. A title change mid-stream: `snapsrc` in a session (test 15's setup, room 1
        on the patched `pipewiresink`, no stopgap switch): the title follows the
        track.
+    - **Result, 2026-11-29 (steps 1 and 2): passed.** In `pw-uninstalled.sh`,
+      `probe` with the patched `pipewiresink`: `title=Foo artist=Bar`, then
+      `title=Baz`; `media.name` stays `room 1`; WirePlumber's key stays
+      `media.name:room\s1`, with no key for a title. `pulsesink` unchanged.
+      Step 3 is open.
 
 ## Gotchas
 

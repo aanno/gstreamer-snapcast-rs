@@ -255,7 +255,9 @@ WirePlumber saves volume and output under it (`media.name:room 1`, host test 14)
 If the patch changed it, every track would get a new key, and saved volumes and
 outputs would be lost.
 
-**Written (2026-11-29), not built or tested yet.** The checkout is temporary at
+**Written (2026-11-29); built on the host, and host test 17 steps 1–2 passed**
+(`media.title`/`media.artist` set, `media.name` and WirePlumber's key unchanged).
+Open: a title change mid-stream (step 3), then the merge request. The checkout is temporary at
 `pipewire/` in the repo root (not a submodule; excluded in `.git/info/exclude`),
 with two branches holding the same commit:
 - `pipewiresink-tags-1.6.12` (from tag `1.6.12`, the host's version): for the
