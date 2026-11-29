@@ -23,8 +23,8 @@
 #              ticks: a short click every second. With several receivers on the same
 #              speakers, in sync sounds like one click, out of sync like a double click.
 #              desktop: whatever the desktop plays (PipeWire default sink monitor).
-#   SINK       GStreamer sink for `recv` (default: pipewiresink if PipeWire runs and this
-#              isn't a container, else autoaudiosink)
+#   SINK       GStreamer sink for `recv` (default: pulsesink if a PulseAudio server
+#              answers, e.g. pipewire-pulse, and this isn't a container, else autoaudiosink)
 #   SOUNDCARD  ALSA PCM for the C++ snapclient (default: default), e.g. hw:Loopback,0,1
 #   HOST       server for receivers (default 127.0.0.1; empty, i.e. HOST=, finds one via mDNS)
 #   PORT       stream port (default 1704)
@@ -43,15 +43,17 @@
 set -euo pipefail
 
 SRC=${SRC:-ticks}
-# The default sink: pipewiresink on a PipeWire desktop (recommended since 2026-11-28,
-# docs/pipewire.md), else autoaudiosink. Not in a container: there pipewiresink hung on
-# stop (devcontainer, PipeWire 1.4.2 started by hand).
+# The default sink: pulsesink when a PulseAudio server answers (on a PipeWire desktop:
+# pipewire-pulse), else autoaudiosink. pulsesink is recommended over pipewiresink
+# (2026-11-29, docs/pipewire.md section 2): it shows the track's tags, survives a
+# refused format renegotiation, and adjust-sink gives it slave-method=resample.
+# Not in a container: autoaudiosink finds the ALSA dmix there.
 default_sink() {
     if [ -e /run/.containerenv ] || [ -e /.dockerenv ]; then
         echo autoaudiosink
-    elif [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ] \
-        && gst-inspect-1.0 --exists pipewiresink 2>/dev/null; then
-        echo pipewiresink
+    elif command -v pactl >/dev/null && pactl info >/dev/null 2>&1 \
+        && gst-inspect-1.0 --exists pulsesink 2>/dev/null; then
+        echo pulsesink
     else
         echo autoaudiosink
     fi
@@ -247,10 +249,14 @@ It sets slave-method=resample on the audio sink below (adjust-sink)"
     if [ "$SINK" = autoaudiosink ]; then
         part "$SINK" "plays on the system's default output (PipeWire, PulseAudio or ALSA).
 Choose another with SINK=..., e.g. SINK=\"alsasink device=plughw:1,0\""
+    elif [ "$SINK" = pulsesink ]; then
+        part "$SINK" "plays on the default output (on a PipeWire desktop through
+pipewire-pulse). Another output: SINK=\"pulsesink device=<name>\" (names:
+pactl list short sinks, or wpctl status -n)"
     elif [ "$SINK" = pipewiresink ]; then
-        part "$SINK" "plays on PipeWire's default output (the default sink on a PipeWire
-desktop). Another output: SINK=\"pipewiresink target-object=<name>\" (names:
-wpctl status -n). adjust-sink leaves it at slave-method=none"
+        part "$SINK" "plays on PipeWire's default output. Another output:
+SINK=\"pipewiresink target-object=<name>\" (names: wpctl status -n). adjust-sink
+leaves it at slave-method=none; it shows no track titles (docs/pipewire.md)"
     else
         part "$SINK" "your SINK"
     fi
