@@ -44,6 +44,80 @@ sudo make uninstall-system
 `scripts/test-host.sh` runs all of the following (install, doctor, check, interop, aloop,
 listen-all) and writes `*-host.log` files into the repo folder (git-ignored).
 
+## Quick reference: sinks and the standard DLNA setup
+
+The canonical forms, to copy. Background and alternatives: the sections below,
+`docs/pipewire.md`, and `docs/dlna-tests.md`, test 13.
+
+### Audio sinks for `snapsrc` (and gmrender)
+
+| Sink | When | Default output | A given output |
+|---|---|---|---|
+| **`pulsesink`** (recommended on a PipeWire desktop, 2026-11-29) | always, through pipewire-pulse | `pulsesink client-name="room 1"` | `pulsesink device=<sink name> client-name="room 1"` |
+| `pipewiresink` | PipeWire natively. No track titles (it ignores tags; gmrender: `--gstout-pipewire-titles`), no rate matching from `adjust-sink`, a lost link on a refused format change (`docs/pipewire.md`, section 2) | `pipewiresink client-name="room 1"` | `pipewiresink target-object=<sink name> client-name="room 1"` |
+| `alsasink` through PipeWire's ALSA layer | next to everything else that plays | `alsasink` | — (PipeWire's routing decides) |
+| `alsasink` directly on a card | past PipeWire; pause PipeWire first ("Switching between PipeWire and ALSA") | — | `alsasink device=plughw:1,0` |
+| `alsasink` on the loopback card | the measuring tests only (`make test-aloop`) | — | `alsasink device=hw:Loopback,0,0` |
+
+- **Sink names:** `pactl list short sinks` (2nd column) or `wpctl status -n`; both
+  show the same names.
+- **Once per desktop, for fixed outputs:** `wpctl settings --save
+  node.stream.restore-target false` (README.md, "Several receivers on one
+  machine…", explains both values). Otherwise an output once picked by hand beats
+  the sink's `device`/`target-object`.
+- **Where it really plays:** pavucontrol, `pactl list short sink-inputs` (2nd
+  column), or `pw-link -l`. Not pwvucontrol (it shows such streams as "Default").
+- **In `listen.sh`:** `SINK="<sink with properties>"`, e.g. `make listen-recv
+  SINK="pulsesink device=<sink name>"`. The default is `pulsesink` if a PulseAudio
+  server answers, else `autoaudiosink`.
+- **In gmrender:** `--gstout-audiopipe '<sink with properties>'`.
+
+### The standard DLNA test: dms and two rooms
+
+The setup of DLNA test 13 (`docs/dlna-tests.md`, where each step is explained).
+Four terminals in the repo root on the host; logs go to `target/dlna-logs/`.
+
+```sh
+# once, and after changes
+make install                      # plugins and gst-snapcast-daemon into ~/.local
+make dlna-build                   # dms, gmrender, session-sender into target/dlna
+mkdir -p target/dlna-logs
+pgrep -a gst-snapcast-da          # an old daemon? stop its senders, or pkill -x gst-snapcast-da
+
+# terminal 0: the shared server daemon, with its log at hand
+gst-snapcast-daemon --grace-secs 86400 --stream-linger-secs 60 --log target/dlna-logs/daemon.log
+
+# terminal 1: dms, the media server (MUSIC: the folder with your music)
+MUSIC=~/Music
+target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
+    -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
+    -snapcastFeeder "$PWD/target/dlna/session-sender --mode shared --idle-exit 120" \
+    2>&1 | tee target/dlna-logs/dms.log
+
+# terminals 2 and 3: the rooms, each with its own name, UUID, port and output
+target/dlna/gmediarender -f "room 1" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c01 -p 49500 \
+    --snapcast-sessions --logfile stdout \
+    --gstout-audiopipe 'pulsesink device=<sink 1> client-name="room 1"' \
+    2>&1 | tee target/dlna-logs/room1.log
+target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 49501 \
+    --snapcast-sessions --logfile stdout \
+    --gstout-audiopipe 'pulsesink device=<sink 2> client-name="room 2"' \
+    2>&1 | tee target/dlna-logs/room2.log
+```
+
+- **Two control points,** one per room (BubbleUPnP follows only one renderer):
+  e.g. BubbleUPnP for room 1, a second BubbleUPnP or tutonaut for room 2. Both
+  play **the same item from dms**, so both rooms join one session.
+- **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
+  `snapcast session requested`; each room logs `Asking servers for Snapcast
+  sessions` at startup. Add `-I <interface>` to a room if it registers on the
+  wrong network.
+- **With `pipewiresink` instead:** `--gstout-audiopipe 'pipewiresink
+  target-object=<sink 1> client-name="room 1"'`, plus `--gstout-pipewire-titles`
+  for track titles (host test 16).
+- **After a build in the devcontainer:** never during a host test (it rebuilt
+  `target/dlna` under a running test once; `docs/dlna-tests.md`, finding 10).
+
 ## Listening tests
 
 `make listen-*` runs [scripts/listen.sh](../scripts/listen.sh) with the installed plugins,
@@ -80,7 +154,7 @@ Only `make test-aloop` uses ALSA directly, on purpose: it plays and records on t
 |---|---|
 | `make test`, `make check`, `make test-interop` | no sound device at all |
 | `make test-aloop` | ALSA directly: `alsasink`/`alsasrc` on `hw:Loopback` |
-| `make listen-*`, snapsrc | `autoaudiosink` → `pulsesink` → PipeWire (pipewire-pulse) → speakers |
+| `make listen-*`, snapsrc | `pulsesink` (the default; `autoaudiosink` without a PulseAudio server) → PipeWire (pipewire-pulse) → speakers |
 | `make listen-*`, C++ snapclient | ALSA `default` → PipeWire (pipewire-alsa) → speakers |
 
 ### Switching between PipeWire and ALSA
@@ -460,6 +534,48 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       `docs/pipewire.md` doesn't happen). But `pipewiresink` shows no title. One
       of the reasons `pulsesink` is recommended again (2026-11-29). Not checked: tags that arrive mid-stream (`taginject`
       sends them once at the start; `snapsrc` will send them on each change).
+15. **The session's tags** (2026-11-29, `docs/pipewire.md` section 1; `snapsrc`
+    since `ba6c739`). `make install` first (the plugins changed, gmrender didn't).
+    1. `make listen-show WHAT=recv` prints `pulsesink` as the sink (the default
+       since 2026-11-29, when a PulseAudio server answers).
+    2. The standard DLNA setup (quick reference above), room 1 on `pulsesink`.
+       Play three tracks with tags (title, artist, album) from dms.
+    3. Check per track:
+       - pavucontrol shows room 1 as "»Title« durch »Artist«" (the `probe`
+         function of test 14 shows `media.title`, `media.artist`);
+       - the control point (BubbleUPnP) shows the artist and album, not only
+         the title (gmrender turns the tags into UPnP metadata);
+       - `grep 'room\\s1' ~/.local/state/wireplumber/stream-properties`: still
+         one key per room, `application.name:room\s1`.
+    4. A room on `pipewiresink` (without the switch of test 16) shows no title:
+       expected.
+16. **The gmrender stopgap for `pipewiresink` titles** (2026-11-29,
+    `--gstout-pipewire-titles`, gmrender `7792b89`; `docs/pipewire.md` section 1).
+    `make dlna-build` first (with a by-hand build in `dlna/gmrender-resurrect`, run
+    `make distclean` there before).
+    1. Start room 1 as in the quick reference, with
+       `--gstout-audiopipe 'pipewiresink target-object=<sink 1> client-name="room 1"'
+       --gstout-pipewire-titles`. Its log says `pipewiresink titles stopgap on`.
+       Without a `pipewiresink` in the pipe it says `has no effect` instead.
+    2. Play three tracks. At each, the log has `pipewiresink titles: title '…',
+       artist '…'`.
+    3. Check per track:
+       - pavucontrol, or the `probe` function of test 14, shows `media.title`
+         and `media.artist` for room 1, changing with the track;
+       - `media.name` stays `room 1`, and `stream-properties` has room 1 only
+         under `media.name:room\s1` (no key with a title);
+       - the track change sounds no worse than without the switch (the pipeline
+         now goes through NULL: a new PipeWire connection per track). Note the
+         gap between tracks with and without the switch, by ear.
+17. **A patched `pipewiresink`** (planned, `docs/pipewire.md` section 2). Built from
+    a PipeWire checkout at the host's version (1.6.12) with the tags patch:
+    1. `GST_PLUGIN_PATH=<checkout>/builddir/src/gst gst-inspect-1.0 pipewiresink |
+       grep Filename` shows the patched plugin, not the system one.
+    2. Test 14's `probe` with `pipewiresink`: `media.title=Foo`, `media.artist=Bar`
+       on the stream; `media.name` stays `room 1`; WirePlumber's key unchanged.
+    3. A title change mid-stream: `snapsrc` in a session (test 15's setup, room 1
+       on the patched `pipewiresink`, no stopgap switch): the title follows the
+       track.
 
 ## Gotchas
 
