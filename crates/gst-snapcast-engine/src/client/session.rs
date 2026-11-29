@@ -70,6 +70,11 @@ pub struct SessionProperties {
     pub duration_secs: Option<f64>,
     /// Track title, if reported.
     pub title: Option<String>,
+    /// Track artists, if reported (Snapcast sends a list; a single string is
+    /// accepted too).
+    pub artist: Vec<String>,
+    /// Album, if reported.
+    pub album: Option<String>,
     /// The stream accepts `play`.
     pub can_play: bool,
     /// The stream accepts `pause`.
@@ -89,6 +94,16 @@ impl SessionProperties {
             position_secs: p["position"].as_f64(),
             duration_secs: p["metadata"]["duration"].as_f64(),
             title: p["metadata"]["title"].as_str().map(str::to_owned),
+            artist: match &p["metadata"]["artist"] {
+                Value::Array(names) => names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+                Value::String(name) => vec![name.clone()],
+                _ => Vec::new(),
+            },
+            album: p["metadata"]["album"].as_str().map(str::to_owned),
             can_play: flag("canPlay"),
             can_pause: flag("canPause"),
             can_seek: flag("canSeek"),
@@ -406,7 +421,8 @@ mod tests {
             "streams": [
                 {"id": "default", "properties": {"playbackStatus": "playing"}},
                 {"id": "radio", "properties": {"playbackStatus": "paused", "position": 12.0,
-                  "canSeek": true, "metadata": {"title": "News", "duration": 60.5}}}
+                  "canSeek": true, "metadata": {"title": "News", "duration": 60.5,
+                  "artist": ["Anna", "Ben"], "album": "Daily"}}}
             ]
         }})
     }
@@ -429,7 +445,13 @@ mod tests {
         assert_eq!(p.position_secs, Some(12.0));
         assert_eq!(p.duration_secs, Some(60.5));
         assert_eq!(p.title.as_deref(), Some("News"));
+        assert_eq!(p.artist, ["Anna", "Ben"]);
+        assert_eq!(p.album.as_deref(), Some("Daily"));
         assert!(p.can_seek && !p.can_pause && !p.can_play);
+        // One artist as a plain string; none at all.
+        let one = json!({"metadata": {"artist": "Anna"}});
+        assert_eq!(SessionProperties::from_json(&one).artist, ["Anna"]);
+        assert!(SessionProperties::from_json(&json!({})).artist.is_empty());
     }
 
     #[test]
