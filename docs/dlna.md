@@ -276,7 +276,7 @@ for the PoC:
   | seek (`setPosition`, `seek`), stop | a flushing seek (stop: pause, back to 0) |
   | position, duration, playback state | `snapsink` publishes them (step 3) |
   | end of track | EOS: `stopped`; `play` starts again from 0 |
-  | idle | `--idle-exit SECS`: the helper exits when the session hasn't played that long |
+  | idle | `--idle-exit SECS`: the helper exits when the session hasn't played that long (ended or never started); `--pause-exit SECS` (default 30 min) for a paused session |
 
 Why a process, not `go-gst` in dms (the plan until 2026-11-27):
 

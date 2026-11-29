@@ -680,6 +680,25 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        not at 100 %.
     8. Room 2 on `pipewiresink`: as before (`Session volume: applied by snapsrc
        (the sink has no volume)`).
+    - **Result, 2026-11-29: passed for BubbleUPnP and pavucontrol.**
+      - BubbleUPnP → pavucontrol: room 1 follows, room 2 not (as it should).
+        pavucontrol → session: the log follows the slider (`the stream's, to the
+        session`). Next track: no volume change in either room.
+      - One bounce: BubbleUPnP 51, 41, then `51 %: the stream's, to the session`
+        (`pulsesink` confirmed the 51 late), settled 40 ms later at 41. Fixed in
+        gmrender `455b52a`: after a set, the sink's reports wait 0.5 s.
+      - Not tested: Snapweb (none in the DLNA setup: the daemon serves it only if
+        the first stream asks for `http-port`/`snapweb-dir`, and `session-sender`
+        doesn't; open in `docs/dlna.md`), a volume from tutonaut (it has none).
+      - **Found: a resume after a 3 min pause failed.** `session-sender
+        --idle-exit 120` counted the pause as idle and closed the session after 2
+        min (dms: `idle: the session hasn't played for 120s`). BubbleUPnP's
+        restart worked. Fixed: `--pause-exit` (default 30 min) for a paused
+        session, `--idle-exit` only for ended or never started ones.
+      - Room 1 shows title and artist. Room 2 (stopgap) shows no title: its
+        controller (tutonaut) sends no DIDL (`AVTransportURIMetaData` empty), and
+        the stopgap needs the title before the stream starts. The session's tags
+        come later; only the patched `pipewiresink` takes those.
 
 ## Gotchas
 

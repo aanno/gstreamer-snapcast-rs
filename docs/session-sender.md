@@ -46,7 +46,8 @@ session-sender [--mode embedded|auto|shared] [--paused] [--idle-exit SECS] \
 |---|---|---|
 | `--mode` | Where the Snapcast server runs: `embedded` (default: in this process, alone on its port), `shared` (the per-user daemon, `gst-snapcast-daemon`), `auto` (shared, else embedded) | `--mode shared` (in `-snapcastFeeder`): all sessions share one server and port |
 | `--paused` | Preroll, then wait for `play` | always (appended by dms) |
-| `--idle-exit SECS` | Exit when the session hasn't played for that long (paused, or ended) | e.g. `--idle-exit 120` (in `-snapcastFeeder`) |
+| `--idle-exit SECS` | Exit when the session hasn't played for that long: ended, or never started | e.g. `--idle-exit 120` (in `-snapcastFeeder`) |
+| `--pause-exit SECS` | With `--idle-exit`: exit when the session has been paused for that long (at least `--idle-exit`). `0`: a pause counts as idle | default 1800 (30 min, the user, 2026-11-29). Before, a pause counted as idle, and a resume after 2 min failed (host test 18) |
 | `--port`, `--control-port` | Snapcast stream port (1704) and JSON-RPC port (port + 1) | must match `-snapcastStream` |
 | `<file or URI>` | What to play | the item's absolute path (appended) |
 | `stream` | The Snapcast stream's name | `dms-<hash>` (appended) |
@@ -84,7 +85,8 @@ section). The contract, in `dlna/dms/dlna/dms/snapcast_feeder.go` (`ProcessFeede
    `seek to 0:03:48`, `end of the track: …`, warnings and errors. dms doesn't act on
    these lines; they're only logged.
 5. **End.** The helper exits by itself: after `--idle-exit` seconds without
-   playing, or on a pipeline error. dms logs `snapcast session closed … exit=…` and
+   playing (ended or never started), after `--pause-exit` seconds paused (default
+   30 min), or on a pipeline error. dms logs `snapcast session closed … exit=…` and
    forgets the session. The next `GET` for that item starts a new helper. The daemon
    removes the released stream 60 s later (stream linger).
 6. **If dms ends first:** nothing stops the helpers explicitly. A helper ends at its

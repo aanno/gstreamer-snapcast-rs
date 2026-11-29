@@ -151,7 +151,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
-       gmrender `36d1000`, both on `aanno/fixes`), then this repo.
+       gmrender `455b52a`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
@@ -414,7 +414,11 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      BubbleUPnP, Snapweb and pavucontrol show and set the same volume (cubic
      percent); the stream's volume wins at a session start; `pulsesink` only
      (`pipewiresink` has no volume); replaces finding 6's solution there.
-     Checked in the devcontainer; host test 18 open. MPRIS for gmrender: an idea, not planned;
+     Checked in the devcontainer; host test 18 passed for BubbleUPnP and
+     pavucontrol (2026-11-29). Fixed from it: a bounce after quick steps
+     (gmrender `455b52a`, a 0.5 s quiet window), and a resume after a long
+     pause (`session-sender --pause-exit`, default 30 min, the user). Open:
+     Snapweb in the DLNA setup (`docs/dlna.md`). MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a
