@@ -704,8 +704,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       track 1, then resume: works; the next track keeps the volume. BubbleUPnP on
       **room 2** (`pipewiresink`): its volume is sent to the server (`Session
       volume … %: sent`) and applied by `snapsrc`, but pavucontrol doesn't follow:
-      expected, `pipewiresink` has no volume (step 8). Open: whether room 2 got
-      quieter by ear.
+      expected, `pipewiresink` has no volume (step 8). By ear room 2 got quieter
+      (the user): `snapsrc` applies it.
 
 ## Gotchas
 
