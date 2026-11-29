@@ -571,10 +571,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     Built from the temporary checkout `pipewire/`, branch
     `pipewiresink-tags-1.6.12` (the host's version):
     1. Build: `sudo dnf builddep pipewire`, then in `pipewire/` `meson setup
-       builddir && meson compile -C builddir`. Then `export
-       GST_PLUGIN_PATH=$PWD/builddir/src/gst` (in every terminal that should use
-       it), and `gst-inspect-1.0 pipewiresink | grep Filename` shows the patched
-       plugin, not the system one.
+       builddir && meson compile -C builddir`. Then `./pw-uninstalled.sh -b
+       builddir`: a new shell where the plugin, its libpipewire and their SPA
+       plugins all come from `builddir` (it sets `GST_PLUGIN_PATH` too; a plain
+       `GST_PLUGIN_PATH` fails, see the gotchas). Redefine test 14's `probe` there.
+       `gst-inspect-1.0 pipewiresink | grep Filename` shows the patched plugin,
+       not the system one. The daemon stays the system's.
     2. Test 14's `probe` with `pipewiresink`: `media.title=Foo`, `media.artist=Bar`
        on the stream; `media.name` stays `room 1`; WirePlumber's key unchanged.
     3. A title change mid-stream: `snapsrc` in a session (test 15's setup, room 1
@@ -587,6 +589,7 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 
 | Symptom | Cause | Solution |
 |---|---|---|
+| A self-built `pipewiresink` (`GST_PLUGIN_PATH=<pipewire>/builddir/src/gst`) fails: `pw_loop_new(): can't make support.system handle: No such file or directory`, then `Failed to connect` | The plugin loads the libpipewire from the build tree, which looks for its SPA plugins and modules under the build's prefix (`/usr/local/…`), where nothing is installed | Run it in PipeWire's uninstalled environment: `./pw-uninstalled.sh -b builddir` in the checkout opens a shell with `SPA_PLUGIN_DIR`, `PIPEWIRE_MODULE_DIR`, `GST_PLUGIN_PATH` etc. pointing into `builddir` (host test 17). Found 2026-11-29 |
 | `gst-launch-1.0 snapsrc host="" ! …` connects to a strange host, or `mdns-name=""` gives `erroneous pipeline` | The shell removes the quotes, and gst-launch joins its arguments into one string: `host= !` makes the next word the value | Quote the quotes: `'host=""'`, `'mdns-name=""'` (`listen.sh` does this for `HOST=`) |
 | A receiver on another machine cannot connect | firewalld blocks the stream port | `sudo firewall-cmd --add-port=1704/tcp` (add `--permanent` to keep it), or use another `PORT` |
 | `snapclient` 0.35: `Options '--host' and '--port' are deprecated` | Newer versions want the server URI as last argument (`tcp://HOST:PORT`); 0.31 (devcontainer) only knows `-h`/`-p` | Harmless: 0.35 still accepts them, so `listen.sh` and the tests keep `-h`/`-p` for both versions |

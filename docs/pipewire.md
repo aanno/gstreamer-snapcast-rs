@@ -271,11 +271,14 @@ Both pass a compile check in the devcontainer (`-Wall -Wextra`, with stub
 sudo dnf builddep pipewire                  # PipeWire's build dependencies
 cd pipewire && git checkout pipewiresink-tags-1.6.12
 meson setup builddir && meson compile -C builddir
-GST_PLUGIN_PATH=$PWD/builddir/src/gst gst-inspect-1.0 pipewiresink | grep Filename
+./pw-uninstalled.sh -b builddir             # a shell with everything from builddir
+gst-inspect-1.0 pipewiresink | grep Filename
 ```
 
 The last line must show `builddir`, not the system's plugin. A full build, so the
-plugin and its libpipewire match the host's daemon.
+plugin and its libpipewire match the host's daemon. A plain `GST_PLUGIN_PATH` is
+not enough: the build's libpipewire then finds no SPA plugins (`can't make
+support.system handle`, `docs/testing-host.md`, gotchas).
 
 **The merge request** (the user opens it from a fork, after freedesktop granted
 fork access; requested 2026-11-29). Branch `pipewiresink-tags`; title as the
