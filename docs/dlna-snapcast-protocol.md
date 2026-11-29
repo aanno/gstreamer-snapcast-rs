@@ -239,7 +239,9 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
 3. Pause, Seek and position go to the session instead of the local player (the
    player keeps running), and the volume goes to its Snapcast client. With
    `snapsrc`, that's its `snapcast-session` bus message and its action signals
-   `stream-control` and `set-server-volume`.
+   `stream-control` and `set-server-volume`. The track's title, artist and album
+   also go downstream as tags (since 2026-11-29), so a player that handles tag
+   messages (gmrender does) shows them without knowing about sessions.
 
 ## 7. Security
 

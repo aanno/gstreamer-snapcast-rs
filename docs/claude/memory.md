@@ -374,8 +374,8 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
    - **What the desktop shows** (section 1, rewritten 2026-11-29): `snapsrc` sends
      title, artist and album as tags (one tag path). Host test 14 (2026-11-29):
      `pulsesink` shows the tags, `pipewiresink` ignores them (an upstream patch
-     candidate); WirePlumber's key doesn't follow the title. Next:
-     tags for sessions with way a (no tag without metadata), then the gmrender
+     candidate); WirePlumber's key doesn't follow the title. Tags for sessions with way a (no tag
+     without metadata): built 2026-11-29, host check open. Next: the gmrender
      stopgap and the `pipewiresink` patch, then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards

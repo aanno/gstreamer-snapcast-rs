@@ -8,7 +8,8 @@ server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-puls
 ## 1. What PipeWire shows of `snapsrc`'s playback
 
 Status (2026-11-29): rewritten after DLNA test 13. **Decided:** tags from `snapsrc`
-for sessions first, and no tag without metadata (way a below). Ways d and c come
+for sessions first, and no tag without metadata (way a below). **Built**
+(2026-11-29): the session tags with way a; not yet tried on the host. Ways d and c come
 later; the user leans towards building both, to be decided after a.
 
 ### Who makes the playback item
@@ -63,7 +64,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
 | A name, the output and the role per room | the application, **today** | The sink's properties above. No code |
 | The room's name without extra settings | **gmrender** (fork, small) | If the sink has a `client-name` property and the pipeline doesn't set it, gmrender sets it to its friendly name (`-f`). Planned |
 | A title, set by the application | the application, **today** | `taginject tags="title=…"` before the sink. No code |
-| **The title and artist of what plays** | **`snapsrc`** | Tags, next part. Decided for sessions (way a) |
+| **The title and artist of what plays** | **`snapsrc`** | Tags, next part. Built for sessions (way a), 2026-11-29 |
 | The title with `pipewiresink`, which ignores tags | **gmrender** (stopgap), **PipeWire** (patch) | Below, and section 2. Planned |
 
 `snapsrc` can't set the sink's properties, and shouldn't: the sink belongs to the
@@ -100,8 +101,9 @@ change). To check with `snapsrc` itself, once it sends them.
 
 - **In a session** (`stream` set, e.g. DLNA): the control connection already
   follows the stream's properties. The engine (`client::session`,
-  `SessionProperties`) reads `title` and `duration` today. To add: `artist` and
-  `album`, also in the `snapcast-session` message. The sender has them: `snapsink`
+  `SessionProperties`) reads `title`, `artist`, `album` and `duration`; the
+  `snapcast-session` message has them too (`artist` and `album` since
+  2026-11-29). The sender has them: `snapsink`
   turns its tags into the stream's metadata.
 - **Without a session**, `snapsrc` doesn't know which stream it plays. The
   Snapcast audio protocol tells the client only buffer, latency, volume and codec,
@@ -143,7 +145,9 @@ it's an extension only snapcast-rs speaks):
   daemon's IPC rejected `custom-protocol` for the other direction, sender to
   server (`docs/shared-server.md`); that still holds.
 
-**Order:** host test 14 (done, 2026-11-29). Then the session tags with way a. Then
+**Order:** host test 14 (done, 2026-11-29). Then the session tags with way a (built,
+2026-11-29: `snapsrc` module docs, "Sessions"; tests in `tests/control.rs` and
+`tests/loopback.rs`). Then
 the gmrender stopgap and the `pipewiresink` patch. Then decide on d and c. The
 gmrender `client-name` default is independent.
 

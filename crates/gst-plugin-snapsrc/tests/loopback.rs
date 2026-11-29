@@ -1,5 +1,7 @@
 //! End-to-end loopback: `snapsink` → embedded Snapcast server → `snapsrc`.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gst::prelude::*;
@@ -33,10 +35,12 @@ fn wait_for_port(sink: &gst::Element) -> u32 {
 fn pcm_loopback_is_continuous_and_scheduled_by_buffer_ms() {
     init();
 
-    // Sender: live 440 Hz sine, default amplitude 0.8.
+    // Sender: live 440 Hz sine, default amplitude 0.8. With a title, which a plain
+    // snapsrc (no session) must not pass on: it has no metadata.
     let sender = gst::parse::launch(&format!(
         "audiotestsrc is-live=true freq=440 \
          ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! taginject tags=\"title=Song\" \
          ! snapsink name=sink port=0 buffer-ms={BUFFER_MS}"
     ))
     .unwrap()
@@ -58,6 +62,22 @@ fn pcm_loopback_is_continuous_and_scheduled_by_buffer_ms() {
         .unwrap()
         .downcast::<gst_app::AppSink>()
         .unwrap();
+    let tagged = Arc::new(AtomicBool::new(false));
+    {
+        let tagged = tagged.clone();
+        appsink.static_pad("sink").unwrap().add_probe(
+            gst::PadProbeType::EVENT_DOWNSTREAM,
+            move |_, info| {
+                if info
+                    .event()
+                    .is_some_and(|e| e.type_() == gst::EventType::Tag)
+                {
+                    tagged.store(true, Ordering::SeqCst);
+                }
+                gst::PadProbeReturn::Ok
+            },
+        );
+    }
     receiver.set_state(gst::State::Playing).unwrap();
 
     let mut samples = Vec::new();
@@ -105,6 +125,9 @@ fn pcm_loopback_is_continuous_and_scheduled_by_buffer_ms() {
     receiver.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
 
+    // Without a session there is no metadata, so no tags (way a, docs/pipewire.md).
+    assert!(!tagged.load(Ordering::SeqCst), "a plain snapsrc sent tags");
+
     // Signal: sine with amplitude 0.8 has RMS 0.8/sqrt(2) ≈ 0.566.
     let rms = (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt();
     assert!((rms - 0.566).abs() < 0.02, "unexpected RMS {rms}");
@@ -144,8 +167,8 @@ fn first_caps_are_the_stream_format() {
     .downcast::<gst::Pipeline>()
     .unwrap();
     // Every caps event leaving snapsrc, in order.
-    let caps_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<gst::Caps>::new()));
-    let seen = std::sync::Arc::clone(&caps_seen);
+    let caps_seen = Arc::new(std::sync::Mutex::new(Vec::<gst::Caps>::new()));
+    let seen = Arc::clone(&caps_seen);
     receiver
         .by_name("src")
         .unwrap()

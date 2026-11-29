@@ -71,8 +71,14 @@
 //! - The stream's properties are posted as an element message `snapcast-session`
 //!   whenever they change: `stream`, `playback-status` (`playing`, `paused`,
 //!   `stopped`, or empty), `position` and `duration` (seconds, -1 if unknown),
-//!   `title`, `can-play`, `can-pause`, `can-seek`, and `properties` (all of them as
-//!   JSON).
+//!   `title`, `artist` (the names joined with ", "), `album`, `can-play`,
+//!   `can-pause`, `can-seek`, and `properties` (all of them as JSON).
+//! - **Tags:** the track's title, artists and album go downstream as a stream tag
+//!   event when they change, so sinks and applications see what plays like any
+//!   player's tags (`pulsesink` shows them in pavucontrol, gmrender passes them on
+//!   as UPnP metadata; `pipewiresink` ignores tags, `docs/pipewire.md`). No tag
+//!   is sent until there is metadata; a change to none sends an empty list. Without
+//!   a session there is no metadata, so a plain `snapsrc` sends no tags.
 //! - The action signal `stream-control(command, params-json)` sends
 //!   `Stream.Control` for the stream (e.g. `pause`, or `setPosition` with
 //!   `{"position":90}`). It acts on the session, so on every client playing it.
@@ -228,6 +234,47 @@ pub struct SnapSrc {
     session: Mutex<Option<SessionControl>>,
 }
 
+/// The track metadata `snapsrc` sends downstream as tags: title, artists, album.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct TrackTags {
+    title: Option<String>,
+    artist: Vec<String>,
+    album: Option<String>,
+}
+
+impl TrackTags {
+    fn from_properties(p: &SessionProperties) -> Self {
+        let text = |v: &Option<String>| v.clone().filter(|t| !t.is_empty());
+        Self {
+            title: text(&p.title),
+            artist: p.artist.iter().filter(|a| !a.is_empty()).cloned().collect(),
+            album: text(&p.album),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.title.is_none() && self.artist.is_empty() && self.album.is_none()
+    }
+
+    /// A stream-scoped tag list (it replaces the previous one downstream).
+    fn to_tag_list(&self) -> gst::TagList {
+        let mut tags = gst::TagList::new();
+        {
+            let tags = tags.get_mut().expect("just created");
+            if let Some(title) = &self.title {
+                tags.add::<gst::tags::Title>(&title.as_str(), gst::TagMergeMode::Replace);
+            }
+            for artist in &self.artist {
+                tags.add::<gst::tags::Artist>(&artist.as_str(), gst::TagMergeMode::Append);
+            }
+            if let Some(album) = &self.album {
+                tags.add::<gst::tags::Album>(&album.as_str(), gst::TagMergeMode::Replace);
+            }
+        }
+        tags
+    }
+}
+
 impl Default for SnapSrc {
     fn default() -> Self {
         Self {
@@ -300,17 +347,37 @@ impl SnapSrc {
     ) {
         let element = self.obj().downgrade();
         runtime().spawn(async move {
+            // The metadata last sent as tags (see "Tags" in the module docs).
+            let mut tagged: Option<TrackTags> = None;
             loop {
                 let current = properties.borrow_and_update().clone();
                 let Some(obj) = element.upgrade() else { break };
                 if let Some(p) = current {
                     gst::debug!(CAT, obj = obj, "Session properties {}", p.json);
+                    let track = TrackTags::from_properties(&p);
+                    // Way a: no tag until there is metadata; afterwards every change,
+                    // also to none (an empty list replaces the previous track's tags).
+                    let changed = match &tagged {
+                        None => !track.is_empty(),
+                        Some(last) => *last != track,
+                    };
+                    if changed {
+                        gst::info!(CAT, obj = obj, "Tags for the session: {track:?}");
+                        // GstBaseSrc queues a serialized event sent to the element and
+                        // pushes it on the streaming thread before the next buffer
+                        // (after caps and segment). So no lock with create(), and
+                        // the timing is untouched.
+                        obj.send_event(gst::event::Tag::new(track.to_tag_list()));
+                        tagged = Some(track);
+                    }
                     let s = gst::Structure::builder(SESSION_MESSAGE)
                         .field("stream", &stream)
                         .field("playback-status", p.playback.as_deref().unwrap_or(""))
                         .field("position", p.position_secs.unwrap_or(-1.0))
                         .field("duration", p.duration_secs.unwrap_or(-1.0))
                         .field("title", p.title.as_deref().unwrap_or(""))
+                        .field("artist", p.artist.join(", "))
+                        .field("album", p.album.as_deref().unwrap_or(""))
                         .field("can-play", p.can_play)
                         .field("can-pause", p.can_pause)
                         .field("can-seek", p.can_seek)

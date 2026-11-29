@@ -369,7 +369,9 @@ beyond turning sessions on.
   - The engine keeps the control connection open after the join (`client/session.rs`).
     It follows the stream's properties (`Stream.OnProperties` and friends), and
     `snapsrc` posts them as the element message `snapcast-session`: playback status,
-    position, duration, title, what the stream accepts.
+    position, duration, title, artist, album, what the stream accepts. Title,
+    artist and album also go downstream as tags (2026-11-29, `docs/pipewire.md`
+    section 1).
   - Commands go the other way through action signals: `stream-control(command,
     params)` (`Stream.Control`) and `set-server-volume(percent, mute)`
     (`Client.SetVolume`).

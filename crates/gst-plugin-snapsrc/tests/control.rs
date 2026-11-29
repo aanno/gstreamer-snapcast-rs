@@ -3,6 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gst::prelude::*;
@@ -310,7 +311,7 @@ fn snapsrc_follows_and_controls_a_session() {
     let (port, control_port) = (free_port(), free_port());
     let sender = gst::parse::launch(&format!(
         "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
-         ! taginject tags=\"title=Song,duration=(guint64)90000000000\" \
+         ! taginject tags=\"title=Song,artist=Band,album=Record,duration=(guint64)90000000000\" \
          ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300 \
            control-port={control_port} controls=play+pause+seek"
     ))
@@ -321,15 +322,24 @@ fn snapsrc_follows_and_controls_a_session() {
     });
 
     let receiver = gst::parse::launch(&format!(
-        "snapsrc name=src port={port} stream=s control-port={control_port} ! fakesink sync=false"
+        "snapsrc name=src port={port} stream=s control-port={control_port} \
+         ! fakesink name=out sync=false"
     ))
     .unwrap();
+    let bin = receiver.downcast_ref::<gst::Bin>().unwrap();
+    let src = bin.by_name("src").unwrap();
+    let seen_tags: Arc<Mutex<Option<gst::TagList>>> = Arc::default();
+    {
+        let seen_tags = seen_tags.clone();
+        let pad = bin.by_name("out").unwrap().static_pad("sink").unwrap();
+        pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+            if let Some(gst::EventView::Tag(tag)) = info.event().map(|e| e.view()) {
+                *seen_tags.lock().unwrap() = Some(tag.tag_owned());
+            }
+            gst::PadProbeReturn::Ok
+        });
+    }
     receiver.set_state(gst::State::Playing).unwrap();
-    let src = receiver
-        .downcast_ref::<gst::Bin>()
-        .unwrap()
-        .by_name("src")
-        .unwrap();
     let bus = receiver.bus().unwrap();
 
     // Playing, with a position, the tags and what the stream accepts.
@@ -339,10 +349,28 @@ fn snapsrc_follows_and_controls_a_session() {
     });
     wait_for_session(&bus, "the session's title and controls", |s| {
         s.get::<&str>("title") == Ok("Song")
+            && s.get::<&str>("artist") == Ok("Band")
+            && s.get::<&str>("album") == Ok("Record")
             && s.get::<f64>("duration") == Ok(90.0)
             && s.get::<bool>("can-pause") == Ok(true)
             && s.get::<bool>("can-seek") == Ok(true)
             && s.get::<&str>("stream") == Ok("s")
+    });
+
+    // The metadata went downstream as a tag event (caught at the sink's pad: the
+    // bus waits above drop tag messages).
+    wait_until("the session's tags at the sink", || {
+        let tags = seen_tags.lock().unwrap().clone()?;
+        (tags
+            .get::<gst::tags::Title>()
+            .is_some_and(|t| t.get() == "Song")
+            && tags
+                .get::<gst::tags::Artist>()
+                .is_some_and(|a| a.get() == "Band")
+            && tags
+                .get::<gst::tags::Album>()
+                .is_some_and(|a| a.get() == "Record"))
+        .then_some(())
     });
 
     // Pause from the receiver reaches the sender, which pauses; the receiver sees it.
