@@ -61,6 +61,11 @@
 //! The properties follow the client's events, not the audio: a C++ snapserver
 //! sends no audio at all to a muted client, so snapsrc then produces no buffers.
 //!
+//! With `apply-volume=false` the samples are left alone (like the C++ snapclient's
+//! `--mixer none`): the application applies `volume`/`mute` itself, e.g. as the
+//! audio sink's stream volume, so that the sound server's mixer shows it (the
+//! gmrender fork does this in sessions, `docs/dlna-tests.md` finding 12).
+//!
 //! # Sessions
 //!
 //! With `stream` set (or a `snapcast-tcp://host/stream` URI), the client joins that
@@ -150,6 +155,7 @@ const DEFAULT_CLIENT_NAME: &str = "gst-snapsrc";
 const DEFAULT_INSTANCE: u32 = 0;
 const DEFAULT_LATENCY_MS: i32 = 0;
 const DEFAULT_ADJUST_SINK: bool = true;
+const DEFAULT_APPLY_VOLUME: bool = true;
 /// Name of the element message with the session's stream properties.
 const SESSION_MESSAGE: &str = "snapcast-session";
 
@@ -175,6 +181,7 @@ struct Settings {
     instance: u32,
     latency_ms: i32,
     adjust_sink: bool,
+    apply_volume: bool,
     host_id: String,
     mdns_name: String,
     stream: String,
@@ -190,6 +197,7 @@ impl Default for Settings {
             instance: DEFAULT_INSTANCE,
             latency_ms: DEFAULT_LATENCY_MS,
             adjust_sink: DEFAULT_ADJUST_SINK,
+            apply_volume: DEFAULT_APPLY_VOLUME,
             host_id: String::new(),
             mdns_name: String::new(),
             stream: String::new(),
@@ -211,6 +219,8 @@ struct Active {
     buffers: u64,
     /// The gain applied at the end of the last buffer (start of the next ramp).
     gain: f32,
+    /// Apply the server's volume to the samples (`apply-volume`).
+    apply_volume: bool,
     /// Silence was output since the last frame (see "Gaps" in the module docs).
     filling: bool,
     /// A frame held back while the silence up to it goes out first.
@@ -298,6 +308,9 @@ impl SnapSrc {
         samples: &mut [f32],
         channels: usize,
     ) {
+        if !active.apply_volume {
+            return; // the application applies it (see "Volume")
+        }
         let (from, to) = (active.gain, frame.gain());
         active.gain = to;
         if from == 1.0 && to == 1.0 {
@@ -644,6 +657,16 @@ impl ObjectImpl for SnapSrc {
                     .default_value(DEFAULT_ADJUST_SINK)
                     .mutable_ready()
                     .build(),
+                glib::ParamSpecBoolean::builder("apply-volume")
+                    .nick("Apply volume")
+                    .blurb(
+                        "Apply the server's volume and mute to the samples. False: \
+                         leave them alone; the application applies the volume and \
+                         mute properties itself (e.g. as the sink's stream volume)",
+                    )
+                    .default_value(DEFAULT_APPLY_VOLUME)
+                    .mutable_ready()
+                    .build(),
             ]
         });
         PROPERTIES.as_ref()
@@ -664,6 +687,7 @@ impl ObjectImpl for SnapSrc {
             "instance" => settings.instance = value.get().expect("type checked upstream"),
             "latency-ms" => settings.latency_ms = value.get().expect("type checked upstream"),
             "adjust-sink" => settings.adjust_sink = value.get().expect("type checked upstream"),
+            "apply-volume" => settings.apply_volume = value.get().expect("type checked upstream"),
             "host-id" => settings.host_id = string_or(""),
             "mdns-name" => settings.mdns_name = string_or(""),
             "stream" => settings.stream = string_or(""),
@@ -681,6 +705,7 @@ impl ObjectImpl for SnapSrc {
             "instance" => settings.instance.to_value(),
             "latency-ms" => settings.latency_ms.to_value(),
             "adjust-sink" => settings.adjust_sink.to_value(),
+            "apply-volume" => settings.apply_volume.to_value(),
             "host-id" => settings.host_id.to_value(),
             "mdns-name" => settings.mdns_name.to_value(),
             "stream" => settings.stream.to_value(),
@@ -822,6 +847,7 @@ impl BaseSrcImpl for SnapSrc {
             aligner: Aligner::default(),
             buffers: 0,
             gain: 1.0,
+            apply_volume: settings.apply_volume,
             filling: false,
             pending: None,
         });

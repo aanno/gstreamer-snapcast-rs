@@ -209,6 +209,123 @@ fn snapweb_style_control_of_a_snapsink_server() {
     std::fs::remove_dir_all(&snapweb).ok();
 }
 
+/// The loudest sample (F32) that reached `fakesink name=out`, reset by `take`.
+fn peak_probe(pipeline: &gst::Element) -> Arc<Mutex<f32>> {
+    let peak = Arc::new(Mutex::new(0.0f32));
+    let sink = pipeline
+        .downcast_ref::<gst::Bin>()
+        .unwrap()
+        .by_name("out")
+        .unwrap();
+    let pad = sink.static_pad("sink").unwrap();
+    let seen = Arc::clone(&peak);
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+        if let Some(buffer) = info.buffer() {
+            let map = buffer.map_readable().unwrap();
+            let loudest = map
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b).abs())
+                .fold(0.0f32, f32::max);
+            let mut peak = seen.lock().unwrap();
+            *peak = peak.max(loudest);
+        }
+        gst::PadProbeReturn::Ok
+    });
+    peak
+}
+
+/// `apply-volume=false` leaves the samples alone, but still reports the server's
+/// volume (for an application that applies it itself, `docs/dlna-tests.md`
+/// finding 12); the default scales them.
+#[test]
+fn apply_volume_false_reports_but_does_not_scale() {
+    init();
+    let control_port = free_port();
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true wave=sine volume=0.5 \
+         ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink name=sink port=0 mdns-name=\"\" buffer-ms=300 \
+           control-port={control_port}"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    let sink = sender
+        .downcast_ref::<gst::Bin>()
+        .unwrap()
+        .by_name("sink")
+        .unwrap();
+    let port = wait_until("snapsink's server", || {
+        Some(sink.property::<u32>("bound-port")).filter(|p| *p != 0)
+    });
+
+    let receiver = |name: &str, apply: bool| {
+        let pipeline = gst::parse::launch(&format!(
+            "snapsrc name=src port={port} client-name={name} host-id={name} \
+             apply-volume={apply} ! fakesink name=out sync=false"
+        ))
+        .unwrap();
+        let peak = peak_probe(&pipeline);
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let src = pipeline
+            .downcast_ref::<gst::Bin>()
+            .unwrap()
+            .by_name("src")
+            .unwrap();
+        (pipeline, src, peak)
+    };
+    let (scaled, scaled_src, scaled_peak) = receiver("scaled", true);
+    let (raw, raw_src, raw_peak) = receiver("raw", false);
+    assert!(!raw_src.property::<bool>("apply-volume"));
+
+    // Both connected, then the volume of every client to 20 %.
+    let mut ctl = Controller::connect(control_port);
+    let ids = wait_until("both receivers in Server.GetStatus", || {
+        let status = ctl.call("Server.GetStatus", json!({}));
+        let ids: Vec<String> = status["server"]["groups"]
+            .as_array()?
+            .iter()
+            .flat_map(|g| g["clients"].as_array().into_iter().flatten())
+            .filter(|c| c["connected"] == true)
+            .map(|c| c["id"].as_str().unwrap().to_owned())
+            .collect();
+        (ids.len() == 2).then_some(ids)
+    });
+    for id in &ids {
+        ctl.call(
+            "Client.SetVolume",
+            json!({"id": id, "volume": {"percent": 20, "muted": false}}),
+        );
+    }
+    for src in [&scaled_src, &raw_src] {
+        wait_until("the volume at both receivers", || {
+            (src.property::<u32>("volume") == 20).then_some(())
+        });
+    }
+
+    // Audio played before the change (buffer-ms) has gone; measure afresh.
+    std::thread::sleep(Duration::from_secs(1));
+    *scaled_peak.lock().unwrap() = 0.0;
+    *raw_peak.lock().unwrap() = 0.0;
+    let (scaled_level, raw_level) = wait_until("audio at both receivers", || {
+        let (s, r) = (*scaled_peak.lock().unwrap(), *raw_peak.lock().unwrap());
+        (s > 0.0 && r > 0.0).then_some((s, r))
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    let (scaled_level, raw_level) = (
+        scaled_level.max(*scaled_peak.lock().unwrap()),
+        raw_level.max(*raw_peak.lock().unwrap()),
+    );
+    // gain(20 %) = (10^0.2 - 1) / 9 = 0.065: a peak of 0.5 becomes about 0.03.
+    assert!(scaled_level < 0.1, "scaled peak {scaled_level}");
+    assert!(raw_level > 0.4, "unscaled peak {raw_level}");
+
+    scaled.set_state(gst::State::Null).unwrap();
+    raw.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}
+
 /// `playbin uri=snapcast-tcp://…/b` picks `snapsrc` (URI handler), which joins
 /// stream `b` via the control API, although the server puts new clients on the
 /// first stream (`docs/dlna.md`, PoC step 2).
