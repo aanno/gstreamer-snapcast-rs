@@ -151,7 +151,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
-       gmrender `75b9242`, both on `aanno/fixes`), then this repo.
+       gmrender `36d1000`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
@@ -409,11 +409,12 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender
      `7792b89`); host test 16: works, but invisible in pavucontrol; since
      `75b9242` it also sets `media.name` and `application.name` (= `client-name`),
-     host re-run passed (test 16 step 4). Next after that (user, 2026-11-29): **one
-     volume per room** (BubbleUPnP, Snapweb and pavucontrol the same; planned in
-     chat: `snapsrc` `apply-volume=false`, gmrender syncs the Snapcast volume with
-     the stream's volume, the local volume wins at a session start; `pulsesink`
-     only, `pipewiresink` has no volume; replaces finding 6's solution). MPRIS for gmrender: an idea, not planned;
+     host re-run passed (test 16 step 4). **One volume per room** (user,
+     2026-11-29): **built** (`snapsrc` `apply-volume`, gmrender `36d1000`):
+     BubbleUPnP, Snapweb and pavucontrol show and set the same volume (cubic
+     percent); the stream's volume wins at a session start; `pulsesink` only
+     (`pipewiresink` has no volume); replaces finding 6's solution there.
+     Checked in the devcontainer; host test 18 open. MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a

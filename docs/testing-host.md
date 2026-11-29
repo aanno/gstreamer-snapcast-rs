@@ -659,6 +659,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       used the existing `application.name:room\s1` entry (the same key as the
       `pulsesink` room 1); no new key, none with a title. Open: step 3.
 
+18. **One volume per room** (2026-11-29, gmrender `36d1000`, `snapsrc`
+    `apply-volume`; `docs/dlna-tests.md` finding 12). `make install` (the plugins)
+    and `make dlna-build` first. The standard setup, room 1 on `pulsesink`
+    (`scripts/test-term2-room1-pa.sh`). Its log says `Session volume: one per
+    room, on pulsesink…`. Then:
+    1. Play a track. The log: `Room volume N %: the stream's, to the session`,
+       with N the volume pavucontrol shows for room 1. BubbleUPnP and Snapweb
+       show N too.
+    2. pavucontrol → room 1 to 40 %: BubbleUPnP and Snapweb follow (log: `the
+       stream's, to the session`). **To watch:** if nothing comes, playbin
+       doesn't pass on `pulsesink`'s volume changes; then say so.
+    3. BubbleUPnP → 60: pavucontrol and Snapweb follow (`the session's, to the
+       stream`, then `playbin volume 0.216`).
+    4. Snapweb → 20: pavucontrol and BubbleUPnP follow.
+    5. Next track: the volume stays everywhere (`Room volume … the stream's`,
+       the same N). No jump to 100 %.
+    6. Mute in BubbleUPnP, then unmute: pavucontrol mutes and unmutes the stream.
+    7. Restart room 1: the first track starts at the volume WirePlumber saved,
+       not at 100 %.
+    8. Room 2 on `pipewiresink`: as before (`Session volume: applied by snapsrc
+       (the sink has no volume)`).
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

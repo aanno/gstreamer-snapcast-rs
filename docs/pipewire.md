@@ -54,9 +54,11 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
   session track, so a room went back to 100 % (host test 15; fixed in gmrender
   `cf1962b`, `docs/dlna-tests.md` finding 12). Don't set a sink's volume unless
   the user asked for that volume.
-- **Two volumes in a session:** the Snapcast volume (BubbleUPnP, Snapweb),
-  applied in `snapsrc`, and the stream's volume in PipeWire (pavucontrol), after
-  it. Neither shows the other (finding 12).
+- **One volume per room in a session, with `pulsesink`** (gmrender `36d1000`,
+  2026-11-29): BubbleUPnP, Snapweb and pavucontrol show and set the same volume
+  (finding 12; the percent is pavucontrol's). With `pipewiresink`, which has no
+  volume property, the two volumes stay: the Snapcast volume in `snapsrc`, the
+  stream's in PipeWire. One more reason for `pulsesink`.
 - **pwvucontrol shows the wrong output:** "Default (…)" for a stream that asked
   for another sink and plays there. pavucontrol, `pactl list short sink-inputs`
   (second column) and `pw-link -l` show the truth. A bug report is drafted in

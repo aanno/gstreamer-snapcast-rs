@@ -214,7 +214,7 @@ would be a Snapcast protocol extension (later, if at all).
 | `GetTransportInfo` | follows the session: paused or resumed elsewhere moves the state | from the stream's properties |
 | end of the track | `stopped` after `playing` counts as EOS: the next URI, or STOPPED | the sender reports `stopped` |
 | `Next`/`Previous` | as today (the control point's playlist) | none |
-| RenderingControl `SetVolume`/`SetMute` | this room only; playbin stays at full volume | `Client.SetVolume` of this renderer's client, with the control point's 0..100 level as percent. Also sent on every Play for now, which overwrites a volume set in a Snapcast controller (see "Open questions") |
+| RenderingControl `SetVolume`/`SetMute` | this room only | `Client.SetVolume` of this renderer's client, with the control point's 0..100 level as percent. With a sink that has a volume (`pulsesink`, since 2026-11-29): one volume per room, the server's volume becomes the stream's volume (pavucontrol), a change there goes back to the server and the control point, and Play sends nothing (`docs/dlna-tests.md` finding 12). Otherwise playbin stays at full volume, `snapsrc` applies it, and it is sent on every Play (finding 6) |
 
 All of this is built (steps 2 and 3, `docs/dlna-tests.md` test 11).
 

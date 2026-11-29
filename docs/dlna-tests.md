@@ -199,8 +199,11 @@ details are in the tests named.
      - All of this is in `session-sender`; dms, gmrender and the protocol stay as
        they are. Another feeder needs the same logic, so `snapsink` could do it
        instead: it could report "no listeners" to its application (a bus message).
-6. **gmrender sends its UPnP volume on every Play. Solution agreed, to be
-   implemented later** (the user, 2026-11-28). On each new session (every
+6. **gmrender sends its UPnP volume on every Play. Solved for `pulsesink` by one
+   volume per room (finding 12, 2026-11-29): Play sends nothing, the stream's
+   volume goes to the server at a session's start, and changes go both ways. With
+   `pipewiresink` (no volume) it stays as described here.** Solution agreed, to be
+   implemented later (the user, 2026-11-28). On each new session (every
    track), gmrender sends its RenderingControl volume to the room's Snapcast client
    (`Session volume 100 %: sent`). A volume set in a Snapcast controller (Snapweb,
    Snapdroid) is lost at the next track. The two sides disagree, and UPnP always
@@ -328,9 +331,23 @@ details are in the tests named.
     - **Two volumes, by design:** in a session, BubbleUPnP sets the room's Snapcast
       volume (`Client.SetVolume`), which `snapsrc` applies to the samples, like
       snapclient's software mixer. pavucontrol shows and sets the stream's volume in
-      PipeWire, after that. They multiply; neither shows the other. Making them one
-      (e.g. gmrender applying the Snapcast volume as the stream's volume) is an
-      idea, not planned; finding 6 comes first.
+      PipeWire, after that. They multiply; neither shows the other.
+    - **One volume per room: built 2026-11-29** (user: BubbleUPnP's volume should
+      show in pavucontrol; gmrender `36d1000`, `snapsrc` `apply-volume`). With a
+      sink that has a volume (`pulsesink`), `snapsrc` leaves the samples alone and
+      gmrender syncs the Snapcast volume with the stream's volume:
+      - at a session's start the stream's volume goes to the server (read at the
+        first buffer at the sink; the server would give a new client 100 %);
+      - the server's changes (Snapweb, or BubbleUPnP's `SetVolume`, which goes
+        there first) go to the stream, the stream's (pavucontrol) to the server,
+        and both to the control point (`LastChange`);
+      - the percent is pavucontrol's (cubic): every side shows the same number;
+      - `pipewiresink` has no volume: there the two volumes stay.
+      Checked in the devcontainer (a `volume` element as the sink, UPnP by `curl`,
+      Snapcast by JSON-RPC): start 100 % adopted, Snapweb 30 → stream 0.027 and
+      UPnP 30, UPnP 70 → server 70 → stream 0.343, next track keeps 70, nothing
+      sent back twice. Not checked there: a change in the sink (pavucontrol).
+      On the host: host test 18.
 11. **Not seen yet, found while designing: Snapweb groups and sessions clash.**
     snapsrc joins a session by setting its *group's* stream (`Group.SetStream`).
     If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),
