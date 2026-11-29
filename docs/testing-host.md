@@ -699,6 +699,13 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         controller (tutonaut) sends no DIDL (`AVTransportURIMetaData` empty), and
         the stopgap needs the title before the stream starts. The session's tags
         come later; only the patched `pipewiresink` takes those.
+    - **Second run, 2026-11-29 (after `455b52a` and `--pause-exit`): passed for
+      room 1.** BubbleUPnP's volume, mute and seek work; a long pause at the end of
+      track 1, then resume: works; the next track keeps the volume. BubbleUPnP on
+      **room 2** (`pipewiresink`): its volume is sent to the server (`Session
+      volume … %: sent`) and applied by `snapsrc`, but pavucontrol doesn't follow:
+      expected, `pipewiresink` has no volume (step 8). Open: whether room 2 got
+      quieter by ear.
 
 ## Gotchas
 
