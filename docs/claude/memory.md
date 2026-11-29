@@ -321,6 +321,10 @@ Short form; dates and reasons in the archive. CLAUDE.md has the coding rules.
   `--stream-linger-secs`, `none` keeps the old behaviour). Before, it stayed until
   the server stopped (L1), and dms's one stream per item piled up dead streams on
   the long-lived daemon (DLNA test 12, third host run).
+- 2026-11-29 (user): **`pulsesink` is the recommended sink on PipeWire desktops**
+  again, `pipewiresink` an option with caveats (tags ignored, link loss on a
+  refused renegotiation, no rate matching from `adjust-sink`). Replaces the
+  recommendation of 2026-11-28. `docs/pipewire.md`, section 2.
 - 2026-11-29 (user): **`snapsrc` names what plays with tags**, never with the
   sink's properties (the sink belongs to the application). First for sessions;
   without metadata no tag (way a). Next candidates: our servers send metadata to
@@ -371,19 +375,25 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      title, artist and album as tags (one tag path). Host test 14 (2026-11-29):
      `pulsesink` shows the tags, `pipewiresink` ignores them (an upstream patch
      candidate); WirePlumber's key doesn't follow the title. Next:
-     tags for sessions with way a (no tag without metadata), then decide on d (our
+     tags for sessions with way a (no tag without metadata), then the gmrender
+     stopgap and the `pipewiresink` patch, then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards
      building both. Also planned: gmrender defaults the sink's `client-name` to
      its `-f` name;
-   - **`pipewiresink` is recommended on PipeWire desktops** (user, 2026-11-28):
-     DLNA test 13 with it in both rooms on the host passed (clean stops at every
-     track, own outputs, no audible shift between USB and HDMI). Still open: a
-     measurement (host test 13), and `adjust-sink` leaves it at
-     `slave-method=none`. The hang was only in the devcontainer. Open: twice
-     `all buffers have been removed … link to remote node was destroyed`
-     mid-track (cause unknown; gmrender only logs it). `make listen-recv`
-     defaults to `pipewiresink` when PipeWire runs (not in a container);
+   - **`pulsesink` is recommended again** (user, 2026-11-29; `pipewiresink` was
+     recommended 2026-11-28 to 2026-11-29, after DLNA test 13 passed with it).
+     Why (`docs/pipewire.md` section 2): `pipewiresink` ignores tags, loses its
+     link on a refused format renegotiation (pipewire-pulse absorbs it), and
+     stays at `slave-method=none`. `make listen-recv` defaults to `pulsesink`
+     when a PulseAudio server answers (not in a container). `pipewiresink`
+     stays an option;
+   - **planned for `pipewiresink`** (user, 2026-11-29): an upstream patch (tags →
+     `media.title`/`media.artist`/`media.album`, never `media.name`; a clone of
+     PipeWire at tag 1.6.12 outside this repo, the user sends the MR), and a
+     gmrender stopgap behind a switch, off by default (DIDL title into
+     `stream-properties`, NULL instead of READY per track; marked as a hack in
+     code and docs). MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a

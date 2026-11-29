@@ -183,7 +183,7 @@ new problem with the test setup and its fix, add it to the gotchas there.
   `GST_PLUGIN_PATH=${workspaceFolder}/target/debug` is set.
 - The devcontainer has no audio server: `~/.asoundrc` (from `.devcontainer/asoundrc`) makes
   ALSA `default` a dmix on the loopback card. Don't use `pipewiresink` there (it deadlocks on stop
-  with PipeWire 1.4.2). On the host it works and is the recommended sink (2026-11-28). Claude Code's config is on a named volume (`CLAUDE_CONFIG_DIR=~/.claude`).
+  with PipeWire 1.4.2). On the host it works, but `pulsesink` is the recommended sink (2026-11-29, `docs/pipewire.md` section 2). Claude Code's config is on a named volume (`CLAUDE_CONFIG_DIR=~/.claude`).
 - VS Code tasks, CodeLLDB launch configs and rust-analyzer settings are in
   `gstreamer-snapcast-rs.code-workspace` (`.vscode/` is git-ignored).
 - `Cargo.lock` is committed (the plugins are shipped artifacts).

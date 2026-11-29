@@ -1,7 +1,7 @@
-# PipeWire: what the desktop shows, `pipewiresink`, a sink node per stream
+# PipeWire: what the desktop shows, `pulsesink` or `pipewiresink`, a sink node per stream
 
 Status: **ideas and tests** (2026-11-28); section 1 has decisions (2026-11-29),
-section 2 a recommendation. Three topics the user
+section 2 a recommendation (`pulsesink`, 2026-11-29). Three topics the user
 raised during the DLNA tests. On the user's Fedora host, PipeWire is the sound
 server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-pulse.
 
@@ -22,8 +22,8 @@ tests, look the same.
 
 ### What the two sinks show, and how to set it
 
-On a PipeWire desktop, `pipewiresink` is the recommended sink (section 2); `pulsesink`
-reaches PipeWire through pipewire-pulse. Seen on the host with PipeWire 1.6.12 and
+On a PipeWire desktop, `pulsesink` is the recommended sink (section 2); it reaches
+PipeWire through pipewire-pulse. `pipewiresink` works too. Seen on the host with PipeWire 1.6.12 and
 WirePlumber 0.5.19 (DLNA test 13, host test 14), unless marked "to confirm":
 
 | What | `pulsesink` | `pipewiresink` |
@@ -64,6 +64,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
 | The room's name without extra settings | **gmrender** (fork, small) | If the sink has a `client-name` property and the pipeline doesn't set it, gmrender sets it to its friendly name (`-f`). Planned |
 | A title, set by the application | the application, **today** | `taginject tags="title=…"` before the sink. No code |
 | **The title and artist of what plays** | **`snapsrc`** | Tags, next part. Decided for sessions (way a) |
+| The title with `pipewiresink`, which ignores tags | **gmrender** (stopgap), **PipeWire** (patch) | Below, and section 2. Planned |
 
 `snapsrc` can't set the sink's properties, and shouldn't: the sink belongs to the
 application. Tags are the GStreamer way for a source to describe its content.
@@ -81,16 +82,16 @@ is (below), so nothing is built twice.
 title. With `pulsesink` it stays `application.name:room 1`, with `pipewiresink`
 `media.name:room 1` (it ignores the tags). So saved volumes and outputs stay found.
 
-**But `pipewiresink` ignores tags** (PipeWire 1.6.12), and it's the sink we
-recommend. So with it, tags from `snapsrc` show nothing in pavucontrol. They are
-still worth it:
+**`pipewiresink` ignores tags** (PipeWire 1.6.12, and master: its event handler
+only handles flushes). With it, tags from `snapsrc` show nothing in pavucontrol.
+This is one of the reasons `pulsesink` is recommended again (section 2). The
+tags are worth it anyway:
 - `pulsesink` shows them (the title becomes the stream's name);
 - they reach the application as tag messages on the bus, like any player's
-  tags, without our element message;
-- `pipewiresink` could learn them: on a tag event, update the stream's
-  properties (`media.title`, `media.artist`, with `pw_stream_update_properties`).
-  A small patch for PipeWire's GStreamer plugin; an upstream candidate, outside
-  this repo. Not checked yet: whether a newer PipeWire already does it.
+  tags. gmrender already turns those into UPnP metadata (title, artist, album),
+  so a control point shows artist and album, whatever the sink;
+- for `pipewiresink`: a patch upstream (planned, section 2), and until then a
+  stopgap in gmrender (below).
 
 Not checked either: tags that arrive mid-stream (`snapsrc` sends them on each
 change). To check with `snapsrc` itself, once it sends them.
@@ -143,62 +144,129 @@ it's an extension only snapcast-rs speaks):
   server (`docs/shared-server.md`); that still holds.
 
 **Order:** host test 14 (done, 2026-11-29). Then the session tags with way a. Then
-decide on d and c. The gmrender `client-name` default and a `pipewiresink` patch
-for tags are independent.
+the gmrender stopgap and the `pipewiresink` patch. Then decide on d and c. The
+gmrender `client-name` default is independent.
 
-## 2. `pipewiresink`: what we know, and tests
+### A stopgap for `pipewiresink` in gmrender (planned)
 
-**What's recorded:**
-- **A hang on stop:** `pipewiresink` deadlocked when the pipeline went to NULL,
-  also with `audiotestsrc`. Seen **only in the devcontainer**, with PipeWire 1.4.2
-  started by hand there (no session manager setup like a desktop's;
-  `docs/testing-devcontainer.md`), and a gotcha row in `docs/testing-host.md`.
-  **Not tested on the host** (Fedora 45, a newer PipeWire). So it may be the
-  container's setup, or an old bug.
-- **The rate matching:** `pipewiresink` has `slave-method` with `none` (default) and
-  `resample`. `alsasink` and `pulsesink` have `skew` (default), `resample` and
-  `none`, plus `drift-tolerance`, `buffer-time` and `latency-time`
-  (`docs/testing-host.md`, "alsasink examples"). `snapsrc`'s `adjust-sink` only
-  changes `skew` to `resample`, so it leaves `pipewiresink` at `none`. That means no
-  matching between PipeWire's graph clock and the pipeline's clock. Expected: a
-  slowly growing offset, or a correction now and then. **Never measured.**
+Until `pipewiresink` uses tags, gmrender can put the track's title and artist
+into the sink's `stream-properties` (`media.title`, `media.artist`) before each
+track. This is a hack, documented as one, in gmrender's code too, because:
+- **It works around a missing feature** of another project's element; the right
+  fix is the patch in section 2. Remove it when that patch has landed.
+- **It needs NULL instead of READY.** `pipewiresink` reads `stream-properties`
+  only when it creates its PipeWire stream, on NULL to READY. gmrender goes only
+  to READY between tracks, so for each new track it has to go down to NULL: a
+  new connection to PipeWire per track, and a slightly slower start.
+- **The title comes from UPnP, not from `snapsrc`.** When the sink's stream is
+  created, `snapsrc` hasn't reported anything yet. The control point's DIDL
+  (`SetAVTransportURI`'s metadata) has the title before the track starts. The
+  UPnP transport passes it to the output, through a new function of the output
+  API.
 
-So the old advice "use `pulsesink`, not `pipewiresink`" was based on one container
-observation and on the properties.
+**How:**
+- **Off by default**, with a switch (e.g. `--gstout-pipewire-titles`). It's only
+  needed for `pipewiresink`: `pulsesink` takes the tags itself, and other sinks
+  don't show titles.
+- Only if the sink in the pipeline is a `pipewiresink` (found by factory name in
+  `--gstout-audiosink` or `--gstout-audiopipe`); otherwise the switch does nothing,
+  with a warning at startup.
+- It merges `media.title` and `media.artist` into the `stream-properties` the user
+  gave (e.g. `media.role`), and **never sets `media.name`**: that is WirePlumber's
+  key (section 2).
+- Going through NULL is also what "restart the pipeline after a sink error
+  during a session" needs (planned, `docs/dlna-tests.md`, test 13). The two can
+  share that code.
 
-**On the host, 2026-11-28: `pipewiresink` works, and is now the recommendation on
-PipeWire desktops.** DLNA test 13 with `pipewiresink` in both gmrender rooms
-(PipeWire 1.6.12, WirePlumber 0.5.19): clean stops at every track change (10
-tracks), each room on its own output (`target-object`), and no audible shift between
-the two rooms on different hardware (USB and HDMI, each with its own clock). Open:
-measured timing (test 3 below), and whether `slave-method=resample` is better.
-Names: with `client-name="room 1"`, pavucontrol shows "gmediarender: room 1" (the
-room is the stream's name), and WirePlumber saves it under `media.name:room 1`.
+### Desktop media controls: MPRIS (an idea, not planned)
 
-**Tests (host):** recorded as host tests 11–13 in `docs/testing-host.md`, "Host test
-plan".
-1. **Stop:** does `pipewiresink` stop cleanly? A loop of short pipelines, each with a
-   timeout, so that a hang shows as exit 124. Then gmrender with
-   `--gstout-audiosink pipewiresink` over several tracks (a state change per
-   track).
+What desktops show as "what plays" (GNOME's and KDE's media controls, the lock
+screen) isn't the stream's properties, but MPRIS: a player's D-Bus interface.
+gmrender has none. With MPRIS, a room would show title and artist there, with
+play and pause, whatever the sink. That's gmrender's job, not `snapsrc`'s.
+
+## 2. `pulsesink` or `pipewiresink`
+
+**Recommended: `pulsesink`** (through pipewire-pulse), on PipeWire desktops too
+(user, 2026-11-29). From 2026-11-28 to 2026-11-29 `pipewiresink` was recommended,
+after it passed DLNA test 13. What changed the advice:
+
+| | `pulsesink` | `pipewiresink` |
+|---|---|---|
+| **Track titles** (tags from the source) | shown: `media.title`, `media.artist`, and the stream's name becomes "»title« by »artist«" | **ignored** (host test 14; its event handler only handles flushes, PipeWire master too) |
+| **A format renegotiation that PipeWire refuses** (`port_set_param(Format) failed`, seen in the journal) | absorbed by pipewire-pulse; the stream plays on | the link is gone (`all buffers have been removed`), the sink posts an error, and the application must restart the pipeline. gmrender doesn't, so the room goes silent (twice in DLNA test 13) |
+| **Rate matching** with `snapsrc`'s `adjust-sink` | `slave-method=resample`, from the base class it shares with `alsasink`; measured with `alsasink` on the aloop card (+4 ppm against +300 ppm with `skew`) | stays at `slave-method=none` (`adjust-sink` only changes `skew`); never measured |
+| **The volume of a new stream name** | the usual default | seen at 0 (host test 11; to confirm) |
+| **Stops cleanly** | yes | yes on the host (host test 11, DLNA test 13). The hang was only in the devcontainer (PipeWire 1.4.2, started by hand there) |
+| **Own output per room** | `device=<sink name>` | `target-object=<sink name>` |
+| **Sync between rooms** | by ear, like `pipewiresink`. The aloop measurements go through `alsasink`, not through PipeWire (test 3 below) | by ear: two rooms on USB and HDMI stayed in sync over 10 tracks (2026-11-28) |
+
+So `pipewiresink` works, and it's the native way. It stays documented as an
+option, with these caveats. Names: with `client-name="room 1"`, pavucontrol shows
+"gmediarender: room 1" (the room is the stream's name), and WirePlumber saves it
+under `media.name:room 1`.
+
+**What would change the advice back:**
+- `pipewiresink` uses tags: the patch below;
+- the application restarts after a lost link (gmrender: planned, "restart the
+  pipeline after a sink error during a session", `docs/dlna-tests.md`, test 13);
+- measured timing (test 3 below), with `slave-method=none` or `resample`.
+
+### A patch for `pipewiresink`: tags (upstream, planned)
+
+`pipewiresink` belongs to PipeWire, not to GStreamer: `src/gst/gstpipewiresink.c`
+in https://gitlab.freedesktop.org/pipewire/pipewire (merge requests there; a
+read-only mirror is https://github.com/PipeWire/pipewire). No issue found for it
+(a quick search; PipeWire's GitLab blocks automated reading). Another player
+did the same for its PipeWire output: MPD's `SendTag` sets the title with
+`pw_stream_update_properties`.
+
+**What the patch does:** `gst_pipewire_sink_event` handles `GST_EVENT_TAG`. From
+the tag list it takes title, artist and album, and updates the stream's
+`media.title`, `media.artist`, `media.album` with `pw_stream_update_properties`
+(under the thread loop's lock). Tags may come before the stream exists (the first
+tags arrive before the caps): then keep them and set them when the stream is
+created or connected.
+
+**Not `media.name`.** `pulsesink` makes the stream's name from the tags. For
+`pipewiresink`, `media.name` is the stream's name from `client-name`, and
+WirePlumber saves volume and output under it (`media.name:room 1`, host test 14).
+If the patch changed it, every track would get a new key, and saved volumes and
+outputs would be lost.
+
+**How to work on it:**
+1. A plain clone outside this repo (not a submodule: it isn't part of our
+   build), e.g. `~/src/pipewire`. Check out tag `1.6.12`, the host's version.
+2. Patch, then build only what's needed with meson (the GStreamer plugin needs
+   libpipewire from the same tree), and load the built plugin on the host with
+   `GST_PLUGIN_PATH`.
+3. Test: host test 14 with the patched plugin (title and artist on the stream,
+   WirePlumber's key unchanged), and a title change mid-stream.
+4. Rebase onto `master` for the merge request. It needs a freedesktop GitLab
+   account with fork permission; new accounts have to request it there. The
+   user sends it, as with the pwvucontrol report.
+
+### Tests (host)
+
+Recorded as host tests 11–14 in `docs/testing-host.md`, "Host test plan".
+1. **Stop:** does `pipewiresink` stop cleanly? **Passed** (host test 11, DLNA
+   test 13).
 2. **Listening:** `snapsrc` into `pipewiresink`, with `slave-method=none` and
    `=resample`, half an hour each, next to a `pulsesink` room. Listen for
-   drift (an echo growing between the rooms), clicks and dropouts.
+   drift (an echo growing between the rooms), clicks and dropouts (host test
+   12).
 3. **Measured:** the aloop timing tests through PipeWire. PipeWire plays to the
    loopback card, and the other end is measured as today. This needs the aloop
    tests to take a sink (`pulsesink`/`pipewiresink` with the loopback card as the
-   target) instead of `alsasink`. Only if tests 1 and 2 make `pipewiresink` worth
-   it.
+   target) instead of `alsasink` (host test 13). Worth it for `pulsesink` too,
+   now that it's the recommendation.
+4. **Tags:** done (host test 14).
 
-**Seen 2026-11-28:** a mid-track `pipewiresink0: all buffers have been removed (PipeWire
-link to remote node was destroyed)`. The journal had `port_set_param(Format) failed:
-Invalid argument` in the same second: a format renegotiation the stream refused. The
-same journal error came during `pulsesink` runs too, where pipewire-pulse absorbs it.
-With `pipewiresink` the application gets the error and must restart the pipeline
-(gmrender doesn't yet). Details: `docs/dlna-tests.md`, test 13.
-
-**Next:** measure it (test 3). If `resample` turns out better, `snapsrc`'s
-`adjust-sink` could set it on `pipewiresink` too.
+**The link losses, 2026-11-28:** a mid-track `pipewiresink0: all buffers have been
+removed (PipeWire link to remote node was destroyed)`. The journal had
+`port_set_param(Format) failed: Invalid argument` in the same second: a format
+renegotiation the stream refused. The same journal error came during `pulsesink`
+runs too, where pipewire-pulse absorbs it. Details: `docs/dlna-tests.md`, test 13.
 
 ## 3. A PipeWire node per `snapsink` stream
 

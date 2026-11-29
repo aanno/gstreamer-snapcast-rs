@@ -641,7 +641,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            | What | PulseAudio tools | PipeWire tools |
            |---|---|---|
            | List the outputs | `pactl list short sinks` | `wpctl status -n` ("Audio", "Sinks"; `*` marks the default). It shows the `node.name`s, which are the same names `pactl` shows: pipewire-pulse uses them as the sink names |
-           | Give a room its output | `pulsesink device=<name> client-name="room 1"` | `pipewiresink target-object=<node.name> client-name="room 1"` (**recommended on PipeWire desktops**, see below) |
+           | Give a room its output | `pulsesink device=<name> client-name="room 1"` | `pipewiresink target-object=<node.name> client-name="room 1"` (works; but `pulsesink` is recommended, see below) |
            | Which output a room plays on | `pactl list short sink-inputs` (2nd column) | `pw-link -l` (the room's `output_FL` and what it links to), or `wpctl status` ("Streams") |
            | Move a room | `pactl move-sink-input`, `move_room` (step 3) | `pw-metadata <stream id> target.object <node.name>` (what pwvucontrol does; probably saved like a move there) |
            | A room's volume | `pactl set-sink-input-volume <n> 50%` | `wpctl get-volume <id>`, `wpctl set-volume <id> 0.5`. wpctl takes the object's number (or `@DEFAULT_AUDIO_SINK@`), not a name. Sinks, sources and streams have numbers: a room is under "Streams" while it plays, with a new number every track |
@@ -724,14 +724,17 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
          > target that WirePlumber saves and later applies to other streams of
          > that application.
 
-      gmrender logs `Setting audio sink-pipeline to …` at startup. **On a
-      PipeWire desktop, use `pipewiresink`** (since 2026-11-28): PipeWire is
-      the standard audio server on Linux, and `pipewiresink` talks to it
-      directly instead of through pipewire-pulse. Test 13 with `pipewiresink`
+      gmrender logs `Setting audio sink-pipeline to …` at startup. **Use
+      `pulsesink`** (2026-11-29; from 2026-11-28 to 2026-11-29 `pipewiresink`
+      was recommended). The reasons are in `docs/pipewire.md`, section 2: it
+      shows the track's tags, pipewire-pulse absorbs a refused format
+      renegotiation (`pipewiresink` lost its link mid-track twice in this
+      test), and `adjust-sink` gives it rate matching. Test 13 with `pipewiresink`
       in both rooms, on the host (PipeWire 1.6.12): clean stops at every track
       change, each room on its own output, and no audible shift between two
-      rooms on different hardware (USB and HDMI) over 10 tracks. `pulsesink`
-      works too. What is still open:
+      rooms on different hardware (USB and HDMI) over 10 tracks. So
+      `pipewiresink` works, apart from the link losses. What is still open for
+      it:
       - **Measured timing:** by ear only so far. `snapsrc` leaves
         `pipewiresink` at `slave-method=none` (its `adjust-sink` only changes
         `skew`). The aloop measurements go through `alsasink` (host test 13 in

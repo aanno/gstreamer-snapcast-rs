@@ -90,9 +90,9 @@ Only `make test-aloop` uses ALSA directly, on purpose: it plays and records on t
 
 | Path | snapsrc | C++ snapclient |
 |---|---|---|
-| PipeWire via its PulseAudio layer | `SINK=autoaudiosink` (→ `pulsesink`), `SINK=pulsesink` | — |
+| PipeWire via its PulseAudio layer (**the default**, recommended since 2026-11-29, if a PulseAudio server answers) | `SINK=pulsesink`, `SINK=autoaudiosink` (→ `pulsesink`) | — |
 | PipeWire via its ALSA layer | `SINK=alsasink` | `SOUNDCARD=default` (default) |
-| PipeWire natively (**the default** since 2026-11-28, if PipeWire runs) | `SINK=pipewiresink` (works on the host; it hung only in the devcontainer) | — |
+| PipeWire natively | `SINK=pipewiresink` (works on the host, it hung only in the devcontainer; no track titles, no rate matching from `adjust-sink`: `docs/pipewire.md` section 2) | — |
 | **ALSA directly, without PipeWire** | `SINK="alsasink device=hw:1,0"` | `SOUNDCARD=hw:1,0` |
 
 For ALSA directly, find the card with `aplay -l`. PipeWire must not hold it at the same
@@ -457,8 +457,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       | WirePlumber key | `application.name:room\s1`, the same for both titles | `media.name:room\s1`, the same for both titles |
 
       So the key doesn't follow the title with either sink (the risk in
-      `docs/pipewire.md` doesn't happen). But `pipewiresink`, the recommended
-      sink, shows no title. Not checked: tags that arrive mid-stream (`taginject`
+      `docs/pipewire.md` doesn't happen). But `pipewiresink` shows no title. One
+      of the reasons `pulsesink` is recommended again (2026-11-29). Not checked: tags that arrive mid-stream (`taginject`
       sends them once at the start; `snapsrc` will send them on each change).
 
 ## Gotchas

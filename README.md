@@ -80,8 +80,9 @@ publishing: [docs/architecture.md](docs/architecture.md).
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
 > in-browser player is not supported; `snapsrc` wanders by ±1.5…3 ms in some runs;
 > Android is not built yet; in the DLNA PoC a joined room doesn't follow to the next
-> track by itself (designed, not built). On PipeWire desktops `pipewiresink` is the
-> recommended output (verified by ear, not yet measured); PipeWire ideas:
+> track by itself (designed, not built). On PipeWire desktops `pulsesink` is the
+> recommended output (through pipewire-pulse; `pipewiresink` works too, with caveats);
+> PipeWire ideas:
 > [docs/pipewire.md](docs/pipewire.md). State, decisions, known limitations
 > and the plan:
 > [docs/claude/memory.md](docs/claude/memory.md); architecture:
@@ -379,7 +380,7 @@ Variables go on the command line, e.g. `make listen-send SRC=sine` or
 | `LATENCY_MS` | `0` | Extra output latency of the receivers (e.g. a Bluetooth speaker) | `LATENCY_MS=150` |
 | `CONTROL` | `0` | `1`: the sender also serves JSON-RPC on 1705 and Snapweb on http://<host>:1780/ | `CONTROL=1` |
 | `SNAPWEB_DIR` | `~/.local/share/snapweb` | Snapweb's files for `CONTROL=1` (get them with `scripts/fetch-snapweb.sh`) | `SNAPWEB_DIR=/opt/snapweb` |
-| `SINK` | `pipewiresink` if PipeWire runs (not in a container), else `autoaudiosink` | GStreamer sink of `listen-recv` | `SINK="pipewiresink target-object=<name>"`, `SINK=pulsesink` |
+| `SINK` | `pulsesink` if a PulseAudio server answers (e.g. pipewire-pulse; not in a container), else `autoaudiosink` | GStreamer sink of `listen-recv` | `SINK="pulsesink device=<name>"`, `SINK=pipewiresink` |
 | `SOUNDCARD` | `default` | ALSA device of the C++ `snapclient` | `SOUNDCARD=hw:Loopback,0,1` |
 | `SNAPCLIENT`, `SNAPSERVER` | from `PATH` | The C++ binaries | `SNAPCLIENT=/opt/snapcast/bin/snapclient` |
 | `QUIET` | `0` | `1`: print the commands without the notes | `QUIET=1` |
@@ -435,18 +436,26 @@ More in [docs/testing-host.md](docs/testing-host.md) (mDNS, several receivers, g
 ### Several receivers on one machine, each on its own output (PipeWire)
 
 Give each receiver its output by name. On PipeWire, `wpctl status -n` and
-`pactl list short sinks` show the same names. `pipewiresink` is the recommended sink on a
-PipeWire desktop; `pulsesink` (through pipewire-pulse) works too:
+`pactl list short sinks` show the same names. `pulsesink` (through pipewire-pulse) is the
+recommended sink on a PipeWire desktop:
 
 ```sh
 gst-launch-1.0 snapsrc ! audioconvert ! audioresample \
-    ! pipewiresink target-object=alsa_output.usb-…analog-stereo client-name="kitchen"
-# or: ! pulsesink device=alsa_output.usb-…analog-stereo client-name="kitchen"
+    ! pulsesink device=alsa_output.usb-…analog-stereo client-name="kitchen"
+# or: ! pipewiresink target-object=alsa_output.usb-…analog-stereo client-name="kitchen"
 ```
 
-The DLNA renderer does the same per room (`--gstout-audiopipe 'pipewiresink target-object=… client-name="room 1"'`,
+Why `pulsesink` (2026-11-29; details in [docs/pipewire.md](docs/pipewire.md), section 2):
+it shows the track's title and artist in pavucontrol (`pipewiresink` ignores tags); when
+PipeWire refuses a format change, pipewire-pulse absorbs it, while `pipewiresink` loses its
+link and the application has to restart; and `snapsrc`'s `adjust-sink` gives it
+`slave-method=resample` (measured), while `pipewiresink` stays at `none` (not measured).
+`pipewiresink` works otherwise (clean stops, own outputs, two rooms in sync by ear).
+
+The DLNA renderer does the same per room (`--gstout-audiopipe 'pulsesink device=… client-name="room 1"'`,
 [docs/dlna-tests.md](docs/dlna-tests.md), test 13). Verified on the host by ear: two rooms on
-different hardware stayed in sync over 10 tracks (2026-11-28); not yet measured.
+different hardware stayed in sync over 10 tracks, with either sink (2026-11-28); not yet
+measured.
 
 **On a desktop with WirePlumber (Fedora, Ubuntu, …), this is important:** WirePlumber may send
 the receiver somewhere else, whatever device it asks for. The cause is the setting
