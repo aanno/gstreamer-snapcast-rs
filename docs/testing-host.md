@@ -568,6 +568,10 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         `make dlna-build`). Finding 12 in `docs/dlna-tests.md`.
       - BubbleUPnP's volume works, but pavucontrol doesn't show it: by design (the
         Snapcast volume, applied in `snapsrc`). Finding 12.
+    - **Result, 2026-11-29 (step 5, gmrender `cf1962b`): passed.** Room 1 turned
+      down in pavucontrol keeps its volume at the next track; the log has no
+      `playbin volume` line at all. Still wanted (user): BubbleUPnP's volume should
+      show in pavucontrol (finding 12, "two volumes").
 16. **The gmrender stopgap for `pipewiresink` titles** (2026-11-29,
     `--gstout-pipewire-titles`, gmrender `7792b89`; `docs/pipewire.md` section 1).
     `make dlna-build` first (with a by-hand build in `dlna/gmrender-resurrect`, run
@@ -586,6 +590,18 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        - the track change sounds no worse than without the switch (the pipeline
          now goes through NULL: a new PipeWire connection per track). Note the
          gap between tracks with and without the switch, by ear.
+    - **Result, 2026-11-29: the stopgap works, but pavucontrol doesn't show it.**
+      The log has `pipewiresink titles stopgap on (pipewiresink0)` and a
+      `pipewiresink titles: title '…', artist '…'` line per track. pavucontrol
+      still shows only "gmediarender" and `room 2`: it shows the stream's
+      `application.name` (missing on a `pipewiresink` stream, so the process name)
+      and `media.name`, never `media.title`/`media.artist`. With `pulsesink` the
+      title shows because `pulsesink` builds `media.name` from the tags (test 14).
+      To confirm: test 14's `probe` on room 2 shows `media.title` per track. The
+      same holds for the patched `pipewiresink` (test 17 was checked with `probe`
+      only). Also seen: the test scripts passed `$SINK1`/`$SINK2` in single
+      quotes, unexpanded, so both rooms went to the default output (fixed in
+      the scripts).
 17. **A patched `pipewiresink`** (written 2026-11-29, `docs/pipewire.md` section 2).
     Built from the temporary checkout `pipewire/`, branch
     `pipewiresink-tags-1.6.12` (the host's version):

@@ -8,7 +8,7 @@ SINK2=alsa_output.pci-0000_01_00.1.hdmi-stereo
 # terminals 2 and 3: the rooms, each with its own name, UUID, port and output
 target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 49501 \
     --snapcast-sessions --logfile stdout \
-    --gstout-audiopipe 'pipewiresink target-object=$SINK2 client-name="room 2"' \
+    --gstout-audiopipe "pipewiresink target-object=$SINK2 client-name=\"room 2\"" \
     --gstout-pipewire-titles \
     2>&1 | tee target/dlna-logs/room2.log
 
