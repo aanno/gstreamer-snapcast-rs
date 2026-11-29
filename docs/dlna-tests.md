@@ -875,6 +875,10 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
              2>&1 | tee target/dlna-logs/room2-pw.log
          ```
 
+         Since 2026-11-29, `--gstout-pipewire-titles` adds the track's title and
+         artist to a `pipewiresink` room (a stopgap: `pipewiresink` ignores tags;
+         `docs/pipewire.md`, section 1).
+
       3. Watch:
          - **A hang at a track change:** a room goes silent, its log stops after
            `Set uri`. Save a stack before killing it:

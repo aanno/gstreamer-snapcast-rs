@@ -65,7 +65,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
 | The room's name without extra settings | **gmrender** (fork, small) | If the sink has a `client-name` property and the pipeline doesn't set it, gmrender sets it to its friendly name (`-f`). Planned |
 | A title, set by the application | the application, **today** | `taginject tags="title=…"` before the sink. No code |
 | **The title and artist of what plays** | **`snapsrc`** | Tags, next part. Built for sessions (way a), 2026-11-29 |
-| The title with `pipewiresink`, which ignores tags | **gmrender** (stopgap), **PipeWire** (patch) | Below, and section 2. Planned |
+| The title with `pipewiresink`, which ignores tags | **gmrender** (stopgap), **PipeWire** (patch) | Below, and section 2. Stopgap built (2026-11-29), patch planned |
 
 `snapsrc` can't set the sink's properties, and shouldn't: the sink belongs to the
 application. Tags are the GStreamer way for a source to describe its content.
@@ -151,7 +151,7 @@ it's an extension only snapcast-rs speaks):
 the gmrender stopgap and the `pipewiresink` patch. Then decide on d and c. The
 gmrender `client-name` default is independent.
 
-### A stopgap for `pipewiresink` in gmrender (planned)
+### A stopgap for `pipewiresink` in gmrender (built, 2026-11-29)
 
 Until `pipewiresink` uses tags, gmrender can put the track's title and artist
 into the sink's `stream-properties` (`media.title`, `media.artist`) before each
@@ -165,22 +165,38 @@ track. This is a hack, documented as one, in gmrender's code too, because:
 - **The title comes from UPnP, not from `snapsrc`.** When the sink's stream is
   created, `snapsrc` hasn't reported anything yet. The control point's DIDL
   (`SetAVTransportURI`'s metadata) has the title before the track starts. The
-  UPnP transport passes it to the output, through a new function of the output
-  API.
+  UPnP transport passes it to the output, through new optional hooks of the
+  output API (`set_uri_meta`, `set_next_uri_meta`).
 
-**How:**
-- **Off by default**, with a switch (e.g. `--gstout-pipewire-titles`). It's only
+**How** (gmrender fork, `src/output_gstreamer.c`, the block comment at
+`reset_for_new_track()`):
+- **Off by default**, with the switch `--gstout-pipewire-titles`. It's only
   needed for `pipewiresink`: `pulsesink` takes the tags itself, and other sinks
   don't show titles.
 - Only if the sink in the pipeline is a `pipewiresink` (found by factory name in
   `--gstout-audiosink` or `--gstout-audiopipe`); otherwise the switch does nothing,
-  with a warning at startup.
+  with an error line at startup ("has no effect"). When it's on, the log says
+  `pipewiresink titles stopgap on`, and at each track `pipewiresink titles:
+  title '…', artist '…'`.
 - It merges `media.title` and `media.artist` into the `stream-properties` the user
   gave (e.g. `media.role`), and **never sets `media.name`**: that is WirePlumber's
   key (section 2).
 - Going through NULL is also what "restart the pipeline after a sink error
   during a session" needs (planned, `docs/dlna-tests.md`, test 13). The two can
   share that code.
+- Not on the gapless path (`about-to-finish` switches the URI without a state
+  change): there the old title stays until the next track change. Sessions from
+  BubbleUPnP don't take it (a `SetAVTransportURI` per track).
+
+**To try it on the host** (not done yet): `make dlna-build`, then a room as in
+DLNA test 13 with `pipewiresink`, plus `--gstout-pipewire-titles`, over three
+tracks. Check:
+- pavucontrol, or `pw-dump` (the `probe` function of host test 14), shows
+  `media.title` and `media.artist` for the room, changing with each track;
+- `~/.local/state/wireplumber/stream-properties` still has the room under
+  `media.name:room\s1`, and no key with a title;
+- the track change sounds no worse than without the switch (a new PipeWire
+  connection per track).
 
 ### Desktop media controls: MPRIS (an idea, not planned)
 
@@ -226,8 +242,9 @@ did the same for its PipeWire output: MPD's `SendTag` sets the title with
 `pw_stream_update_properties`.
 
 **What the patch does:** `gst_pipewire_sink_event` handles `GST_EVENT_TAG`. From
-the tag list it takes title, artist and album, and updates the stream's
-`media.title`, `media.artist`, `media.album` with `pw_stream_update_properties`
+the tag list it takes title and artist, and updates the stream's `media.title`
+and `media.artist` with `pw_stream_update_properties` (PipeWire has no key for
+the album, nor has PulseAudio)
 (under the thread loop's lock). Tags may come before the stream exists (the first
 tags arrive before the caps): then keep them and set them when the stream is
 created or connected.

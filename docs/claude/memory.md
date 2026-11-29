@@ -151,7 +151,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
-       gmrender `85add42`, both on `aanno/fixes`), then this repo.
+       gmrender `7792b89`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
@@ -375,8 +375,8 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      title, artist and album as tags (one tag path). Host test 14 (2026-11-29):
      `pulsesink` shows the tags, `pipewiresink` ignores them (an upstream patch
      candidate); WirePlumber's key doesn't follow the title. Tags for sessions with way a (no tag
-     without metadata): built 2026-11-29, host check open. Next: the gmrender
-     stopgap and the `pipewiresink` patch, then decide on d (our
+     without metadata): built 2026-11-29, host check open. The gmrender
+     stopgap: built (below). Next: the `pipewiresink` patch, then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards
      building both. Also planned: gmrender defaults the sink's `client-name` to
@@ -393,7 +393,8 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      PipeWire at tag 1.6.12 outside this repo, the user sends the MR), and a
      gmrender stopgap behind a switch, off by default (DIDL title into
      `stream-properties`, NULL instead of READY per track; marked as a hack in
-     code and docs). MPRIS for gmrender: an idea, not planned;
+     code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender
+     `7792b89`), compile-checked only, host try open. MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a
