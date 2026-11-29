@@ -48,6 +48,15 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
   (in gmrender: on every track). `wpctl settings --save node.stream.restore-target
   false` turns this off; volumes are still restored. Explained in README.md,
   "Several receivers on one machine, each on its own output (PipeWire)".
+- **A volume the application sets beats the saved one.** If anything sets the
+  sink's `volume` (playbin's `volume` reaches `pulsesink`/`pipewiresink`), the sink
+  sets the stream to it and opens later streams with it. gmrender did so at every
+  session track, so a room went back to 100 % (host test 15; fixed in gmrender
+  `cf1962b`, `docs/dlna-tests.md` finding 12). Don't set a sink's volume unless
+  the user asked for that volume.
+- **Two volumes in a session:** the Snapcast volume (BubbleUPnP, Snapweb),
+  applied in `snapsrc`, and the stream's volume in PipeWire (pavucontrol), after
+  it. Neither shows the other (finding 12).
 - **pwvucontrol shows the wrong output:** "Default (…)" for a stream that asked
   for another sink and plays there. pavucontrol, `pactl list short sink-inputs`
   (second column) and `pw-link -l` show the truth. A bug report is drafted in

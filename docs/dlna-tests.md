@@ -307,6 +307,30 @@ details are in the tests named.
       run `make dlna-build` on the host, and don't build into `target/dlna` from
       the other side while a test runs (`docs/testing-host.md`, gotchas).
 
+12. **The room's stream volume in the sound server went back to 100 % at every
+    track. Fixed in gmrender `cf1962b`, to be re-checked** (host test 15, 2026-11-29,
+    room 1 on `pulsesink`).
+    - **Seen:** room 1 turned down in pavucontrol played the next track at 100 %.
+      That can be very loud.
+    - **Cause:** `set_player_uri` set playbin's `volume` to 1.0 (and `mute` off) at
+      each session track, so that only the Snapcast volume counts. playbin passes
+      its volume on to a sink with a volume of its own (`pulsesink`,
+      `pipewiresink`). For the sink that is a volume set by the application: it
+      sets the stream to it, and opens later streams with it, instead of the volume
+      WirePlumber saved. The log doesn't show it: the room's log has only
+      `Session volume 100 %: sent` per track (the Snapcast volume, which was 100 %
+      in BubbleUPnP then; finding 6 is a different problem).
+    - **Fix:** gmrender sets playbin's volume and mute only when they differ from
+      what it set last (initially playbin's defaults), and logs each set
+      (`playbin volume …`). In sessions only, nothing is ever set, so the sink
+      leaves the stream's volume to the sound server. Outside sessions, gmrender's
+      UPnP volume still becomes the stream's volume, as before.
+    - **Two volumes, by design:** in a session, BubbleUPnP sets the room's Snapcast
+      volume (`Client.SetVolume`), which `snapsrc` applies to the samples, like
+      snapclient's software mixer. pavucontrol shows and sets the stream's volume in
+      PipeWire, after that. They multiply; neither shows the other. Making them one
+      (e.g. gmrender applying the Snapcast volume as the stream's volume) is an
+      idea, not planned; finding 6 comes first.
 11. **Not seen yet, found while designing: Snapweb groups and sessions clash.**
     snapsrc joins a session by setting its *group's* stream (`Group.SetStream`).
     If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),

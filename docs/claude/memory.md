@@ -151,7 +151,7 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
        (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
-       gmrender `7792b89`, both on `aanno/fixes`), then this repo.
+       gmrender `cf1962b`, both on `aanno/fixes`), then this repo.
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
@@ -375,7 +375,11 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      title, artist and album as tags (one tag path). Host test 14 (2026-11-29):
      `pulsesink` shows the tags, `pipewiresink` ignores them (an upstream patch
      candidate); WirePlumber's key doesn't follow the title. Tags for sessions with way a (no tag
-     without metadata): built 2026-11-29, host check open. The gmrender
+     without metadata): built 2026-11-29; host test 15 passed for the tags
+     (pavucontrol shows title and artist), but found that **a room's stream volume
+     went back to 100 % at every track** (gmrender set playbin's volume each
+     track; `pulsesink` took it over). Fixed in gmrender `cf1962b` (set only on a
+     change), re-check open (test 15 step 5; `docs/dlna-tests.md` finding 12). The gmrender
      stopgap: built (below). Next: the `pipewiresink` patch, then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards

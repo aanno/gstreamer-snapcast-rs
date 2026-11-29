@@ -549,6 +549,25 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          one key per room, `application.name:room\s1`.
     4. A room on `pipewiresink` (without the switch of test 16) shows no title:
        expected.
+    5. (Added after the first run.) Turn room 1 down in pavucontrol, then let the
+       next track start: the volume must stay. In BubbleUPnP, change the volume:
+       the room gets quieter, pavucontrol's slider stays (two volumes, see
+       `docs/dlna-tests.md` finding 12). gmrender's log has a `playbin volume`
+       line only when playbin's volume really changes, never at each track.
+    - **Result, 2026-11-29 (steps 1–4), with a bad find:**
+      - Title and artist show in pavucontrol. WirePlumber has room 1 under
+        `application.name:room\s1` (with its output and the volume set in
+        pavucontrol); the `media.name:room\s1` key is left over from the
+        `pipewiresink` tests.
+      - **At the next track, room 1's volume went back to 100 %**, over what was
+        set in pavucontrol. That can be very loud. Cause: gmrender set playbin's
+        volume to 1.0 at each session track, and playbin passes it on to
+        `pulsesink`, which then opens the stream at 100 %. **Fixed in gmrender
+        `cf1962b`** (it sets playbin's volume only when it changes); step 5 checks
+        it (`make distclean` in `dlna/gmrender-resurrect` if built by hand, then
+        `make dlna-build`). Finding 12 in `docs/dlna-tests.md`.
+      - BubbleUPnP's volume works, but pavucontrol doesn't show it: by design (the
+        Snapcast volume, applied in `snapsrc`). Finding 12.
 16. **The gmrender stopgap for `pipewiresink` titles** (2026-11-29,
     `--gstout-pipewire-titles`, gmrender `7792b89`; `docs/pipewire.md` section 1).
     `make dlna-build` first (with a by-hand build in `dlna/gmrender-resurrect`, run
