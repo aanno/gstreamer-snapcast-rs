@@ -427,9 +427,15 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a
      stalled client). To decide: gmrender restarts its pipeline after a sink
      error during a session;
-   - a PipeWire sink node per Snapcast stream: first a virtual sink plus
-     `pipewiresrc` (a script), maybe later a native node in the daemon (the timing
-     would have to be done again).
+   - **capturing desktop audio** (section 3, rewritten 2026-11-29, not urgent;
+     the user: move a playback in pavucontrol onto a named "Snapcast" output).
+     Promising: A (a null sink plus `pipewiresrc ! snapsink`, no code) and C
+     (PipeWire's own `module-snapcast-discover`, since 1.1.82: it creates the
+     sink and asks the server with `Stream.AddStream tcp://…?mode=client`; needs
+     a snapcast-rs hook for URI requests and a TCP reader in the daemon). D (our
+     own PipeWire node) only if C's delay matters; B probably never. First step
+     when it's picked up: try A, and C's PipeWire side against the C++
+     snapserver.
 
 **After that** (not scheduled): upstream PRs for the fork commits; finishing `snapsink`
 (L6, Android build and CI); infrastructure (CI, packaging); L11 if a WebSocket audio client

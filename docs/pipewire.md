@@ -1,7 +1,8 @@
-# PipeWire: what the desktop shows, `pulsesink` or `pipewiresink`, a sink node per stream
+# PipeWire: what the desktop shows, `pulsesink` or `pipewiresink`, capturing desktop audio
 
 Status: **ideas and tests** (2026-11-28); section 1 has decisions (2026-11-29),
-section 2 a recommendation (`pulsesink`, 2026-11-29). Three topics the user
+section 2 a recommendation (`pulsesink`, 2026-11-29), section 3 options for
+capturing desktop audio (rewritten 2026-11-29, not urgent). Three topics the user
 raised during the DLNA tests. On the user's Fedora host, PipeWire is the sound
 server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-pulse.
 
@@ -388,38 +389,162 @@ removed (PipeWire link to remote node was destroyed)`. The journal had
 renegotiation the stream refused. The same journal error came during `pulsesink`
 runs too, where pipewire-pulse absorbs it. Details: `docs/dlna-tests.md`, test 13.
 
-## 3. A PipeWire node per `snapsink` stream
+## 3. Capturing desktop audio into Snapcast
 
-**The question:** pwvucontrol shows `snapsrc`'s playback, but nothing for
-`snapsink`. A user would expect each Snapcast stream to appear as a device. More
-precisely, as an **output device** that applications can play into: "Snapcast:
-kitchen" in the list of outputs. The user first thought of "input devices", but an
-application plays *into* a sink.
+Rewritten 2026-11-29 (the user). **Not urgent;** nothing here is planned yet. A and
+C look promising.
 
-**Why there's nothing today:** `snapsink` is the end of a GStreamer pipeline. Its
-audio comes from upstream elements in the same process, not from PipeWire, and goes
-to the network. PipeWire never sees it. Making `snapsink` itself appear in PipeWire
-would be cosmetic: nobody could play into it.
+**The scenario (the user):** an application plays on the desktop. pavucontrol
+shows it under "Wiedergabe" (playback), on a real output. The user moves it to a
+"Snapcast" output, from where it goes to the Snapcast rooms. Ideally that output
+has a name of one's choice. Probably the most common wish: "send what plays here,
+or one application, to the rooms".
 
-**What would be useful:** a PipeWire sink node per Snapcast stream. Any application
-(a browser, a music player, the whole desktop) plays into it, and its audio goes to
-that Snapcast stream. That's what the C++ snapserver does with its `pipe` and
-`pipewire` sources, the other way round.
+**Whose job:** mostly PipeWire's. An output that applications play into is a
+PipeWire sink node; GStreamer only helps in option A. The earlier ideas for this
+section (a virtual sink plus a capture pipeline; `snapsink` registering itself
+in PipeWire, rejected as cosmetic; a native sink node in the daemon) are options
+A and D below.
 
-**Options:**
+### What exists: PipeWire's `module-snapcast-discover`
 
-| Option | How | Pros | Cons |
+PipeWire has this, upstream, since 1.1.82 (Fedora's 1.6.12 has it). What it does,
+from its source (`src/modules/module-snapcast-discover.c` in the `pipewire/`
+checkout) and its documentation:
+1. It browses mDNS for Snapcast servers' control services (`_snapcast-ctrl._tcp`,
+   `_snapcast-jsonrpc._tcp`). Our daemon announces `_snapcast-ctrl._tcp` already.
+   Servers on the same host only with `snapcast.discover-local = true` (off by
+   default).
+2. For each server that matches `stream.rules` (all, without rules) it creates a
+   sink: an ordinary output in pavucontrol. It loads `module-protocol-simple`,
+   which serves the sink's audio as plain PCM on a TCP port.
+3. It connects to the server's JSON-RPC port and calls `Stream.RemoveStream`, then
+   `Stream.AddStream` with `tcp://<pipewire host>:<port>?name=<stream>&mode=client&sampleformat=<rate>:<bits>:<channels>&codec=pcm&chunk_ms=20`.
+   The server connects to that port as a client and reads the PCM.
+4. Naming: `snapcast.stream-name` (the stream on the server; default
+   `PipeWire-<hostname>`) and `node.name` (the sink) in the `create-stream`
+   action; the other properties go to `module-protocol-simple` (rate, format,
+   channels, latency). Rooms still have to be put on that stream with a Snapcast
+   controller.
+
+**Our gap:** the daemon can't take that request. The fork's server can add
+streams while running (`ServerCommand::AddAudioStream`, since L1), but only
+streams the embedder feeds itself. A URI request from JSON-RPC
+(`Stream.AddStream`) is refused ("not supported by the embeddable server after
+run()"): the library owns no stream readers, so it can't open a `tcp://` source.
+
+### The options
+
+| | How | Pros | Cons |
 |---|---|---|---|
-| **a. A virtual sink plus a capture pipeline** | Per stream: a null sink (`pactl load-module module-null-sink sink_name=snapcast-kitchen`, or a `pw-loopback`), and `pipewiresrc target-object=snapcast-kitchen ! … ! snapsink stream=kitchen`. Like `SRC=desktop` today (`docs/pipelines.md` 4.2), but for one sink | No new code in the plugins; a script or make target. Works today | A pipeline per stream, kept running. The null sink and the pipeline live separately (one can stay when the other is gone). The latency of the monitor path. Also depends on `pipewiresrc`, which is untested like `pipewiresink` |
-| **b. `snapsink` shows itself in PipeWire** | Register a node for each `snapsink` | — | Cosmetic and misleading: nothing can be routed into it. Rejected |
-| **c. A native sink node in the daemon** | The daemon (`gst-snapcast-daemon`) creates a PipeWire stream (`Audio/Sink`) per Snapcast stream it is asked for, with `pipewire-rs`, and feeds the engine directly | The most natural for users: "Snapcast: kitchen" is an output like any other, with no GStreamer pipeline at all. One process for all streams. The node appears and goes with the stream | A C library dependency (libpipewire) in the daemon, behind a feature. The engine stays free of it, and Android isn't affected (no daemon there). **The timing has to be done again:** PipeWire's graph clock and its latency reports must map onto `CLOCK_MONOTONIC`, the hard part this project solved for GStreamer. `pipewire-rs` churn. Who creates the node (a config file, a command, Snapweb)? |
+| **A. A virtual sink + a capture pipeline** | `pactl load-module module-null-sink sink_name=snapcast sink_properties=device.description="Snapcast Kitchen"`, plus `pipewiresrc target-object=snapcast.monitor ! audioconvert ! snapsink stream=kitchen` | Works today, no code. Any name. Moving playbacks in pavucontrol works | Two pieces that live separately (one can outlive the other). The latency of the monitor path. `pipewiresrc` untested |
+| **B. PipeWire's pipe sink + a reader** | `module-pipe-tunnel` (`tunnel.mode = sink`, `pipe.filename = …`), and a reader that feeds the FIFO into `snapsink` | No GStreamer PipeWire elements. How the C++ snapserver's `pipe://` source is usually fed | A FIFO's blocking and buffering troubles; still two pieces |
+| **C. PipeWire's snapcast-discover + a TCP input in our daemon** | The daemon accepts `Stream.AddStream` with `tcp://…?mode=client`: it connects to PipeWire's port, reads the PCM, and feeds it into a stream added at run time | **Established, upstream on PipeWire's side.** The output appears by itself, one per server, named by configuration; one config file for the user. On our side no libpipewire, no GStreamer, nothing Linux-only. Works with the C++ snapserver too, so the PipeWire side can be checked first | New code in the daemon and in snapcast-rs (below). Timestamps on arrival, as the C++ server's `tcp` source does: fine for capture, but the delay is PipeWire's quantum plus TCP, and the reader must cope with drift (below). One sink per server, not per stream, unless `stream.rules` say otherwise |
+| **D. Our own PipeWire node in the daemon** | The daemon creates a PipeWire sink stream per Snapcast stream with `pipewire-rs`, and feeds the engine directly | The most control (below) | Days of work: the timing done again, and a C library dependency (below). C gives most of it for much less |
 
-**Difficulty:**
-- **a** is an afternoon (a script and a make target, plus testing).
-- **c** is days. Most of it is the timing: measuring it on the aloop card through
-  PipeWire, as for `snapsink`. The rest is node lifecycle and configuration.
+### What C needs
 
-**Suggestion:** start with **a** as `make listen-send SRC=sink:<name>` (or a small
-script). It shows whether people use it and what the latency is. Do **c** only if
-**a** proves the use and its limits matter. Settle section 2 first: both depend on
-how GStreamer's PipeWire elements behave on the host.
+1. **snapcast-rs (a small upstreamable change):** the server hands a URI
+   request (`ServerCommand::AddStream { uri, response_tx }`) to the embedder
+   (e.g. an event with the responder, or a hook in the config), instead of
+   answering it with an error. An embedder without readers answers as today.
+2. **The daemon:** for `tcp://host:port?name=…&mode=client&sampleformat=…`, add a
+   stream (`AddAudioStream`, the given name and format), connect to the port,
+   read PCM in chunks, timestamp them on the server's timeline (on arrival,
+   smoothed), and feed them. Reconnect if the connection drops; remove the
+   stream on `Stream.RemoveStream` or when PipeWire is gone. The daemon is the
+   right place: the request reaches the server, the server lives there, and
+   there's no pipeline. (A `tcp` server mode, where the source pushes, would be
+   the same reader.)
+3. **Drift:** PipeWire paces its sink by its graph's driver (a sound card's or a
+   dummy clock), the daemon by `CLOCK_MONOTONIC`. Over hours the two drift (ppm),
+   so the reader's buffer slowly fills or empties. Arrival timestamps follow
+   PipeWire's pace, so the stream drifts against the server's clock only as far
+   as the arrival times do; whether a drop or repeat of a chunk now and then is
+   needed has to be measured (an hour, as for `snapsink`).
+4. **Tests:** the C++ snapserver first (only the PipeWire side, nothing to build:
+   a conf file with `snapcast.discover-local = true`), then the daemon on the
+   aloop card, as the other timing tests.
+
+### Why D is harder, and why C makes it mostly unnecessary
+
+D would make the daemon a PipeWire client with its own sink node per stream.
+That gives the most control, but two things make it costly.
+
+**The timing has to be done again.** For `snapsink` the project solved the hard
+part inside GStreamer:
+- buffer timestamps and running time map onto the Snapcast timeline;
+- latency queries are answered;
+- live sources are paced by the pipeline clock;
+- all of it measured on the aloop card (within ~1 ms).
+
+A PipeWire node has none of that from GStreamer. The daemon would get a buffer
+per graph cycle (the quantum, e.g. 1024 frames) with PipeWire's own timing
+(`spa_io_position`: the driver's clock time, the cycle's rate correction, the
+delay). It would have to:
+- **Map each cycle onto the Snapcast timeline.** Take the cycle's time in
+  PipeWire's clock (`CLOCK_MONOTONIC` on Linux, but the driver's rate, not
+  wall rate), add the node's latency, and turn it into server time.
+- **Follow the driver's drift.** A sink nobody drives directly follows the
+  graph's driver: the sound card that plays the rest of the desktop, whose
+  crystal is off by some ppm. The stream must stay on the server's clock
+  anyway: resample, or drop/repeat, as `snapsrc` does on the other side.
+- **Report its latency to PipeWire** (`node.latency`, the `Latency` param), so
+  that applications that care (video players, for lip sync) can compensate.
+- **Be measured again:** on the aloop card through PipeWire, an hour of
+  endurance, and the wander checks, as was done for `snapsink`.
+
+**The C library dependency.** `pipewire-rs` binds libpipewire (C) with bindgen:
+- building needs the libpipewire headers;
+- running needs a matching libpipewire;
+- `pipewire-rs` changes its API often (churn like gstreamer-rs's);
+- the daemon so far depends on no extra system C library.
+
+It would have to sit behind a feature. Android isn't affected: there is no
+daemon there.
+
+**Why C gives most of that for much less:** in C, PipeWire does the hard half
+itself:
+- the sink node, its clock, its latency and its place in pavucontrol;
+- pacing the PCM out over TCP at the graph's rate;
+- the user-facing configuration (`stream.rules`, names, formats).
+
+Our side only reads a TCP stream and timestamps it, the job the C++ snapserver's
+`tcp` source has done for years. That needs no libpipewire, no GStreamer, and
+nothing Linux-only. It's the same code for a C++-compatible `tcp://` source in
+general.
+
+What D would still do better:
+- timestamps from PipeWire's clock instead of arrival times (less jitter, a
+  known delay);
+- a lower delay (no TCP hop);
+- a node per Snapcast stream that comes and goes with the stream.
+
+Worth it only if C's delay or jitter turn out to matter in practice.
+
+### Suggestion (not urgent)
+
+1. **A** as a quick try, to feel the use and the delay. No code; at most a
+   script or a `make listen-send SRC=sink:<name>`.
+2. **C's PipeWire side against the C++ snapserver**, on another port or with
+   our daemon stopped: does the sink appear, is the naming right, how is the
+   delay. If yes, build C (snapcast-rs hook, then the daemon's TCP reader).
+3. **D** only if C's limits matter. **B** probably never.
+
+### Sources
+
+- PipeWire, `module-snapcast-discover`: <https://pipewire.pages.freedesktop.org/pipewire/page_module_snapcast_discover.html>;
+  man page: <https://man.archlinux.org/man/libpipewire-module-snapcast-discover.7.en>;
+  source: `pipewire/src/modules/module-snapcast-discover.c` (the `Stream.AddStream`
+  call in `handle_connect`), added in commit `26c1993e8`, first in tag `1.1.82`.
+- PipeWire, `module-protocol-simple` (the TCP PCM server C relies on):
+  <https://man.archlinux.org/man/extra/libpipewire/libpipewire-module-protocol-simple.7.en>.
+- PipeWire, `module-pipe-tunnel` (option B): <https://docs.pipewire.org/page_module_pipe_tunnel.html>;
+  the request for a pipe sink: <https://gitlab.freedesktop.org/pipewire/pipewire/-/issues/934>.
+- NixOS wiki, Snapcast (PipeWire to Snapcast, the version caveat for 1.6):
+  <https://wiki.nixos.org/wiki/Snapcast>.
+- Snapcast's player setup (PulseAudio/PipeWire pipe sinks, `pipe://` sources):
+  <https://sources.debian.org/src/snapcast/0.34.0-2/doc/player_setup.md>.
+- snapcast-rs (fork): `ServerCommand::AddStream` (refused) and `AddAudioStream`
+  (runtime streams) in `snapcast-rs/crates/snapcast-server/src/lib.rs` and
+  `command.rs`.
