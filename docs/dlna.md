@@ -21,7 +21,8 @@ proposed solutions are in [dlna-tests.md](dlna-tests.md), "Findings".
 
 The wire protocol, for anyone implementing it in another server or renderer, is in
 [dlna-snapcast-protocol.md](dlna-snapcast-protocol.md). Tests are in
-[dlna-tests.md](dlna-tests.md).
+[dlna-tests.md](dlna-tests.md). What the control points we tried (BubbleUPnP,
+tutonaut) do wrong or differently: [dlna-controllers.md](dlna-controllers.md).
 
 Targets for the proof of concept:
 

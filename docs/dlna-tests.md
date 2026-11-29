@@ -155,7 +155,8 @@ details are in the tests named.
      rooms from one control point would need a control point that drives
      several renderers, or a Snapcast controller (Snapweb, Snapdroid) to move rooms
      between streams.
-4. **tutonaut, a second control point, has known problems.** tutonaut is a Python/Tk
+4. **tutonaut, a second control point, has known problems** (all control point
+   glitches, collected: `docs/dlna-controllers.md`). tutonaut is a Python/Tk
    UPnP control point (`dlna/tutonaut-upnp-control`, not under git yet). It is one
    of the few DLNA control points for the desktop. The user will set up a GitHub
    repository for it, so that its problems can be fixed there:
