@@ -385,23 +385,36 @@ in the devcontainer (`-Wall -Wextra`, no warnings).
   sent in `on_param_changed(Format)`, after WirePlumber restored its saved volume
   (it does that when the node appears, `state-props.lua`). Sent once; a new
   stream after NULL keeps WirePlumber's volume (pulsesink would reuse the last
-  set volume, the cause of our finding 12).
+  set volume, the cause of our finding 12). Decided with the user (2026-11-30):
+  that's what a user expects, like a hifi device.
 - Never set: nothing is sent; the property follows the stream.
 - `channelVolumes`: the same value on every channel; the property reads the
   maximum. Sent only once the control has reported its channel count.
-- `control_info`: a different value updates the property and notifies, via
-  `gst_element_call_async` (not with the loop locked: a handler may set the
-  property, e.g. gmrender). A value the sink sent comes back equal and is
-  ignored; quick sets may flicker once and settle.
+- `control_info`: a value changed elsewhere (or clamped by PipeWire) updates
+  the property and notifies, via `gst_element_call_async`: not with the loop
+  locked, since a handler may set the property (gmrender does). Decided with the
+  user (2026-11-30).
+- **Echoes** (the user's expected-value guard, extended): the sink remembers
+  the last 4 values it sent (`sent_volume`, `sent_mute`). A report that matches
+  the newest is our echo; one that matches an older value is a stale echo while
+  newer ones are on their way, and is ignored too (with a single expected value,
+  two quick sets 0.5, 0.6 would notify 0.5 and could bounce an application that
+  binds the property both ways, as in host test 18 with pulsesink). A report that
+  matches none is external: notify and forget the history. A value the stream
+  already has is not sent while nothing is on its way (it would get no echo).
+  The history logic was checked with a small C test (9 cases: single, stale,
+  coalesced, clamped, external during a set, overflow).
 - Setters from any thread: a `control_lock` keeps READY→NULL from closing the
   stream (and the shared core) while a setter uses the loop. Lock order:
   `control_lock` → loop → object lock; the loop thread never takes
   `control_lock`.
 
-**Alternatives to discuss before the MR:** an expected-value guard instead of
-"compare with the current value" (no flicker, but clamped values need care);
-reusing a set volume for a new stream like pulsesink; notifying in the loop
-thread (simpler, but deadlock-prone with handlers that set the volume).
+**Alternatives discussed (2026-11-30):** one expected value instead of the
+history (simpler, but bounces with quick sets); reusing a set volume for a new
+stream like pulsesink (rejected); notifying in the loop thread (rejected:
+deadlock-prone). The loop lock: the setters need `control_lock`, MR 3210's tag
+handler doesn't (it runs on the streaming thread, which exists only while the
+stream is open).
 
 **The goal:** `pipewiresink` gets `volume` (double, linear, 0–10, default 1.0)
 and `mute` (bool) properties, like `pulsesink`'s, and implements
