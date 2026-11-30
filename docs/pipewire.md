@@ -394,23 +394,31 @@ in the devcontainer (`-Wall -Wextra`, no warnings).
   the property and notifies, via `gst_element_call_async`: not with the loop
   locked, since a handler may set the property (gmrender does). Decided with the
   user (2026-11-30).
-- **Echoes** (the user's expected-value guard, extended): the sink remembers
-  the last 4 values it sent (`sent_volume`, `sent_mute`). A report that matches
-  the newest is our echo; one that matches an older value is a stale echo while
-  newer ones are on their way, and is ignored too (with a single expected value,
+- **Echoes** (the user's expected-value guard plus a counter, decided
+  2026-11-30): per control a `GstPipeWireSinkEcho`, the newest value sent and
+  the number of sent values still to be reported (`control_echo_sent()`,
+  `control_echo_take()`). A report equal to the newest is our echo (count to 0);
+  while more than one is on its way, any other report is an older echo of ours
+  (count down); else it is external or clamped: update, notify. This relies on
+  PipeWire reporting a control's values in the order it applied them: an
+  outside change after our newest set is reported after our echo, so it is
+  notified; one before it is overwritten by ours. With a single expected value,
   two quick sets 0.5, 0.6 would notify 0.5 and could bounce an application that
-  binds the property both ways, as in host test 18 with pulsesink). A report that
-  matches none is external: notify and forget the history. A value the stream
-  already has is not sent while nothing is on its way (it would get no echo).
-  The history logic was checked with a small C test (9 cases: single, stale,
-  coalesced, clamped, external during a set, overflow).
+  binds the property both ways (as `pulsesink` did in host test 18). A value the
+  stream already has is not sent while nothing is on its way (it would get no
+  report). Volume and mute have their own send functions
+  (`gst_pipewire_sink_send_volume()`, `_send_mute()`). Checked with a small C
+  test of the guard (14 cases: single, older echo, skipped echo, clamped, clamped
+  after an older echo, external before our echo, many sets).
 - Setters from any thread: a `control_lock` keeps READY→NULL from closing the
   stream (and the shared core) while a setter uses the loop. Lock order:
   `control_lock` → loop → object lock; the loop thread never takes
   `control_lock`.
 
-**Alternatives discussed (2026-11-30):** one expected value instead of the
-history (simpler, but bounces with quick sets); reusing a set volume for a new
+**Alternatives discussed (2026-11-30):** one expected value (bounces with quick
+sets); a history of the last values sent (correct too, but three times the
+code; replaced by the counter); no guard, like pipewire-pulse and `pulsesink`
+(the application handles bounces, as gmrender does); reusing a set volume for a new
 stream like pulsesink (rejected); notifying in the loop thread (rejected:
 deadlock-prone). The loop lock: the setters need `control_lock`, MR 3210's tag
 handler doesn't (it runs on the streaming thread, which exists only while the

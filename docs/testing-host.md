@@ -733,8 +733,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        session show the same volume; the next track keeps it; mute both ways.
     6. Room 1 on `pulsesink` unchanged (test 18 still passes next to it).
     7. **Quick steps:** BubbleUPnP's volume up and down quickly on room 2: no
-       bounce (with `GST_DEBUG=pipewiresink:5`, older echoes show as `an older
-       value of ours, ignored`), and the slider ends where it was left.
+       bounce (with `GST_DEBUG=pipewiresink:5`, our echoes show as `volume …:
+       ours`), and the slider ends where it was left.
 
 ## Gotchas
 
