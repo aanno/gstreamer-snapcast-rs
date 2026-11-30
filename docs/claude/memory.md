@@ -449,7 +449,10 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
 `docs/pipewire.md` section 2): no AI-written commit messages or MR texts, no
 Co-authored-by trailer, no agent writes to GitLab, and the agent guides instead of
 writing the code. MR 3210's commit breaks this; the user keeps it as it is
-(2026-11-30). The **`pipewiresink` volume patch**: the user answered the six
+(2026-11-30). A review comment questioned the en dash: branch
+`pipewiresink-tags-v2` (pulsesink's `'%s' by '%s'`, a second commit translates
+it); the user asks the maintainer first and changes MR 3210 on their own if
+there is a go. The **`pipewiresink` volume patch**: the user answered the six
 questions and asked the agent for the code; **written 2026-11-30** (branches
 `pipewiresink-volume`, `pipewiresink-volume-1.6.12` in `pipewire/`, placeholder
 commit subject); next: host test 19, the user's review and questions about the
