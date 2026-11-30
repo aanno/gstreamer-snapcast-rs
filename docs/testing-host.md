@@ -708,6 +708,31 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       expected, `pipewiresink` has no volume (step 8). By ear room 2 got quieter
       (the user): `snapsrc` applies it.
 
+19. **`pipewiresink` with a volume** (2026-11-30, `docs/pipewire.md` section 2,
+    "A patch for `pipewiresink`: volume"). Built like test 17, from the
+    temporary checkout `pipewire/`, branch `pipewiresink-volume-1.6.12` (the
+    tags patch plus the volume patch, on 1.6.12): `git checkout
+    pipewiresink-volume-1.6.12 && meson compile -C builddir`, then
+    `./pw-uninstalled.sh -b builddir`. Everything below in that shell.
+    1. `gst-inspect-1.0 pipewiresink`: `volume` (0–10, default 1) and `mute`
+       listed, and `GstStreamVolume` under "Implemented Interfaces".
+    2. **Set by the application:** `gst-launch-1.0 audiotestsrc ! pipewiresink
+       client-name=voltest volume=0.5`. `wpctl status` → the stream's id, then
+       `wpctl get-volume <id>`: 0.50. pavucontrol: 79 % (cubic: 0.5^(1/3)).
+    3. **Not set:** the same without `volume=`, after setting voltest to 30 %
+       in pavucontrol in step 2 and restarting: it starts at 30 % (WirePlumber's
+       saved volume), not 100 %.
+    4. **Changed elsewhere:** `gst-launch-1.0 -v …` as in step 3, then move the
+       slider in pavucontrol and mute: `-v` prints `volume = …` and `mute =
+       true` for `pipewiresink0` (deep-notify), once per change, no loop.
+    5. **DLNA room 2 on `pipewiresink`** (`scripts/test-term3-room2-pw.sh`,
+       started in the `pw-uninstalled.sh` shell): its log says `Session volume:
+       one per room, on pipewiresink0's stream volume` (the element's name),
+       not `applied by snapsrc`. Then test 18
+       steps 1–7 with room 2: control point (BubbleUPnP), pavucontrol and the
+       session show the same volume; the next track keeps it; mute both ways.
+    6. Room 1 on `pulsesink` unchanged (test 18 still passes next to it).
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

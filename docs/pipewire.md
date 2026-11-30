@@ -365,15 +365,43 @@ PipeWire's tree has an `AGENTS.md`/`CLAUDE.md` (in `pipewire/`). In short:
 The maintainers may ban people who break these rules. **MR 3210 breaks two of
 them:** commit `33e43a6f0` (and `0182d8865` on the 1.6.12 branch) has the
 agent's commit message and a `Co-Authored-By: Claude` trailer, and its
-description started from the agent's draft. **To fix (the user):** reword the
-commit in your own words without the trailer (`git commit --amend` on
-`pipewiresink-tags`), force-push the fork's branch, and rewrite the MR
-description. Go through the diff until you can explain every line. From now on,
-in `pipewire/` the agent only reads the code and points to it, asks questions,
-helps with tests and checks claims against the diff; the user writes the code
-and the messages.
+description started from the agent's draft. The user leaves MR 3210 as it is (2026-11-30: a first MR, the reaction will
+show). **For the volume MR** (the user): the agent writes code once the user has
+answered the design questions and asks about the alternatives; the user reviews
+and tests it here, and writes the commit message and the MR text; no trailer.
 
-### A patch for `pipewiresink`: volume (next, planned 2026-11-30)
+### A patch for `pipewiresink`: volume (written 2026-11-30, host test 19 open)
+
+**Written** by the agent at the user's request (2026-11-30), after the user
+answered the six questions below; the user reviews it, writes the commit message
+and opens the MR. Branches in `pipewire/`: `pipewiresink-volume` (from master,
+for the MR) and `pipewiresink-volume-1.6.12` (on the tags branch, for host test
+19); both carry a placeholder commit subject, without a trailer. Compile-checked
+in the devcontainer (`-Wall -Wextra`, no warnings).
+
+**How it works** (the decisions, with the user's answers):
+- `volume`/`mute` and `GstStreamVolume`; the values live under the object lock.
+- Set before the stream has a format: kept as pending (`volume_pending`), and
+  sent in `on_param_changed(Format)`, after WirePlumber restored its saved volume
+  (it does that when the node appears, `state-props.lua`). Sent once; a new
+  stream after NULL keeps WirePlumber's volume (pulsesink would reuse the last
+  set volume, the cause of our finding 12).
+- Never set: nothing is sent; the property follows the stream.
+- `channelVolumes`: the same value on every channel; the property reads the
+  maximum. Sent only once the control has reported its channel count.
+- `control_info`: a different value updates the property and notifies, via
+  `gst_element_call_async` (not with the loop locked: a handler may set the
+  property, e.g. gmrender). A value the sink sent comes back equal and is
+  ignored; quick sets may flicker once and settle.
+- Setters from any thread: a `control_lock` keeps READY→NULL from closing the
+  stream (and the shared core) while a setter uses the loop. Lock order:
+  `control_lock` → loop → object lock; the loop thread never takes
+  `control_lock`.
+
+**Alternatives to discuss before the MR:** an expected-value guard instead of
+"compare with the current value" (no flicker, but clamped values need care);
+reusing a set volume for a new stream like pulsesink; notifying in the loop
+thread (simpler, but deadlock-prone with handlers that set the volume).
 
 **The goal:** `pipewiresink` gets `volume` (double, linear, 0–10, default 1.0)
 and `mute` (bool) properties, like `pulsesink`'s, and implements

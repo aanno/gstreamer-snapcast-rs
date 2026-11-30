@@ -448,10 +448,12 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
 **First (2026-11-30): PipeWire's rules for AI agents** (`pipewire/CLAUDE.md`,
 `docs/pipewire.md` section 2): no AI-written commit messages or MR texts, no
 Co-authored-by trailer, no agent writes to GitLab, and the agent guides instead of
-writing the code. MR 3210's commit breaks this: the user rewords it, drops the
-trailer, force-pushes, rewrites the description. Then the **`pipewiresink` volume
-patch**, written by the user with the agent's guidance (plan and questions in
-`docs/pipewire.md`, section 2; host test 19 to write).
+writing the code. MR 3210's commit breaks this; the user keeps it as it is
+(2026-11-30). The **`pipewiresink` volume patch**: the user answered the six
+questions and asked the agent for the code; **written 2026-11-30** (branches
+`pipewiresink-volume`, `pipewiresink-volume-1.6.12` in `pipewire/`, placeholder
+commit subject); next: host test 19, the user's review and questions about the
+alternatives, then the user's own commit message and MR.
 
 **Next session** (the user, 2026-11-29; to be carved out then):
 1. **`session-sender`:** `docs/session-sender.md`, "Ways forward", point 1 (a
