@@ -351,6 +351,18 @@ on `pipewiresink-tags-1.6.12`). Open on 2026-11-30, one comment (not read here:
 GitLab's API wants a login for comments). Follow-ups go into the same branch;
 PipeWire has no property key for the album, nor has PulseAudio.
 
+**Review comment (2026-11-30): why the en dash?** It was the agent's choice, not
+pulsesink's. pulsesink names the stream `'%s' by '%s'` (translated; German
+`»%s« durch »%s«`, host test 15) with `pa_stream_set_name()`, which is
+`media.name` in PulseAudio; `keys.h` gives "Pink Floyd: Time" as an example.
+No rule across projects, but matching pulsesink weighs most (the user). Every
+PipeWire stream has a `media.name` (`pw_stream_new()`), and pipewire-pulse gives
+it to pavucontrol as the stream's name, so dropping it would hide the titles.
+**Branch `pipewiresink-tags-v2`** on top of `pipewiresink-tags`, for the user's
+review: `'%s' by '%s'` (untranslated: the plugin has no gettext), no
+`props &&` check (`pw_stream_get_properties()` never returns NULL), a shorter
+comment.
+
 ### PipeWire's rules for AI agents (read 2026-11-30)
 
 PipeWire's tree has an `AGENTS.md`/`CLAUDE.md` (in `pipewire/`). In short:
