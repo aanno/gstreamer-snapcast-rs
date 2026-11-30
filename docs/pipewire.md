@@ -361,7 +361,12 @@ it to pavucontrol as the stream's name, so dropping it would hide the titles.
 **Branch `pipewiresink-tags-v2`** on top of `pipewiresink-tags`, for the user's
 review: `'%s' by '%s'` (untranslated: the plugin has no gettext), no
 `props &&` check (`pw_stream_get_properties()` never returns NULL), a shorter
-comment.
+comment. **A second commit translates it** (the user, 2026-11-30), so it can be
+offered as optional and dropped on its own: `_("'%s' by '%s'")` from
+`<pipewire/i18n.h>` (`pw_gettext()`, exported by libpipewire; the plugin's
+`pw_init()` binds the text domain), a `TRANSLATORS:` comment as pulsesink's, and
+`src/gst/gstpipewiresink.c` in `po/POTFILES.in`. xgettext extracts it as
+`c-format` with the comment. English until PipeWire's translators add it.
 
 ### PipeWire's rules for AI agents (read 2026-11-30)
 
