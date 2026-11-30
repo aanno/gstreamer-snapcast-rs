@@ -7,7 +7,8 @@ the prototype (P1–P4 in detail, every decision with its reasons, the fixed lim
 L2–L13, all measurements) is in [memory-old-2026-11-22.md](memory-old-2026-11-22.md),
 frozen; the evaluation in [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prepared).
+Last updated: 2026-11-30 (docs made consistent: one volume per room built; the
+`pipewiresink` tags MR 3210 opened; the volume patch next).
 
 ## Resume here (2026-11-28, end of day)
 
@@ -52,7 +53,8 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
      - Open: tutonaut showed only one dms item; the cause is unknown.
      - Test 14 overnight again with the fix.
      - Seen, not changed: a session every room left plays on unheard to its end;
-       gmrender re-sends its UPnP volume on every Play.
+       gmrender re-sends its UPnP volume on every Play (solved 2026-11-29 for
+       `pulsesink`: one volume per room, finding 12).
      - **Later on 2026-11-28, test 13 on the host** (BubbleUPnP on room 1,
        tutonaut on room 2, the same album queued in both): tracks 01–07 passed in
        sync. Stream linger verified (`dms_streams` follows the helpers, 0 at the end).
@@ -81,8 +83,10 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        the test tone). Open from it: the link to the output destroyed mid-track
        in both rooms at once (journal not looked at yet), and new `pipewiresink`
        streams starting at volume 0. README explains `restore-target`; a
-       pwvucontrol bug report is drafted (`docs/dlna-tests.md`, test 13, step 5;
-       not sent). The daemon's RSS jumped 7.4 → 13.5 MB once, during the output
+       pwvucontrol bug report was sent by the user as
+       https://github.com/saivert/pwvucontrol/issues/125 (`docs/dlna-tests.md`,
+       test 13, step 5).
+       The daemon's RSS jumped 7.4 → 13.5 MB once, during the output
        experiments, not in normal runs.
      - **`docs/session-sender.md`** (2026-11-28) is the main doc of dms's helper:
        a cargo example of `gst-plugin-snapsink`; its interface with dms is
@@ -93,7 +97,8 @@ Last updated: 2026-11-27, end of session (DLNA PoC steps 1–4 done, step 5 prep
        rejected); Snapweb (two options in the helper, about an hour; making it
        good is more). Nothing of it decided.
      - Findings 1–10 with solutions: `docs/dlna-tests.md`, "Findings". The volume
-       solution (finding 6) is agreed, for later.
+       solution (finding 6) was built 2026-11-29, changed: one volume per room
+       (finding 12).
      - **Following a room to the next track** (finding 8): designed in
        `docs/dlna.md`, not built. The user decides later whether and when; the
        current state is acceptable for now. Three ways are written up there:
@@ -379,7 +384,7 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      (pavucontrol shows title and artist), but found that **a room's stream volume
      went back to 100 % at every track** (gmrender set playbin's volume each
      track; `pulsesink` took it over). Fixed in gmrender `cf1962b` (set only on a
-     change), re-check open (test 15 step 5; `docs/dlna-tests.md` finding 12). The gmrender
+     change), re-check passed (test 15 step 5; `docs/dlna-tests.md` finding 12). The gmrender
      stopgap: built (below). Next: the `pipewiresink` patch, then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards
@@ -401,9 +406,12 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      (user): `media.name` from the tags too, but only if the stream has an
      `application.name` (WirePlumber's key is then `application.name:<room>`):
      `0182d8865` (1.6.12) and `33e43a6f0` (master), host test 17 step 4 passed
-     (2026-11-29); open: mid-stream title change (step 3), the MR. Test 16 step
+     (2026-11-29); open: mid-stream title change (step 3). **MR opened by the
+     user 2026-11-30:**
+     https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3210
+     (`33e43a6f0`; asks whether a 1.6 MR is wanted). Test 16 step
      4 passed too (the bold name in pavucontrol stays "gmediarender": the
-     PipeWire client is per process). The user has requested fork access on freedesktop and sends the MR; and a
+     PipeWire client is per process). Also a
      gmrender stopgap behind a switch, off by default (DIDL title into
      `stream-properties`, NULL instead of READY per track; marked as a hack in
      code and docs): **built 2026-11-29** (`--gstout-pipewire-titles`, gmrender
@@ -418,10 +426,10 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      pavucontrol (2026-11-29). Fixed from it: a bounce after quick steps
      (gmrender `455b52a`, a 0.5 s quiet window), and a resume after a long
      pause (`session-sender --pause-exit`, default 30 min, the user). Open:
-     Snapweb in the DLNA setup (`docs/dlna.md`). Planned for later (the user,
-     2026-11-29, not before freedesktop fork access): a second `pipewiresink`
-     patch, `volume`/`mute` properties (`docs/pipewire.md` section 2), so that
-     rooms on `pipewiresink` get one volume too. MPRIS for gmrender: an idea, not planned;
+     Snapweb in the DLNA setup (`docs/dlna.md`). **Next** (the user, 2026-11-30; fork access
+     came with MR 3210): a second `pipewiresink` patch, `volume`/`mute`
+     properties (`docs/pipewire.md` section 2, "A patch for `pipewiresink`:
+     volume"), so that rooms on `pipewiresink` get one volume too. MPRIS for gmrender: an idea, not planned;
    - the link losses: the journal shows a refused format renegotiation
      (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
      node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a
@@ -436,6 +444,14 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      own PipeWire node) only if C's delay matters; B probably never. First step
      when it's picked up: try A, and C's PipeWire side against the C++
      snapserver.
+
+**First (2026-11-30): PipeWire's rules for AI agents** (`pipewire/CLAUDE.md`,
+`docs/pipewire.md` section 2): no AI-written commit messages or MR texts, no
+Co-authored-by trailer, no agent writes to GitLab, and the agent guides instead of
+writing the code. MR 3210's commit breaks this: the user rewords it, drops the
+trailer, force-pushes, rewrites the description. Then the **`pipewiresink` volume
+patch**, written by the user with the agent's guidance (plan and questions in
+`docs/pipewire.md`, section 2; host test 19 to write).
 
 **Next session** (the user, 2026-11-29; to be carved out then):
 1. **`session-sender`:** `docs/session-sender.md`, "Ways forward", point 1 (a

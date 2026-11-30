@@ -200,38 +200,27 @@ details are in the tests named.
      - All of this is in `session-sender`; dms, gmrender and the protocol stay as
        they are. Another feeder needs the same logic, so `snapsink` could do it
        instead: it could report "no listeners" to its application (a bus message).
-6. **gmrender sends its UPnP volume on every Play. Solved for `pulsesink` by one
+6. **gmrender sent its UPnP volume on every Play. Solved for `pulsesink` by one
    volume per room (finding 12, 2026-11-29): Play sends nothing, the stream's
    volume goes to the server at a session's start, and changes go both ways. With
-   `pipewiresink` (no volume) it stays as described here.** Solution agreed, to be
-   implemented later (the user, 2026-11-28). On each new session (every
-   track), gmrender sends its RenderingControl volume to the room's Snapcast client
-   (`Session volume 100 %: sent`). A volume set in a Snapcast controller (Snapweb,
-   Snapdroid) is lost at the next track. The two sides disagree, and UPnP always
-   wins.
-   - **The solution (later):** one volume per room, with the Snapcast server as
-     the source.
-     1. `snapsrc` reports the client's server volume and mute in its
-        `snapcast-session` message. It knows them already, because it applies them.
-     2. When joining a session, and whenever that volume changes, gmrender takes
-        it as its UPnP volume. It updates `Volume`/`Mute` and sends `LastChange`,
-        so control points show it.
-     3. gmrender sends a volume to the server only when a control point calls
-        `SetVolume` or `SetMute`, never on Play.
+   `pipewiresink` (no volume property) it stays as described here, until a volume
+   patch for `pipewiresink` (`docs/pipewire.md`, section 2).** On each new session
+   (every track), gmrender sent its RenderingControl volume to the room's Snapcast
+   client (`Session volume 100 %: sent`). A volume set in a Snapcast controller
+   (Snapweb, Snapdroid) was lost at the next track. The two sides disagreed, and
+   UPnP always won.
+   - **The plan of 2026-11-28** (agreed with the user): the Snapcast server as the
+     source; `snapsrc` reports the client's volume and mute, gmrender takes them as
+     its UPnP `Volume`/`Mute` (with `LastChange`) and sends a volume only on
+     `SetVolume`/`SetMute`, never on Play.
+   - **As built (2026-11-29, finding 12), it differs in two points:**
+     - the sink's stream volume (pavucontrol, saved by WirePlumber) is the third
+       side, and it wins at a session's start: the server would give a new client
+       100 %;
+     - `snapsrc` reports the volume through its `volume`/`mute` properties
+       (notify), not in the `snapcast-session` message, and with
+       `apply-volume=false` leaves the samples alone.
 
-     Then a change from either side shows on both, and a new track keeps the
-     room's volume. The Snapcast server keeps a client's volume while it runs
-     (also across reconnects), so a room keeps its volume from one session to the
-     next.
-   - **Where:**
-     - `snapsrc`: `volume` and `mute` fields in the `snapcast-session` message.
-     - The gmrender fork: adopt them (`handle_session_message`), and stop sending in
-       `output_gstreamer_play` and `set_player_uri`.
-     - The protocol doc: a renderer takes the room's volume from the session.
-   - **Until then:** each new track sets the room to the control point's volume. A
-     simpler stopgap would be to send only on `SetVolume`/`SetMute`. The
-     controller's volume would then survive, but BubbleUPnP's slider could show
-     something else.
 7. **A stopped room's position counted on. Fixed.** After Stop, gmrender went on
    extrapolating the session position (0:00:29, 0:00:30, … while STOPPED). Since
    2026-11-28 (gmrender fork), Stop forgets the session's state.
@@ -311,9 +300,17 @@ details are in the tests named.
       run `make dlna-build` on the host, and don't build into `target/dlna` from
       the other side while a test runs (`docs/testing-host.md`, gotchas).
 
+11. **Not seen yet, found while designing: Snapweb groups and sessions clash.**
+    snapsrc joins a session by setting its *group's* stream (`Group.SetStream`).
+    If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),
+    one room playing another item would move the other room too. Today each
+    renderer's client starts in a group of its own, so the tests didn't meet it.
+    Decide before Snapweb is offered (`docs/dlna.md`, "Snapweb in this scenario").
+
 12. **The room's stream volume in the sound server went back to 100 % at every
-    track. Fixed in gmrender `cf1962b`, to be re-checked** (host test 15, 2026-11-29,
-    room 1 on `pulsesink`).
+    track. Fixed in gmrender `cf1962b`, re-checked on the host (host test 15 step
+    5); since then one volume per room** (host tests 15 and 18, 2026-11-29, room 1
+    on `pulsesink`).
     - **Seen:** room 1 turned down in pavucontrol played the next track at 100 %.
       That can be very loud.
     - **Cause:** `set_player_uri` set playbin's `volume` to 1.0 (and `mute` off) at
@@ -329,7 +326,7 @@ details are in the tests named.
       (`playbin volume …`). In sessions only, nothing is ever set, so the sink
       leaves the stream's volume to the sound server. Outside sessions, gmrender's
       UPnP volume still becomes the stream's volume, as before.
-    - **Two volumes, by design:** in a session, BubbleUPnP sets the room's Snapcast
+    - **Two volumes, at first (until one volume per room, below):** in a session, BubbleUPnP sets the room's Snapcast
       volume (`Client.SetVolume`), which `snapsrc` applies to the samples, like
       snapclient's software mixer. pavucontrol shows and sets the stream's volume in
       PipeWire, after that. They multiply; neither shows the other.
@@ -348,13 +345,8 @@ details are in the tests named.
       Snapcast by JSON-RPC): start 100 % adopted, Snapweb 30 → stream 0.027 and
       UPnP 30, UPnP 70 → server 70 → stream 0.343, next track keeps 70, nothing
       sent back twice. Not checked there: a change in the sink (pavucontrol).
-      On the host: host test 18.
-11. **Not seen yet, found while designing: Snapweb groups and sessions clash.**
-    snapsrc joins a session by setting its *group's* stream (`Group.SetStream`).
-    If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),
-    one room playing another item would move the other room too. Today each
-    renderer's client starts in a group of its own, so the tests didn't meet it.
-    Decide before Snapweb is offered (`docs/dlna.md`, "Snapweb in this scenario").
+      On the host: host test 18 passed (2026-11-29) for BubbleUPnP and
+      pavucontrol; Snapweb isn't served in the DLNA setup yet.
 
 The numbered tests below keep their history. Their setup changed over time; the
 current setup is above, and in tests 11 to 14.
@@ -665,7 +657,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            as do `pactl list short sink-inputs` (2nd column: the sink's number)
            and `pw-link -l`. (A first reading from pwvucontrol made it look as
            if no client got its device. That was wrong.) A bug report is
-           drafted below ("A bug report for pwvucontrol").
+           below ("A bug report for pwvucontrol"), sent as pwvucontrol issue
+           125.
          - **The cause of the swap** is the saved route (step 3): with
            `node.stream.restore-target` on (WirePlumber's default), a route once
            picked by hand wins over the device on gmrender's command line.
@@ -727,10 +720,9 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
            streams under another key (`media.name:room 1`, not
            `application.name:room 1`), and pavucontrol shows them as
            "gmediarender: room 1".
-      5. **A bug report for pwvucontrol** (draft, not sent; the user sends it to
-         pwvucontrol's issue tracker). Fill in the versions first
-         (`rpm -q pwvucontrol pipewire wireplumber`).
-
+      5. **A bug report for pwvucontrol** (sent by the user as
+         https://github.com/saivert/pwvucontrol/issues/125).
+         
          > **Title:** Playback tab shows "Default" for a stream that plays on another
          > output it requested itself
          >

@@ -204,7 +204,7 @@ sender `make dlna-session`. A media server's own feeder comes in step 4.
 | `Stop` | Only this renderer leaves the session; the others play on |
 | `GetPositionInfo`, `GetTransportInfo` | From the session's stream properties (`Stream.OnProperties`); a pause or resume elsewhere changes the renderer's transport state |
 | End of the track | The sender reports `playbackStatus: stopped`; renderers treat it as the end of the stream, so control points move on |
-| RenderingControl volume, mute | This room's Snapcast client volume (`Client.SetVolume`), as the control point's 0..100 level |
+| RenderingControl volume, mute | This room's Snapcast client volume (`Client.SetVolume`), as the control point's 0..100 level. A renderer whose output has a volume of its own may keep the three in step, one volume per room (the gmrender fork with `pulsesink`: the output's volume at a session's start, nothing sent on Play; `docs/dlna-tests.md` finding 12) |
 
 Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
 1 s): clients play out what they already hold.
@@ -239,7 +239,9 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
 3. Pause, Seek and position go to the session instead of the local player (the
    player keeps running), and the volume goes to its Snapcast client. With
    `snapsrc`, that's its `snapcast-session` bus message and its action signals
-   `stream-control` and `set-server-volume`. The track's title, artist and album
+   `stream-control` and `set-server-volume`; for one volume per room also its
+   `volume`/`mute` properties (notify) and `apply-volume=false`, so the output's
+   volume applies the room's volume instead of `snapsrc`. The track's title, artist and album
    also go downstream as tags (since 2026-11-29), so a player that handles tag
    messages (gmrender does) shows them without knowing about sessions.
 

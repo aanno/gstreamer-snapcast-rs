@@ -45,8 +45,8 @@ Snapcast session with the media server (dms fork) on the ordinary resource URL, 
 plays `snapcast-tcp://` URIs as shared sessions, and dms feeds one per item.
 2026-11-29 (`docs/pipewire.md`): `pulsesink` recommended again; `snapsrc` sends the
 session's title/artist/album as tags; one volume per room with `pulsesink` (BubbleUPnP,
-Snapweb and pavucontrol in step; `snapsrc` `apply-volume`); `pipewiresink` patches
-(tags written, volume planned) wait for freedesktop fork access.
+Snapweb and pavucontrol in step; `snapsrc` `apply-volume`). 2026-11-30: the
+`pipewiresink` tags patch is PipeWire MR 3210; a volume patch for it is next.
 
 ## Commands
 

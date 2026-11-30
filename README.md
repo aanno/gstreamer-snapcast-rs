@@ -42,7 +42,7 @@ When not to use it: a plain receiver (e.g. a Raspberry Pi on an amplifier) is si
 `snapserver`. Pros and cons, the comparison with snapcast-rs, licence (GPL-3.0) and
 publishing: [docs/architecture.md](docs/architecture.md).
 
-> **Status (2026-11-28): prototype evaluated with a go; shared server daemon done; DLNA
+> **Status (2026-11-30): prototype evaluated with a go; shared server daemon done; DLNA
 > proof of concept plays two rooms in sync.**
 > `snapsink → server → snapsrc` works for `pcm` and `flac`, and interoperates with the C++
 > Snapcast in both directions (`snapsink` → `snapclient`, `snapserver` → `snapsrc`;
@@ -74,14 +74,18 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   example of `gst-plugin-snapsink`; `docs/session-sender.md`: how it talks to dms,
 >   and how it could be replaced). On the host, two rooms played a whole album in
 >   sync, each from its own control point (`docs/dlna-tests.md`, test 13, with
->   findings and designs for what's next).
+>   findings and designs for what's next). The desktop mixer shows each room's
+>   title and artist (`snapsrc` sends them as tags), and a room on `pulsesink` has
+>   one volume: the control point, Snapweb and pavucontrol show and set the same
+>   (`snapsrc` `apply-volume`).
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
 > in-browser player is not supported; `snapsrc` wanders by ±1.5…3 ms in some runs;
 > Android is not built yet; in the DLNA PoC a joined room doesn't follow to the next
 > track by itself (designed, not built). On PipeWire desktops `pulsesink` is the
-> recommended output (through pipewire-pulse; `pipewiresink` works too, with caveats);
+> recommended output (through pipewire-pulse; `pipewiresink` works too, with caveats: no titles and no volume of its own yet;
+> a tags patch is proposed upstream as PipeWire MR 3210);
 > PipeWire ideas:
 > [docs/pipewire.md](docs/pipewire.md). State, decisions, known limitations
 > and the plan:

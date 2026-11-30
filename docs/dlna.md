@@ -697,7 +697,8 @@ streams. Can it be part of the DLNA setup?
   <dir>`, passed on by dms's `-snapcastFeeder`.
 - **What would work once served:**
   - the streams, named `dms-…`, with title and position;
-  - each room's volume (see finding 6 for keeping UPnP in step);
+  - each room's volume, in step with the control point and pavucontrol for
+    rooms on `pulsesink` (one volume per room, finding 12);
   - play and pause from Snapweb. The helper obeys, and gmrender's transport
     follows (test 11).
 
@@ -708,7 +709,7 @@ streams. Can it be part of the DLNA setup?
 | Both rooms on one machine show the same name (the host name) | gmrender sets snapsrc's `client-name` to its friendly name (`-f`). Small |
 | Streams come and go with every track (`dms-<hash>`, removed 60 s after the end) | By design (a session per item). Snapweb shows the title; the stream id isn't meant for people |
 | A room moved to another stream in Snapweb: gmrender reports the old session's state | The engine follows the group's stream (the follow design, "snapsrc and the engine") |
-| A volume set in Snapweb is overwritten at the next track | Finding 6 (agreed, later) |
+| A volume set in Snapweb is overwritten at the next track | Solved for rooms on `pulsesink` (one volume per room, findings 6 and 12, 2026-11-29); `pipewiresink` needs a volume patch (`docs/pipewire.md`, section 2) |
 | Snapweb's in-browser player plays nothing | Needs WebSocket audio (L11, `snapcast-ws`), not in snapcast-rs |
 | **Hidden today: Snapweb groups and per-item sessions clash.** snapsrc joins a session by setting its *group's* stream (`Group.SetStream` in `client/session.rs`). If Snapweb put two rooms into one group, a room playing another item moves the whole group, and the other room with it | Either snapsrc leaves the group first (a group of its own, `Group.SetClients`), or the group is treated as a follow group on purpose (next row). Decide before Snapweb is offered |
 
@@ -841,12 +842,7 @@ move into a repo of its own.
    clients over JSON-RPC and pauses after a few seconds without listeners. Or
    `snapsink` reports "no listeners" for every feeder. (`dlna-tests.md`,
    "Findings" 5.)
-3. **One volume per room** (solution agreed 2026-11-28, to be implemented later).
-   gmrender sends its UPnP volume on every Play, so a
-   volume set in Snapweb is lost at the next track. Proposed: the Snapcast server is
-   the source. `snapsrc` reports the client's volume, gmrender takes it as its UPnP
-   volume, and it sends only on `SetVolume`/`SetMute`. (`dlna-tests.md`,
-   "Findings" 6.)
+3. *(Answered, below: one volume per room.)*
 4. **Grouping rooms from one control point.** BubbleUPnP drives one renderer at a
    time. Today rooms join by playing the same item, each from its own control
    point, or are moved with a Snapcast controller. (`dlna-tests.md`, "Findings"
@@ -865,6 +861,13 @@ move into a repo of its own.
 Answered:
 
 - Initial `volume` in the URI: dropped (decision 6, 2026-11-24).
+- One volume per room: built 2026-11-29 for rooms on `pulsesink` (gmrender
+  `36d1000`, `snapsrc` `apply-volume`; host test 18). The control point, the
+  Snapcast server (Snapweb) and the stream's volume (pavucontrol) show and set
+  the same volume; Play sends nothing; at a session's start the stream's volume
+  wins. With `pipewiresink` (no volume property) the two volumes stay until a
+  volume patch for it (`docs/pipewire.md`, section 2). (`dlna-tests.md`,
+  "Findings" 6 and 12.)
 - Independent playback of the same item in two rooms: not needed; one session per item
   (2026-11-24).
 - Stop: leaves the session; the others play on (2026-11-24).

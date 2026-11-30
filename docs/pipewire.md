@@ -1,7 +1,8 @@
 # PipeWire: what the desktop shows, `pulsesink` or `pipewiresink`, capturing desktop audio
 
 Status: **ideas and tests** (2026-11-28); section 1 has decisions (2026-11-29),
-section 2 a recommendation (`pulsesink`, 2026-11-29), section 3 options for
+section 2 a recommendation (`pulsesink`, 2026-11-29) and the `pipewiresink`
+patches (tags: MR 3210, 2026-11-30; volume: next), section 3 options for
 capturing desktop audio (rewritten 2026-11-29, not urgent). Three topics the user
 raised during the DLNA tests. On the user's Fedora host, PipeWire is the sound
 server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-pulse.
@@ -10,7 +11,7 @@ server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-puls
 
 Status (2026-11-29): rewritten after DLNA test 13. **Decided:** tags from `snapsrc`
 for sessions first, and no tag without metadata (way a below). **Built**
-(2026-11-29): the session tags with way a; not yet tried on the host. Ways d and c come
+(2026-11-29): the session tags with way a; passed on the host (host test 15). Ways d and c come
 later; the user leans towards building both, to be decided after a.
 
 ### Who makes the playback item
@@ -61,17 +62,17 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
   volume property, the two volumes stay: the Snapcast volume in `snapsrc`, the
   stream's in PipeWire. One more reason for `pulsesink`. (Host test 18: room 2
   on `pipewiresink` got quieter by ear, pavucontrol didn't follow.) **A second
-  upstream patch, planned (the user, 2026-11-29), not before freedesktop has
-  granted fork access:** `volume` and `mute` properties for `pipewiresink`, like
-  `pulsesink`'s (`GstStreamVolume`): set the stream's volume and mute
-  (`pw_stream_set_control`, `SPA_PROP_channelVolumes`/`mute`), and notify when
-  they change from outside (the stream's `Props` in `param_changed`). gmrender
-  would then find the `volume` property and sync room 2 too, with no change on
-  our side. Its own merge request, separate from the tags patch.
+  upstream patch, next** (planned by the user 2026-11-29 for after fork access,
+  which came with MR 3210 on 2026-11-30): `volume` and `mute` properties for
+  `pipewiresink`, like `pulsesink`'s (`GstStreamVolume`). gmrender would then
+  find the `volume` property and sync room 2 too, with no change on our side.
+  Its own merge request, separate from the tags patch; section 2, "A patch for
+  `pipewiresink`: volume".
 - **pwvucontrol shows the wrong output:** "Default (…)" for a stream that asked
   for another sink and plays there. pavucontrol, `pactl list short sink-inputs`
-  (second column) and `pw-link -l` show the truth. A bug report is drafted in
-  `docs/dlna-tests.md`, test 13.
+  (second column) and `pw-link -l` show the truth. Reported by the user as
+  https://github.com/saivert/pwvucontrol/issues/125 (`docs/dlna-tests.md`,
+  test 13).
 - **All properties of a stream** (`application.name`, `media.name`,
   `media.title`, `target.object`, …): `wpctl inspect <id>`, `pw-cli info <id>` or
   `pw-dump`, with the id from `wpctl status`. The ids change with every new
@@ -85,7 +86,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
 | The room's name without extra settings | **gmrender** (fork, small) | If the sink has a `client-name` property and the pipeline doesn't set it, gmrender sets it to its friendly name (`-f`). Planned |
 | A title, set by the application | the application, **today** | `taginject tags="title=…"` before the sink. No code |
 | **The title and artist of what plays** | **`snapsrc`** | Tags, next part. Built for sessions (way a), 2026-11-29 |
-| The title with `pipewiresink`, which ignores tags | **gmrender** (stopgap), **PipeWire** (patch) | Below, and section 2. Stopgap built (2026-11-29), patch planned |
+| The title with `pipewiresink`, which ignores tags | **gmrender** (stopgap), **PipeWire** (patch) | Below, and section 2. Stopgap built (2026-11-29), patch in MR 3210 (2026-11-30) |
 
 `snapsrc` can't set the sink's properties, and shouldn't: the sink belongs to the
 application. Tags are the GStreamer way for a source to describe its content.
@@ -111,7 +112,7 @@ tags are worth it anyway:
 - they reach the application as tag messages on the bus, like any player's
   tags. gmrender already turns those into UPnP metadata (title, artist, album),
   so a control point shows artist and album, whatever the sink;
-- for `pipewiresink`: a patch upstream (planned, section 2), and until then a
+- for `pipewiresink`: a patch upstream (MR 3210, section 2), and until then a
   stopgap in gmrender (below).
 
 Not checked either: tags that arrive mid-stream (`snapsrc` sends them on each
@@ -269,12 +270,13 @@ option, with these caveats. Names: with `client-name="room 1"`, pavucontrol show
 under `media.name:room 1`.
 
 **What would change the advice back:**
-- `pipewiresink` uses tags: the patch below;
+- `pipewiresink` uses tags: the patch below (MR 3210) is merged and released;
+- `pipewiresink` has a volume: the second patch below;
 - the application restarts after a lost link (gmrender: planned, "restart the
   pipeline after a sink error during a session", `docs/dlna-tests.md`, test 13);
 - measured timing (test 3 below), with `slave-method=none` or `resample`.
 
-### A patch for `pipewiresink`: tags (upstream, written 2026-11-29)
+### A patch for `pipewiresink`: tags (upstream, MR 3210 since 2026-11-30)
 
 `pipewiresink` belongs to PipeWire, not to GStreamer: `src/gst/gstpipewiresink.c`
 in https://gitlab.freedesktop.org/pipewire/pipewire (merge requests there; a
@@ -313,12 +315,12 @@ with `probe`, and pavucontrol wouldn't have shown the title. Host test 17 step 4
 passed with the revised patch (2026-11-29): without `application.name` only
 `media.title`/`media.artist` change; with it, `media.name` becomes "Foo – Bar",
 and WirePlumber keeps `application.name:room 1`. Open: a title change
-mid-stream (step 3), then the merge request. The checkout is temporary at
+mid-stream (step 3). The merge request is open (below). The checkout is temporary at
 `pipewire/` in the repo root (not a submodule; excluded in `.git/info/exclude`),
 with two branches holding the same commit:
 - `pipewiresink-tags-1.6.12` (from tag `1.6.12`, the host's version): for the
   host test. A different version would have to talk to the host's daemon;
-- `pipewiresink-tags` (from `master`): for the merge request.
+- `pipewiresink-tags` (from `master`): the merge request's branch.
 
 Both pass a compile check in the devcontainer (`-Wall -Wextra`, with stub
 `config.h`/`version.h`); a real build needs meson, on the host.
@@ -338,34 +340,85 @@ plugin and its libpipewire match the host's daemon. A plain `GST_PLUGIN_PATH` is
 not enough: the build's libpipewire then finds no SPA plugins (`can't make
 support.system handle`, `docs/testing-host.md`, gotchas).
 
-**The merge request** (the user opens it from a fork, after freedesktop granted
-fork access; requested 2026-11-29). Branch `pipewiresink-tags`; title as the
-commit, `gst: pipewiresink: show the title from tags`.
-Description, a draft:
+**The merge request: opened by the user on 2026-11-30**, after freedesktop
+granted fork access:
+<https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3210>,
+"gst: pipewiresink: show the title from tags", branch `pipewiresink-tags`
+(`33e43a6f0`) into `master`. The description explains `media.name` only with an
+`application.name` (WirePlumber's key), gives the `stream-properties` example,
+and asks whether a second MR for the 1.6 branch is wanted (`0182d8865` is ready
+on `pipewiresink-tags-1.6.12`). Open on 2026-11-30, one comment (not read here:
+GitLab's API wants a login for comments). Follow-ups go into the same branch;
+PipeWire has no property key for the album, nor has PulseAudio.
 
-> pipewiresink ignores tag events, so desktop mixers (pavucontrol and the like)
-> show no title for what a GStreamer application plays through it. pulsesink
-> shows the title, because it turns tags into its stream's properties.
->
-> This sets `media.title` and `media.artist` from the title and artist tags, with
-> `pw_stream_update_properties()`, when a tag event arrives.
->
-> Mixers such as pavucontrol show "application.name: media.name", not
-> media.title, so it also sets `media.name` ("title – artist"), as pulsesink
-> does, but only if the stream has an `application.name` (e.g. from
-> `stream-properties`). WirePlumber stores a stream's volume and target under the
-> first of media.role, application.id, application.name, media.name it has. A
-> pipewiresink stream normally has no application.name, so its media.name (the
-> client-name) is that key, and renaming it per track would lose those settings
-> at every track. Without application.name, media.name stays as it is.
->
-> A tag list without a title (or artist) leaves the previous value, as pulsesink
-> does. Tested with PipeWire 1.6.12 on Fedora: `taginject` into pipewiresink, and a
-> live source that sends new tags per track; pavucontrol shows the titles, and
-> WirePlumber keeps one entry per stream.
+### PipeWire's rules for AI agents (read 2026-11-30)
 
-(The last paragraph only once host test 17 has passed. PipeWire has no property
-key for the album, nor has PulseAudio.)
+PipeWire's tree has an `AGENTS.md`/`CLAUDE.md` (in `pipewire/`). In short:
+- agents never write to GitLab (no MRs, issues or comments, not even by API);
+- **commit messages, MR descriptions and replies to reviewers must not be written
+  by AI**, and commits carry no "Co-authored-by" trailer: the human is
+  responsible for all of it;
+- the agent gives guidance (where the code is, what to read, what to decide)
+  rather than a finished solution, and goes on only once the human can explain
+  the change to reviewers on their own.
+
+The maintainers may ban people who break these rules. **MR 3210 breaks two of
+them:** commit `33e43a6f0` (and `0182d8865` on the 1.6.12 branch) has the
+agent's commit message and a `Co-Authored-By: Claude` trailer, and its
+description started from the agent's draft. **To fix (the user):** reword the
+commit in your own words without the trailer (`git commit --amend` on
+`pipewiresink-tags`), force-push the fork's branch, and rewrite the MR
+description. Go through the diff until you can explain every line. From now on,
+in `pipewire/` the agent only reads the code and points to it, asks questions,
+helps with tests and checks claims against the diff; the user writes the code
+and the messages.
+
+### A patch for `pipewiresink`: volume (next, planned 2026-11-30)
+
+**The goal:** `pipewiresink` gets `volume` (double, linear, 0–10, default 1.0)
+and `mute` (bool) properties, like `pulsesink`'s, and implements
+`GstStreamVolume`. Then `playsink` uses the sink's volume instead of scaling in
+software, and gmrender finds a `volume` property (`sink_has_volume()` in
+`output_gstreamer.c`) and syncs room 2 like room 1 (one volume per room), with
+no change on our side. Its own MR, after MR 3210 has been fixed (above).
+
+**Where to look** (to read, not to copy):
+
+| What | Where |
+|---|---|
+| The sink: properties, `on_param_changed`, `stream_events`, the tags handler (MR 3210) | `src/gst/gstpipewiresink.c` |
+| Setting a control: `pw_stream_set_control(stream, SPA_PROP_channelVolumes, n, values, 0)`; `SPA_PROP_mute` with 1 value (0.0/1.0) | `src/pipewire/stream.h` (~line 607) |
+| Hearing a change from outside (pavucontrol): the `control_info` event, `struct pw_stream_control` (`values`, `n_values`) | `src/pipewire/stream.h` (~lines 280, 435) |
+| A PipeWire client doing both, with a "set by the client" flag | `src/modules/module-protocol-pulse/pulse-server.c`: `stream_control_info`, the `volume_set`/`muted_set` flags, `pw_stream_set_control` after the format is known |
+| The behaviour to match | gst-plugins-good, `ext/pulse/pulsesink.c`: `PROP_VOLUME`, `PROP_MUTE`, `GstStreamVolume`, notify on outside changes |
+
+**Questions for the user to answer before coding** (the agent checks the
+answers against the code):
+1. Which thread calls `control_info`, and which lock must be held around
+   `pw_stream_set_control`? What does that mean for `g_object_notify`?
+2. A volume set before the stream is connected (playbin sets it early): keep it
+   and apply it when? Which event says the stream can take controls?
+3. **Don't set a volume the application never set:** if `pipewiresink` always
+   sent its 1.0 at start, WirePlumber's saved volume would be lost at every
+   stream (our finding 12 with `pulsesink`). How does `pulse-server.c` avoid
+   that, and how will the sink?
+4. `channelVolumes` has one value per channel, the property one value. Which
+   value to report when the channels differ (`pulsesink` reports the maximum),
+   and what to set (the same value on every channel)?
+5. No echo: a change the sink set itself comes back through `control_info`.
+   When to notify, and when not?
+6. `volume` is linear like `channelVolumes`; pavucontrol's percent is cubic.
+   Where is the conversion, if any?
+
+**Tests (host test 19, to write once the code exists):** build as in host test
+17 (`pw-uninstalled.sh`), then:
+1. `gst-inspect-1.0 pipewiresink`: `volume` and `mute` listed, and the
+   `GstStreamVolume` interface;
+2. `gst-launch-1.0 -v audiotestsrc ! pipewiresink volume=0.5`: `wpctl
+   get-volume <id>` shows 0.50; without `volume=`, the saved volume stays;
+3. pavucontrol moves the slider: `-v` prints the `volume` notify;
+4. DLNA room 2 on the patched `pipewiresink`: host test 18 steps 1–7 pass as
+   for room 1.
 
 ### Tests (host)
 

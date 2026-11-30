@@ -552,7 +552,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     5. (Added after the first run.) Turn room 1 down in pavucontrol, then let the
        next track start: the volume must stay. In BubbleUPnP, change the volume:
        the room gets quieter, pavucontrol's slider stays (two volumes, see
-       `docs/dlna-tests.md` finding 12). gmrender's log has a `playbin volume`
+       `docs/dlna-tests.md` finding 12; since gmrender `36d1000` the slider
+       follows: one volume per room, test 18). gmrender's log has a `playbin volume`
        line only when playbin's volume really changes, never at each track.
     - **Result, 2026-11-29 (steps 1–4), with a bad find:**
       - Title and artist show in pavucontrol. WirePlumber has room 1 under
