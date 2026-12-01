@@ -46,6 +46,13 @@ There _is_ a shortage of open source DLNA _controllers_.
   + PD, but _not_ open source
   + java and eclipse RCP based
   + no source code
+* [yaacc](https://github.com/tobexyz/yaacc-code)
+  + Java (based on jupnp)
+  + also a DLNA server
+  + Android app
+* [nextcp2](https://github.com/sf666/nextcp2)
+  + Java and JS
+  + web based
 
 ### Controllers _not_ working
 
@@ -57,6 +64,18 @@ There _is_ a shortage of open source DLNA _controllers_.
 * [muspnp](https://github.com/phpbg/muspnp/)
   + JS lang
   + could not build it on Fedora 45
+
+### Upnp libraries (most often for clients/controllers)
+
+* [jupnp](https://github.com/jupnp/jupnp)
+  + Java
+  + actively maintained
+  + forked from Cling
+* [async_upnp_client](https://github.com/StevenLooman/async_upnp_client)
+  + Python
+  + asynchronously handles UPnP events
+* [upnpcast](https://github.com/yinnho/UPnPCast)
+  + kotlin
 
 ## References
 
