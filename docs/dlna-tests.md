@@ -182,7 +182,11 @@ details are in the tests named.
 
      The restarted session 04 then played on unheard to its end (finding 5).
    - Its README says playback with this release wasn't tested.
-5. **A session that every room left plays on, unheard.** Stop leaves the session;
+5. **A session that every room left plays on, unheard. Solved 2026-12-02**
+   (`docs/session-sender.md`, way forward 4): the count of listeners comes from
+   `snapsink` (the engine counts them; in the shared server the daemon sends them),
+   and the helper pauses after 5 s without one and closes after its idle time. The
+   original finding: Stop leaves the session;
    the others play on (by design). But when the last room leaves (Stop, or its
    control point switches to another item), the helper plays on to the end of the
    track, and only then starts its idle time. In the first run, track 09 played
@@ -200,6 +204,7 @@ details are in the tests named.
      - All of this is in `session-sender`; dms, gmrender and the protocol stay as
        they are. Another feeder needs the same logic, so `snapsink` could do it
        instead: it could report "no listeners" to its application (a bus message).
+       (Built that way: `snapsink`'s `snapcast-stream-listeners` message.)
 6. **gmrender sent its UPnP volume on every Play. Solved for `pulsesink` by one
    volume per room (finding 12, 2026-11-29): Play sends nothing, the stream's
    volume goes to the server at a session's start, and changes go both ways. With

@@ -210,7 +210,7 @@ would be a Snapcast protocol extension (later, if at all).
 | `Play` | starts or resumes the session; playbin plays | `Stream.Control play` (no-op when playing) |
 | `Pause` | playbin keeps playing (silence) | `Stream.Control pause` |
 | `Seek(REL_TIME)` | nothing locally | `Stream.Control setPosition` |
-| `Stop` | leaves the session (playbin to READY), forgets its state | none (closed when idle; plays on to its end if every room left, see "Open questions") |
+| `Stop` | leaves the session (playbin to READY), forgets its state | none (closed when idle; if every room left, the helper pauses after 5 s and then idles, `docs/session-sender.md`) |
 | `GetPositionInfo` | the session's position (extrapolated between updates) and duration | from the stream's properties |
 | `GetTransportInfo` | follows the session: paused or resumed elsewhere moves the state | from the stream's properties |
 | end of the track | `stopped` after `playing` counts as EOS: the next URI, or STOPPED | the sender reports `stopped` |

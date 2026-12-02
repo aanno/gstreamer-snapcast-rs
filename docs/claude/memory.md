@@ -486,6 +486,13 @@ alternatives, then the user's own commit message and MR.
    Checked in the devcontainer (tests; dms, daemon and helper end to end, a dms
    restart reusing the session). Host test 21 (2026-12-02) passed (step 5 on the host:
    the rooms play on after a Ctrl-C for dms; the re-attach seen in the devcontainer).
+   **Unheard sessions done 2026-12-02** (`docs/session-sender.md`, way forward 4; the
+   user's choices: pause in place, then idle 120 s; after 5 s without listeners; the
+   count in `snapsink` for every application): the engine counts a stream's listeners
+   (`StreamHandle::on_listeners`), the daemon sends them on request (IPC frame
+   `Listeners`, opt-in by `Acquire.listeners`, version stays 2), `snapsink` posts
+   `snapcast-stream-listeners`, and the helper pauses (`--unheard-pause`, line
+   `unheard`). Finding 5 solved. **Host test 22 to do.**
 2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
 3. **Snapweb in the DLNA setup:** serving it is small already (`--http-port`,

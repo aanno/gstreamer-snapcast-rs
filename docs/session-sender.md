@@ -35,7 +35,7 @@ two rooms, 10 tracks each run, is from that time). This page is the main documen
 
 ```sh
 gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS] \
-    [--port PORT] [--control-port PORT] <file or URI> [stream]
+    [--unheard-pause SECS] [--port PORT] [--control-port PORT] <file or URI> [stream]
 ```
 
 The defaults are what dms needs, so dms passes nothing but what it appends.
@@ -45,6 +45,7 @@ The defaults are what dms needs, so dms passes nothing but what it appends.
 | `--paused` | Preroll, then wait for `play` | off; dms always appends it |
 | `--idle-exit SECS` | Exit when the session hasn't played for that long: ended, or never started. `0`: never | 120 |
 | `--pause-exit SECS` | With `--idle-exit`: exit when the session has been paused for that long (at least `--idle-exit`). `0`: a pause counts as idle | 1800 (30 min, the user, 2026-11-29; a pause used to count as idle, and a resume after 2 min failed, host test 18) |
+| `--unheard-pause SECS` | When nobody has listened for that long (no connected client in a group that plays the stream), pause, and close after `--idle-exit` instead of `--pause-exit`. A listener that comes back, or a `play`, ends it. `0`: play on to nobody | 5 (the user, 2026-12-02) |
 | `--port`, `--control-port` | Snapcast stream port and JSON-RPC port; must match dms's `-snapcastStream` | 1704, port + 1 |
 | `<file or URI>` | What to play | dms appends the item's absolute path |
 | `stream` | The Snapcast stream's name | `default`; dms appends `dms-<hash>` |
@@ -136,6 +137,7 @@ The contract of `ProcessFeeder`, from before the daemon's sessions:
   | `snapcast-session 1` | Always the first line, before anything else |
   | `ready <stream>` | The stream exists on the server; renderers may join it. Once |
   | `ended` | The end of the file: the session is stopped, `play` starts it again |
+  | `unheard` | Nobody has listened for `--unheard-pause`: the session is paused and idles (2026-12-02) |
   | `closing <reason>` | A normal exit follows (status 0). Reasons: `idle` (ended or never started), `paused` (`--pause-exit`), `stdin` (the parent is gone) |
   | `error <text>` | A failure; exit status 1 follows (2 for bad arguments) |
 
@@ -206,7 +208,7 @@ It was built to get the PoC running, and that worked. Its weak points:
 | **A process per session** | About 17 MB and 5 threads each, plus GStreamer's start-up per track (ready in 0.1–5 s). A helper stays up to `--idle-exit` after its track (two run side by side at every track change) |
 | ~~**An informal contract**~~ | **Fixed 2026-12-02:** the line protocol, version 1 (above) |
 | ~~**No clean shutdown**~~ | **Fixed 2026-12-02:** a helper ends when its stdin closes, i.e. with its parent (the daemon, or dms with `-snapcastFeeder`) |
-| **It can't know the listeners** | A session nobody listens to plays on to its end (finding 5 in `docs/dlna-tests.md`). The daemon knows them now (way a); acting on it is a step of its own (the user, 2026-12-02) |
+| ~~**It can't know the listeners**~~ | **Fixed 2026-12-02:** `snapsink` posts its stream's listener count (`snapcast-stream-listeners`), and the helper pauses a session nobody hears (`--unheard-pause`, `unheard`; next section). It used to play on to its end (finding 5 in `docs/dlna-tests.md`) |
 | **Server options per sender** | The daemon takes server-wide options (ports, `buffer-ms`, Snapweb) from the first sender of a port, so every helper must be started with the same ones |
 | **GStreamer on the media server** | dms itself is pure Go; the helper brings GStreamer to the server machine |
 
@@ -227,6 +229,23 @@ It was built to get the PoC running, and that worked. Its weak points:
    finds them again; dms starts the daemon if none runs; `-snapcastFeeder` stays
    for dms starting a helper itself; unheard sessions later, as a step of their
    own).
+4. **Unheard sessions.** **Done 2026-12-02** (the user's choices: pause in place and
+   idle 120 s, after 5 s without listeners; the count in `snapsink`, for every
+   application, not only in the daemon). How it works:
+   - The engine counts each stream's listeners: connected clients in a group that
+     plays it, from the server's status after each event that may change them (and
+     every 2 s). `StreamHandle::on_listeners` reports each change.
+   - In the shared server, the daemon counts and sends `Listeners` to a sender that
+     asks for them (`docs/shared-server.md`, IPC protocol).
+   - `snapsink` posts each count as the element message `snapcast-stream-listeners`
+     (fields `stream`, `listeners`).
+   - The helper starts a timer at 0. After `--unheard-pause` it emits `unheard`,
+     pauses (if playing), and closes after `--idle-exit`. A listener that comes back
+     makes a pause a pause again (`--pause-exit`); a `play` resumes. A room's
+     `play` for the same item within the idle time resumes where nobody heard it
+     any more.
+   - The daemon logs the counts (`Stream listeners count=…`) and the helper's
+     `unheard` (`Session … event=unheard`).
 
 ## Could it be part of `gst-snapcast-daemon`?
 

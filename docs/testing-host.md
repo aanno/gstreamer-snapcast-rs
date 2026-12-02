@@ -814,6 +814,29 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       helpers; the daemon is `gst-snapcast-da` (names are cut to 15 characters).
       Seen on the way: a room that opens a session and never plays it leaves the
       helper waiting out its 120 s (the "unheard sessions" step).
+22. **Unheard sessions pause** (2026-12-02, `docs/session-sender.md`, way forward 4).
+    `make install && make dlna-build`, stop an old daemon (`pkill -x gst-snapcast-da`
+    once nothing plays: an old one sends no listener counts), then the standard DLNA
+    test (`scripts/test-term*.sh`).
+    1. **Counts:** play an item on room 1. `daemon.log`: `Stream listeners count=1`
+       for its stream (the helper's stderr: `Session … helper="listeners: 1"`).
+       Room 2 joins the same item: `count=2`.
+    2. **One room leaves:** Stop on room 2. `count=1`; room 1 plays on, nothing
+       else happens.
+    3. **The last room leaves:** Stop on room 1 too. `count=0`, then about 5 s later
+       `Session … event=unheard` and the helper's `nobody has listened for 5s`.
+       120 s later: `closing idle`, `Session closed … exit status: 0`. Before, the
+       session played on to the end of the track (finding 5 in `docs/dlna-tests.md`).
+    4. **Back within the idle time:** as 3, but Play the same item on room 1 again
+       within 120 s. dms logs `reused=true`; the music resumes where the session
+       went unheard (not live from further on, not from the start); `count=1`, and
+       the helper doesn't close after 120 s.
+    5. **Switching items:** play another item on the only room. The old session
+       gets `count=0` and `unheard` after 5 s (no longer played to its end).
+    6. **A pause is still a pause:** pause room 1 (it stays connected): no
+       `unheard`; after more than 120 s, play resumes (`--pause-exit` 30 min).
+    7. **Track changes:** play an album through; at each track change no
+       `unheard` for the new session (a room's short drop-out stays below 5 s).
 
 ## Gotchas
 

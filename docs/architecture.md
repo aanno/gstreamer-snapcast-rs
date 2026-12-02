@@ -165,10 +165,12 @@ Other rules (see also CLAUDE.md):
 | Thread | Created by | Runs |
 |---|---|---|
 | GStreamer streaming threads | GStreamer | element code; calls into the engine (`acquire_stream`, `send_pcm`, `connect`, `recv` with a bound) |
-| `gst-snapcast-engine` (tokio, multi-threaded) | `gst_snapcast_engine::runtime()`, on first use | snapcast-rs server and client tasks, engine event tasks |
+| `gst-snapcast-engine` (tokio, multi-threaded) | `gst_snapcast_engine::runtime()`, on first use | snapcast-rs server and client tasks, engine event tasks (per server: the event loop, and the listener count, `GetStatus` after events and every 2 s) |
 | one per stream | snapcast-rs `SnapServer::serve` | the stream's encoder, on its own current-thread runtime |
 | mdns-sd daemon | `mdns-sd` | announcement (snapsink) and discovery (snapsrc) |
 | one per connection (daemon only) | `gst-snapcast-daemon` | reads a sender's frames and feeds its stream (`send_pcm` blocks: backpressure) |
+| one writer per connection (daemon only) | `gst-snapcast-daemon` | sends `Command`s and `Listeners` to the sender (they arrive on the engine runtime, through an `mpsc` channel) |
+| one reader per shared stream (snapsink, shared mode) | `gst-snapcast-engine` `shared` | hands the daemon's `Command`s and `Listeners` to the stream's handlers |
 | three per session helper (daemon only) | `gst-snapcast-daemon` `sessions` | read the helper's protocol lines and its stderr, and wait for its end (polling `try_wait`, so that a helper with another protocol can be killed) |
 
 ### Timing (summary)
@@ -276,7 +278,9 @@ per shared server (feature `control`, `server::ControlOptions`), and its listene
 the event loop run on the engine runtime and stop with the server. Tags, `controls` and the
 playback status become stream properties (`StreamHandle::set_properties`);
 `Stream.Control` reaches the element through `StreamHandle::on_command` and becomes the
-element message `snapcast-stream-control`. Plan:
+element message `snapcast-stream-control`. The stream's listeners (connected clients in a
+group that plays it) reach it through `StreamHandle::on_listeners` and become the element
+message `snapcast-stream-listeners` (fields `stream`, `listeners`; 2026-12-02). Plan:
 [claude/memory-old-2026-11-22.md](claude/memory-old-2026-11-22.md), P2.
 
 ### Environment variables

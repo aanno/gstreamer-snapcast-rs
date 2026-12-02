@@ -60,7 +60,7 @@ Three kinds of traffic, of which only the last one is new:
 |---|---|---|---|
 | Snapcast stream protocol (binary messages: Hello, ServerSettings, CodecHeader, WireChunk, Time) | server → players (snapsrc, C++ snapclient, Snapcast apps) | TCP 1704 | no: served by the daemon instead of the pipeline's process |
 | Snapcast control API: JSON-RPC 2.0 with notifications (`Client.OnVolumeChanged`, …) | server ↔ controllers (Snapweb, Snapdroid, Home Assistant, scripts) | TCP 1705 (newline-delimited), HTTP 1780: `POST /jsonrpc` and WebSocket `/jsonrpc`, plus static files (Snapweb) | no: served by the daemon |
-| IPC: timestamped PCM and stream control | `snapsink` ↔ daemon | Unix socket, private to the user | new (below) |
+| IPC: timestamped PCM and stream control; sessions for media servers | `snapsink` ↔ daemon; dms ↔ daemon (`OpenSession`) | Unix socket, private to the user | new (below) |
 
 **Why a new protocol for the IPC.** No existing one carries what a sender has to hand
 over: PCM *with* its server timestamp, plus the acquisition (stream name, format,
@@ -78,8 +78,10 @@ pipe/TCP sources carry raw PCM only and time it by arrival. Considered and not c
   metadata to clients: way d in `docs/pipewire.md`, section 1.)
 
 So the IPC is a minimal private framing (next section), versioned, and never exposed
-on the network. Only the daemon and `snapsink` speak it; both ship from this repo, so
-it needs no compatibility beyond "same version".
+on the network. The daemon and `snapsink` speak it, both from this repo; since
+2026-12-02 dms (the DLNA PoC's fork) speaks part of it too, in Go
+(`dlna/dms/dlna/dms/snapcast_daemon.go`: `Hello`, `OpenSession` and the answer). So
+additions stay compatible where they can (see "Versioning" below).
 
 ## Web server: needed or not?
 
@@ -208,29 +210,48 @@ in the Android build.
 
 ## IPC protocol
 
-A Unix stream socket. Each message is a frame: `type: u8`, `length: u32` (little
-endian), payload. Control messages carry JSON (the engine already depends on
-`serde_json`); PCM carries raw bytes. No new dependencies.
+A Unix stream socket, `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock` (`ipc::socket_path`).
+Each message is a frame: `type: u8`, `length: u32` (little endian), payload, written
+with a single `write_all`. A payload is at most 4 MiB (`MAX_FRAME_LEN`); a longer one,
+or an unknown type byte, is an error. Control messages carry JSON (serde; the engine
+already depends on `serde_json`); PCM carries an `i64` little-endian timestamp
+(`CLOCK_MONOTONIC` µs, see "Timing") and then the raw samples. No new dependencies.
+The code: the engine's `ipc` module (feature `shared`).
 
-| Direction | Message | Payload |
-|---|---|---|
-| sink → daemon | `Hello` | protocol version, pid, `log_id` |
-| daemon → sink | `Welcome` | daemon version |
-| sink → daemon | `Acquire` | `ServerOptions`, `StreamOptions` (as today) |
-| daemon → sink | `Acquired` | bound port, control ports, the effective server options |
-| daemon → sink | `Error` | the `EngineError` as text (and a kind, so the sink can map it) |
-| sink → daemon | `Pcm` | `timestamp_usec: i64`, interleaved PCM |
-| sink → daemon | `Properties` | `StreamProperties` |
-| daemon → sink | `Command` | `StreamCommand` (`Stream.Control` from a controller) |
-| either | close | release |
-| media server → daemon | `OpenSession` | instead of `Acquire` (2026-12-02): stream, path, port, control port; the daemon starts a session helper (`docs/session-sender.md`) |
-| daemon → media server | `SessionOpened` | stream, the helper's pid, `reused`; then the daemon closes the connection |
+Both ends use blocking `std::os::unix::net::UnixStream`s and threads, not tokio: that
+keeps the IPC away from GStreamer's streaming threads and the engine runtime, and it
+needs no system C library (the Android sender path).
+
+| Type | Direction | Message | Payload |
+|---|---|---|---|
+| 1 | sink → daemon | `Hello` | protocol version, pid, `log_id` |
+| 2 | daemon → sink | `Welcome` | daemon version |
+| 3 | sink → daemon | `Acquire` | `ServerOptions`, `StreamOptions` (as today); `listeners`: send `Listeners` (2026-12-02, absent = no) |
+| 4 | daemon → sink | `Acquired` | bound port, control ports, the effective server options |
+| 5 | daemon → sink | `Error` | the `EngineError` as text (and a kind, so the sink can map it) |
+| 6 | sink → daemon | `Pcm` | `timestamp_usec: i64`, interleaved PCM |
+| 7 | sink → daemon | `Properties` | `StreamProperties` |
+| 8 | daemon → sink | `Command` | `StreamCommand` (`Stream.Control` from a controller) |
+| 9 | media server → daemon | `OpenSession` | instead of `Acquire` (2026-12-02): stream, path, port, control port; the daemon starts a session helper (`docs/session-sender.md`) |
+| 10 | daemon → media server | `SessionOpened` | stream, the helper's pid, `reused`; then the daemon closes the connection |
+| 11 | daemon → sink | `Listeners` | `count`: connected clients in a group that plays the stream; sent when it changes, only if `Acquire` asked (2026-12-02) |
+| | either | close | release |
+
+**Threads.** The daemon runs one thread per connection. After `Acquired` it reads the
+sender's frames, and a writer thread sends `Command`s and `Listeners`: they arrive on
+the engine runtime and must not block there, so they go through a `std::sync::mpsc`
+channel. The sender writes PCM and properties under a mutex, and a reader thread hands
+`Command`s and `Listeners` to the stream's handlers. If the connection breaks while
+sending, the sender connects once more (see "Lifetime").
 
 - **Versioning:** `Hello` carries a protocol version; a mismatch is an error naming both
   versions. Additions that an older daemon refuses cleanly keep the version:
   `OpenSession` came with version 2 (an older daemon answers `Error` of kind
   `Protocol`, "expected Acquire"). This happens when an old daemon from a previous install still runs; it
-  exits by itself after its last client, so retrying later works.
+  exits by itself after its last client, so retrying later works. A new frame that
+  only a peer which asks for it gets keeps the version, too: `Listeners` is asked for
+  with `Acquire.listeners`, which an older daemon ignores (serde skips unknown fields),
+  and an older sink never sets, so it never gets a frame type it doesn't know.
 - **Server-wide options** (`buffer-ms`, control ports, `snapweb-dir`, `mdns-name`) are
   set by the first acquirer of a port, as today. Across processes that is less
   obvious, so `Acquired` returns the effective options and the sink logs a warning when
