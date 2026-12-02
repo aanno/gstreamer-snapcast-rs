@@ -7,8 +7,8 @@ the prototype (P1–P4 in detail, every decision with its reasons, the fixed lim
 L2–L13, all measurements) is in [memory-old-2026-11-22.md](memory-old-2026-11-22.md),
 frozen; the evaluation in [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-11-30 (docs made consistent: one volume per room built; the
-`pipewiresink` tags MR 3210 opened; the volume patch next).
+Last updated: 2026-12-02 (the `pipewiresink` tags patch is merged upstream as
+`bf6897fb7`, without the translation; snapcast-rs accepted 5 of the 14 fork commits).
 
 ## Resume here (2026-11-28, end of day)
 
@@ -160,7 +160,7 @@ Last updated: 2026-11-30 (docs made consistent: one volume per room built; the
      - The user found long back-and-forth days confusing: start each session with a
        short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
-   - upstream PRs for the 14 fork commits (none opened yet).
+   - upstream PRs for the 14 fork commits (2026-12-02: 5 accepted upstream).
    Known, older: `snapcast-control`'s crate doctest calls `serve_http` and fails with
    `--no-default-features` (a small fork fix).
 4. **Done on 2026-11-24:** `listen.sh` rejects a file path in `STREAM` (it's the
@@ -451,8 +451,8 @@ Co-authored-by trailer, no agent writes to GitLab, and the agent guides instead 
 writing the code. MR 3210's commit breaks this; the user keeps it as it is
 (2026-11-30). A review comment questioned the en dash: branch
 `pipewiresink-tags-v2` (pulsesink's `'%s' by '%s'`, a second commit translates
-it); the user asks the maintainer first and changes MR 3210 on their own if
-there is a go. The **`pipewiresink` volume patch**: the user answered the six
+it). **Merged 2026-12-02** to PipeWire master as `bf6897fb7`, without the
+translation; the tags-v2 gettext commit `09b645de7` is obsolete. The **`pipewiresink` volume patch**: the user answered the six
 questions and asked the agent for the code; **written 2026-11-30** (branches
 `pipewiresink-volume`, `pipewiresink-volume-1.6.12` in `pipewire/`, placeholder
 commit subject); next: host test 19, the user's review and questions about the
