@@ -799,7 +799,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       2, 5 (the second dms got `reused=true`, same pid), 6 (a helper ended:
       `Session closed`), and 7 (dms started the daemon; it exited 5 s after the
       helper).
-    - **Host run (2026-12-02): 1–7 passed, 8 not confirmed.** With terminal 0's
+    - **Host run (2026-12-02): all eight passed.** With terminal 0's
       daemon: 1–4 and 6 (`Session reused` with the same helper pid for the second
       room; `closing idle` 120 s after `ended`, then `Session closed … exit
       status: 0` and `Removed the released stream` 60 s later). Without it: 7 (dms
@@ -808,8 +808,10 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       Step 5 in a later run: after a Ctrl-C for dms both rooms played on, in sync,
       and paused together through the session's control. The run's logs don't show
       the restarted dms's `reused=true` (the restarted dms's own lines never
-      reached `dms.log`), so that half comes from the devcontainer. Step 8: the
-      stopped daemon wrote nothing more, and no `pgrep` output was recorded.
+      reached `dms.log`), so that half comes from the devcontainer. Step 8 with the
+      daemon dms had started: `kill` (SIGTERM) for it, and both of its helpers
+      were gone at the next `pgrep`. Note: `pgrep gst-snapcast-se` matches only the
+      helpers; the daemon is `gst-snapcast-da` (names are cut to 15 characters).
       Seen on the way: a room that opens a session and never plays it leaves the
       helper waiting out its 120 s (the "unheard sessions" step).
 
