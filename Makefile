@@ -5,6 +5,9 @@
 PLUGIN_PATH := $(CURDIR)/target/debug
 PLUGINS := libgstsnapsink.so libgstsnapsrc.so
 DAEMON := gst-snapcast-daemon
+# Installed and shipped binaries: the daemon, and the session tool (dms's session
+# feeder, docs/session-sender.md).
+BINS := $(DAEMON) gst-snapcast-session
 RELEASE_DIR := $(CURDIR)/target/release
 
 # Per-user GStreamer plugin directory (scanned automatically, no root needed).
@@ -56,8 +59,9 @@ release:
 	cargo build --release -p gst-plugin-snapsink $(if $(SNAPSINK_FEATURES),--features $(SNAPSINK_FEATURES))
 	cargo build --release -p gst-plugin-snapsrc
 	cargo build --release -p gst-snapcast-daemon
+	cargo build --release -p gst-snapcast-session
 
-## A tarball for users: plugins, daemon, install.sh, README.txt (target/dist/<name>.tar.gz).
+## A tarball for users: plugins, daemon, session tool, install.sh, README.txt (target/dist/<name>.tar.gz).
 ## Unpack it and run ./install.sh (no root) or sudo ./install.sh --system.
 DIST_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST_COMMIT = $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD -- || echo -dirty)
@@ -67,7 +71,7 @@ DIST_STAGE = $(DIST_DIR)/$(DIST_NAME)
 dist: release
 	install -d $(DIST_STAGE)/lib/gstreamer-1.0 $(DIST_STAGE)/bin
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(DIST_STAGE)/lib/gstreamer-1.0/
-	install -m 0755 $(RELEASE_DIR)/$(DAEMON) $(DIST_STAGE)/bin/
+	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(BINS)) $(DIST_STAGE)/bin/
 	install -m 0755 scripts/dist-install.sh $(DIST_STAGE)/install.sh
 	install -m 0755 scripts/fetch-snapweb.sh $(DIST_STAGE)/
 	install -m 0644 scripts/dist-README.txt $(DIST_STAGE)/README.txt
@@ -85,28 +89,29 @@ inspect: build
 submodule:
 	git submodule update --init --recursive
 
-## Install the release plugins (into PLUGIN_DIR) and the shared server daemon (into
-## BIN_DIR, which must be on PATH for snapsink to start it) for the current user
+## Install the release plugins (into PLUGIN_DIR), the shared server daemon and the
+## session tool (into BIN_DIR, which must be on PATH for snapsink to start the
+## daemon) for the current user
 install: release
 	install -d $(PLUGIN_DIR) $(BIN_DIR)
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(PLUGIN_DIR)/
-	install -m 0755 $(RELEASE_DIR)/$(DAEMON) $(BIN_DIR)/
+	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(BINS)) $(BIN_DIR)/
 	@echo "Installed into $(PLUGIN_DIR) and $(BIN_DIR). Check with: make doctor"
 	@case ":$$PATH:" in *":$(BIN_DIR):"*) ;; *) echo "Note: $(BIN_DIR) is not on PATH, so snapsink cannot start $(DAEMON) (extend PATH or set GST_SNAPCAST_DAEMON)";; esac
 
 uninstall:
-	rm -f $(addprefix $(PLUGIN_DIR)/,$(PLUGINS)) $(BIN_DIR)/$(DAEMON)
+	rm -f $(addprefix $(PLUGIN_DIR)/,$(PLUGINS)) $(addprefix $(BIN_DIR)/,$(BINS))
 
 ## System-wide install. Build as yourself first: make release && sudo make install-system
 install-system:
 	@test -n "$(SYSTEM_PLUGIN_DIR)" || { echo "cannot find the GStreamer plugins dir (pkg-config)"; exit 1; }
-	@for f in $(PLUGINS) $(DAEMON); do test -f $(RELEASE_DIR)/$$f || { echo "$$f missing: run 'make release' first (not as root)"; exit 1; }; done
+	@for f in $(PLUGINS) $(BINS); do test -f $(RELEASE_DIR)/$$f || { echo "$$f missing: run 'make release' first (not as root)"; exit 1; }; done
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(SYSTEM_PLUGIN_DIR)/
-	install -m 0755 $(RELEASE_DIR)/$(DAEMON) $(SYSTEM_BIN_DIR)/
+	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(BINS)) $(SYSTEM_BIN_DIR)/
 
 uninstall-system:
 	@test -n "$(SYSTEM_PLUGIN_DIR)" || { echo "cannot find the GStreamer plugins dir (pkg-config)"; exit 1; }
-	rm -f $(addprefix $(SYSTEM_PLUGIN_DIR)/,$(PLUGINS)) $(SYSTEM_BIN_DIR)/$(DAEMON)
+	rm -f $(addprefix $(SYSTEM_PLUGIN_DIR)/,$(PLUGINS)) $(addprefix $(SYSTEM_BIN_DIR)/,$(BINS))
 
 ## Interop tests against the reference C++ snapclient/snapserver
 ## (override the binaries with SNAPCLIENT=... SNAPSERVER=...)
@@ -143,7 +148,7 @@ test-mdns:
 	cargo test -p gst-plugin-snapsrc --test mdns -- --ignored
 
 ## DLNA PoC (docs/dlna.md): build the dms and gmrender-resurrect forks, and dms's session
-## feeder (snapsink's example session-sender), into target/dlna.
+## feeder (gst-snapcast-session), into target/dlna.
 ## Needs Go, libupnp (Debian libupnp-dev, Fedora libupnp-devel), autotools and the
 ## GStreamer development files.
 DLNA_DIR := $(CURDIR)/target/dlna
@@ -168,18 +173,18 @@ dlna-build:
 		$(MAKE) && $(MAKE) install
 	ln -sf gmrender/bin/gmediarender $(DLNA_DIR)/gmediarender
 	# dms's session feeder (-snapcastFeeder): plays an item into a Snapcast stream.
-	cargo build --release -p gst-plugin-snapsink --features control --example session-sender
+	cargo build --release -p gst-snapcast-session
 	# A relative link: target/ is shared by the devcontainer and the host, and an
 	# absolute one breaks on the other side (2026-11-28, DLNA test 13).
-	ln -sfn ../release/examples/session-sender $(DLNA_DIR)/session-sender
-	@echo "Built $(DLNA_DIR)/dms, $(DLNA_DIR)/gmediarender and $(DLNA_DIR)/session-sender"
+	ln -sfn ../release/gst-snapcast-session $(DLNA_DIR)/gst-snapcast-session
+	@echo "Built $(DLNA_DIR)/dms, $(DLNA_DIR)/gmediarender and $(DLNA_DIR)/gst-snapcast-session"
 
 ## DLNA PoC: a file as a Snapcast session that obeys play/pause/seek (stands in for dms
 ## until it feeds sessions): SESSION_FILE, STREAM (default), PORT (1704; control: PORT+1).
 SESSION_FILE ?= assets/audio/freejazz_medley.flac
 dlna-session:
-	cargo run --release -p gst-plugin-snapsink --features control --example session-sender -- \
-		"$(SESSION_FILE)" $(or $(STREAM),default) $(or $(PORT),1704)
+	cargo run --release -p gst-snapcast-session -- --port $(or $(PORT),1704) \
+		"$(SESSION_FILE)" $(or $(STREAM),default)
 
 ## Report tools, elements and sound devices needed for building and testing
 doctor:

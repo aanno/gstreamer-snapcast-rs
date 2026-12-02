@@ -70,9 +70,9 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   negotiation, `docs/dlna-snapcast-protocol.md`), so control points such as
 >   BubbleUPnP need no changes. Rooms that play the same item join one session, and
 >   pause, seek and the end of the track act on all of them. dms feeds each session
->   with a helper process, `session-sender` (Rust, GStreamer with `snapsink`; a cargo
->   example of `gst-plugin-snapsink`; `docs/session-sender.md`: how it talks to dms,
->   and how it could be replaced). On the host, two rooms played a whole album in
+>   with a helper process, `gst-snapcast-session` (Rust, GStreamer with `snapsink`;
+>   `docs/session-sender.md`: its line protocol with dms, and how it could be
+>   replaced). On the host, two rooms played a whole album in
 >   sync, each from its own control point (`docs/dlna-tests.md`, test 13, with
 >   findings and designs for what's next). The desktop mixer shows each room's
 >   title and artist (`snapsrc` sends them as tags), and a room on `pulsesink` has
@@ -161,8 +161,9 @@ first).
 │   ├── gst-snapcast-engine/   # GStreamer-free glue: tokio runtime, shared server/client lifecycle
 │   ├── gst-snapcast-common/   # GStreamer-side code shared by both plugins (logging bridge)
 │   ├── gst-snapcast-daemon/   # shared server for all pipelines of a user (no GStreamer)
-│   ├── gst-plugin-snapsink/   # -> libgstsnapsink.so  (element: snapsink); examples/session-sender.rs:
-│   │                          #   dms's session helper (DLNA PoC, docs/session-sender.md)
+│   ├── gst-snapcast-session/  # a media file as a Snapcast session: dms's session
+│   │                          #   feeder (DLNA PoC, docs/session-sender.md)
+│   ├── gst-plugin-snapsink/   # -> libgstsnapsink.so  (element: snapsink)
 │   └── gst-plugin-snapsrc/    # -> libgstsnapsrc.so   (element: snapsrc)
 ├── snapcast-rs/               # git submodule (fork of metaneutrons/snapcast-rs), own Cargo workspace
 ├── reference/                 # read-only submodules, not fetched by default: C++ snapcast, snapweb
@@ -174,7 +175,7 @@ first).
 │   ├── evaluation.md          # the prototype's evaluation (F1–F5), go
 │   ├── shared-server.md       # design draft: one server per user across processes
 │   ├── dlna*.md               # DLNA PoC: design, protocol, tests
-│   ├── session-sender.md      # dms's session helper: interface, control path, future
+│   ├── session-sender.md      # gst-snapcast-session: line protocol, control path, future
 │   └── claude/memory*.md      # current state, decisions, limitations, plan; history
 └── .devcontainer/             # VS Code devcontainer (Rust + GStreamer dev packages)
 ```

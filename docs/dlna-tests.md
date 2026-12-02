@@ -535,8 +535,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
     - **Before you start** (repo root, host):
 
       ```sh
-      make install                     # plugins and gst-snapcast-daemon into ~/.local
-      make dlna-build                  # dms, gmrender, target/dlna/session-sender
+      make install                     # plugins, gst-snapcast-daemon and -session into ~/.local
+      make dlna-build                  # dms, gmrender, target/dlna/gst-snapcast-session
       pgrep -a gst-snapcast-da         # an old daemon? Stop its senders, or:
       pkill -x gst-snapcast-da         # (only if nothing else uses it)
       mkdir -p target/dlna-logs
@@ -563,7 +563,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       ls "$MUSIC" | head -3
       target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
           -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-          -snapcastFeeder "$PWD/target/dlna/session-sender --mode shared --idle-exit 120" \
+          -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session" \
           2>&1 | tee target/dlna-logs/dms.log
       ```
 
@@ -1046,7 +1046,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
     - **Setup:**
       - `make install`: the plugins and the daemon (`~/.local/bin` must be on
         `PATH`).
-      - `make dlna-build`: dms, gmrender and `target/dlna/session-sender`.
+      - `make dlna-build`: dms, gmrender and `target/dlna/gst-snapcast-session`
+        (`target/dlna/session-sender` before 2026-12-02).
       - Terminal 0 (`make dlna-session`) isn't needed any more: dms starts the
         sessions.
       - Terminal 1, dms:
@@ -1054,7 +1055,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
         ```sh
         target/dlna/dms -path ~/Music -friendlyName "dms snapcast PoC" \
             -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-            -snapcastFeeder "$PWD/target/dlna/session-sender --mode shared --idle-exit 120"
+            -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"
         ```
 
       - Terminal 2: gmrender as in the setup above (`--snapcast-sessions`).

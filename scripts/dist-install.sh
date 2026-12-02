@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Installs gstreamer-snapcast-rs from a release tarball (`make dist`): the GStreamer
-# plugins snapsink and snapsrc, and the shared server daemon gst-snapcast-daemon.
+# plugins snapsink and snapsrc, the shared server daemon gst-snapcast-daemon, and
+# the session tool gst-snapcast-session (a media server's session feeder).
 # Packed into the tarball as install.sh; run it from the unpacked directory.
 #
 # Usage: ./install.sh              for the current user (no root):
 #                                    plugins  ~/.local/share/gstreamer-1.0/plugins
-#                                    daemon   ~/.local/bin
+#                                    binaries ~/.local/bin
 #        sudo ./install.sh --system  system-wide:
 #                                    plugins  GStreamer's plugins dir (pkg-config, or
-#                                             PLUGIN_DIR=...), daemon /usr/local/bin
+#                                             PLUGIN_DIR=...), binaries /usr/local/bin
 #        ./install.sh --uninstall [--system]   remove what install.sh installed
 #        ./install.sh -h | --help
 #
@@ -31,6 +32,7 @@ done
 here=$(cd "$(dirname "$0")" && pwd)
 plugins=(libgstsnapsink.so libgstsnapsrc.so)
 daemon=gst-snapcast-daemon
+bins=("$daemon" gst-snapcast-session)
 
 if [ "$system" = 1 ]; then
     if [ -z "${PLUGIN_DIR:-}" ]; then
@@ -49,15 +51,15 @@ fi
 
 if [ "$uninstall" = 1 ]; then
     for f in "${plugins[@]}"; do rm -f "$PLUGIN_DIR/$f"; done
-    rm -f "$BIN_DIR/$daemon"
-    echo "Removed the plugins from $PLUGIN_DIR and $daemon from $BIN_DIR."
+    for f in "${bins[@]}"; do rm -f "$BIN_DIR/$f"; done
+    echo "Removed the plugins from $PLUGIN_DIR and ${bins[*]} from $BIN_DIR."
     exit 0
 fi
 
 install -d "$PLUGIN_DIR" "$BIN_DIR"
 for f in "${plugins[@]}"; do install -m 0755 "$here/lib/gstreamer-1.0/$f" "$PLUGIN_DIR/"; done
-install -m 0755 "$here/bin/$daemon" "$BIN_DIR/"
-echo "Installed the plugins into $PLUGIN_DIR and $daemon into $BIN_DIR."
+for f in "${bins[@]}"; do install -m 0755 "$here/bin/$f" "$BIN_DIR/"; done
+echo "Installed the plugins into $PLUGIN_DIR and ${bins[*]} into $BIN_DIR."
 
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;

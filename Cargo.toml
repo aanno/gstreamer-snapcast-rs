@@ -6,6 +6,7 @@ members = [
     "crates/gst-plugin-snapsink",
     "crates/gst-plugin-snapsrc",
     "crates/gst-snapcast-daemon",
+    "crates/gst-snapcast-session",
 ]
 # snapcast-rs is a git submodule with its own Cargo workspace. We consume its
 # crates via path dependencies (see [workspace.dependencies]) but never make

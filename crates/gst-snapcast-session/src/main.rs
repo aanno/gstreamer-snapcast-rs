@@ -1,0 +1,411 @@
+//! `gst-snapcast-session`: a media file as a Snapcast session. It plays the file
+//! into a stream of the user's shared Snapcast server (`gst-snapcast-daemon`,
+//! through a built-in `snapsink mode=shared`) and obeys the stream's player
+//! commands (`Stream.Control`: play, pause, seek, stop). dms runs one per session
+//! (`-snapcastFeeder`). Documentation: `docs/session-sender.md`.
+//!
+//! ```text
+//! gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS]
+//!     [--port PORT] [--control-port PORT] <file or URI> [stream]
+//! ```
+//!
+//! # Line protocol, version 1
+//!
+//! stdout carries only protocol lines, `<word>[ <text>]`; stderr is free text for
+//! people (commands, seeks, warnings).
+//!
+//! - `snapcast-session 1`: always the first line;
+//! - `ready <stream>`: the stream exists on the server (renderers may join it);
+//! - `ended`: the end of the file; the session is stopped, `play` starts it again;
+//! - `closing <reason>`: a normal exit follows (`idle`, `paused`, `stdin`);
+//! - `error <text>`: a failure; exit status 1 follows (2 for bad arguments).
+//!
+//! Readers ignore words they don't know: new words keep the version, incompatible
+//! changes raise it. stdin is not read in version 1, but when it closes (the
+//! parent is gone), the session ends. A closed stdout ends it too.
+
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
+
+use gst::prelude::*;
+
+/// The line protocol's version, in the first line.
+const PROTOCOL_VERSION: u32 = 1;
+
+/// The default of `--idle-exit`: what dms passed in the PoC.
+const DEFAULT_IDLE_EXIT: Duration = Duration::from_secs(120);
+
+/// The default of `--pause-exit` (the user, 2026-11-29: about 30 minutes).
+const DEFAULT_PAUSE_EXIT: Duration = Duration::from_secs(30 * 60);
+
+/// The structure of the bus message posted when stdin closes.
+const STDIN_CLOSED: &str = "gst-snapcast-session-stdin-closed";
+
+const USAGE: &str = "usage: gst-snapcast-session [--paused] [--idle-exit SECS] \
+                     [--pause-exit SECS] [--port PORT] [--control-port PORT] \
+                     <file or URI> [stream]";
+
+/// One protocol line on stdout. If stdout is closed, the reader is gone: exit.
+fn emit(line: &str) {
+    let mut out = std::io::stdout().lock();
+    if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
+        std::process::exit(1);
+    }
+}
+
+/// An `error` line, then exit with `code`.
+fn fail(code: i32, text: &str) -> ! {
+    emit(&format!("error {}", text.replace('\n', " ")));
+    std::process::exit(code);
+}
+
+#[derive(Debug, PartialEq)]
+struct Options {
+    file: String,
+    stream: String,
+    port: u16,
+    control: u16,
+    paused: bool,
+    /// `None`: never exit for idling (`--idle-exit 0`).
+    idle_exit: Option<Duration>,
+    pause_exit: Duration,
+}
+
+/// What the command line asks for.
+#[derive(Debug, PartialEq)]
+enum Command {
+    Run(Options),
+    Help,
+}
+
+fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
+    fn secs(value: Option<String>, name: &str) -> Result<Duration, String> {
+        value
+            .and_then(|s| s.parse().ok())
+            .map(Duration::from_secs)
+            .ok_or_else(|| format!("{name} needs seconds"))
+    }
+    fn port(value: Option<String>, name: &str) -> Result<u16, String> {
+        value
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("{name} needs a port"))
+    }
+    let mut positional = Vec::new();
+    let mut paused = false;
+    let mut idle_exit = Some(DEFAULT_IDLE_EXIT);
+    let mut pause_exit = DEFAULT_PAUSE_EXIT;
+    let (mut port_opt, mut control_opt) = (None, None);
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--help" | "-h" => return Ok(Command::Help),
+            "--paused" => paused = true,
+            "--port" => port_opt = Some(port(args.next(), "--port")?),
+            "--control-port" => control_opt = Some(port(args.next(), "--control-port")?),
+            "--idle-exit" => {
+                idle_exit = Some(secs(args.next(), "--idle-exit")?).filter(|d| !d.is_zero());
+            }
+            "--pause-exit" => pause_exit = secs(args.next(), "--pause-exit")?,
+            a if a.starts_with("--") => return Err(format!("unknown option {a}")),
+            _ => positional.push(arg),
+        }
+    }
+    let mut positional = positional.into_iter();
+    let file = positional.next().ok_or("no file given")?;
+    let stream = positional.next().unwrap_or_else(|| "default".to_owned());
+    if let Some(extra) = positional.next() {
+        return Err(format!("unexpected argument {extra}"));
+    }
+    let port = port_opt.unwrap_or(1704);
+    Ok(Command::Run(Options {
+        file,
+        stream,
+        port,
+        control: control_opt.unwrap_or(port.saturating_add(1)),
+        paused,
+        idle_exit,
+        pause_exit,
+    }))
+}
+
+fn uri_of(arg: &str) -> String {
+    if arg.contains("://") {
+        return arg.to_owned();
+    }
+    // A missing file is the caller's mistake (e.g. dms's -path), not a bug.
+    let path = std::fs::canonicalize(arg).unwrap_or_else(|e| fail(1, &format!("{arg}: {e}")));
+    gst::glib::filename_to_uri(&path, None)
+        .unwrap_or_else(|e| fail(1, &format!("{arg}: {e}")))
+        .to_string()
+}
+
+fn seek_to(pipeline: &gst::Element, secs: f64) {
+    let target = gst::ClockTime::from_nseconds((secs.max(0.0) * 1e9) as u64);
+    eprintln!("seek to {target}");
+    if pipeline
+        .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, target)
+        .is_err()
+    {
+        eprintln!("seek to {target} failed");
+    }
+}
+
+/// Post [`STDIN_CLOSED`] on `bus` once stdin reaches its end (or fails).
+fn watch_stdin(bus: gst::Bus) {
+    let spawned = std::thread::Builder::new()
+        .name("gst-snapcast-session-stdin".into())
+        .spawn(move || {
+            let mut stdin = std::io::stdin().lock();
+            let mut buf = [0u8; 256];
+            // Version 1 reads nothing from stdin; it only waits for its end.
+            while matches!(stdin.read(&mut buf), Ok(n) if n > 0) {}
+            let _ = bus.post(gst::message::Application::new(gst::Structure::new_empty(
+                STDIN_CLOSED,
+            )));
+        });
+    if let Err(e) = spawned {
+        fail(1, &format!("cannot watch stdin: {e}"));
+    }
+}
+
+fn main() {
+    emit(&format!("snapcast-session {PROTOCOL_VERSION}"));
+    let o = match parse(std::env::args().skip(1)) {
+        Ok(Command::Run(o)) => o,
+        Ok(Command::Help) => {
+            eprintln!("{USAGE}");
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("{USAGE}");
+            fail(2, &e);
+        }
+    };
+    if let Err(e) = gst::init() {
+        fail(1, &format!("GStreamer: {e}"));
+    }
+    if let Err(e) = gstsnapsink::plugin_register_static() {
+        fail(1, &format!("snapsink: {e}"));
+    }
+    // mode=shared, always: every session is a stream of the one per-user server,
+    // which also serves the control API that renderers use (control-port).
+    let pipeline = gst::parse::launch(&format!(
+        "uridecodebin uri=\"{}\" ! audioconvert ! audioresample \
+         ! audio/x-raw,format=S16LE ! snapsink name=sink stream=\"{}\" port={} \
+           mode=shared control-port={} controls=play+pause+seek",
+        uri_of(&o.file),
+        o.stream,
+        o.port,
+        o.control
+    ))
+    .unwrap_or_else(|e| fail(1, &format!("pipeline: {e}")));
+    let bus = pipeline.bus().expect("a pipeline has a bus");
+    let initial = if o.paused {
+        gst::State::Paused
+    } else {
+        gst::State::Playing
+    };
+    let _ = pipeline.set_state(initial);
+    // Prerolled: snapsink has its caps, so the stream exists on the server.
+    let (result, _, _) = pipeline.state(gst::ClockTime::from_seconds(10));
+    if result.is_err() {
+        let mut reason = "the pipeline didn't start".to_owned();
+        while let Some(message) =
+            bus.pop_filtered(&[gst::MessageType::Error, gst::MessageType::Warning])
+        {
+            match message.view() {
+                gst::MessageView::Error(e) => {
+                    eprintln!("error: {} ({:?})", e.error(), e.debug());
+                    reason = format!("{reason}: {}", e.error());
+                }
+                gst::MessageView::Warning(w) => {
+                    eprintln!("warning: {} ({:?})", w.error(), w.debug())
+                }
+                _ => {}
+            }
+        }
+        let _ = pipeline.set_state(gst::State::Null);
+        fail(1, &reason);
+    }
+    emit(&format!("ready {}", o.stream));
+    eprintln!(
+        "session {} on port {} (control {}): {}, {}",
+        o.stream,
+        o.port,
+        o.control,
+        o.file,
+        if o.paused { "paused" } else { "playing" }
+    );
+    watch_stdin(bus.clone());
+
+    let mut ended = false;
+    let mut played = false;
+    let mut last_played = Instant::now();
+    let status = loop {
+        let (_, state, _) = pipeline.state(gst::ClockTime::ZERO);
+        if state == gst::State::Playing && !ended {
+            played = true;
+            last_played = Instant::now();
+        } else if let Some(idle) = o.idle_exit {
+            // Paused after playing: the listener may come back (--pause-exit).
+            // Ended or never started: --idle-exit.
+            let paused = played && !ended && !o.pause_exit.is_zero();
+            let limit = if paused { o.pause_exit.max(idle) } else { idle };
+            if last_played.elapsed() >= limit {
+                eprintln!("the session hasn't played for {limit:?}, closing it");
+                emit(if paused {
+                    "closing paused"
+                } else {
+                    "closing idle"
+                });
+                break 0;
+            }
+        }
+        let Some(message) = bus.timed_pop(gst::ClockTime::from_seconds(1)) else {
+            continue;
+        };
+        match message.view() {
+            gst::MessageView::Eos(_) => {
+                eprintln!("end of the track: the session is stopped (play starts it again)");
+                emit("ended");
+                ended = true;
+            }
+            gst::MessageView::Error(e) => {
+                eprintln!("error: {} ({:?})", e.error(), e.debug());
+                emit(&format!(
+                    "error {}",
+                    e.error().to_string().replace('\n', " ")
+                ));
+                break 1;
+            }
+            gst::MessageView::Warning(w) => {
+                eprintln!("warning: {} ({:?})", w.error(), w.debug());
+            }
+            gst::MessageView::Application(a)
+                if a.structure().is_some_and(|s| s.name() == STDIN_CLOSED) =>
+            {
+                eprintln!("stdin closed: the parent is gone, closing the session");
+                emit("closing stdin");
+                break 0;
+            }
+            gst::MessageView::Element(e) => {
+                let Some(s) = e
+                    .structure()
+                    .filter(|s| s.name() == "snapcast-stream-control")
+                else {
+                    continue;
+                };
+                let command = s.get::<&str>("command").unwrap_or_default();
+                let params: serde_json::Value =
+                    serde_json::from_str(s.get::<&str>("params").unwrap_or("null"))
+                        .unwrap_or_default();
+                // `params` is null for commands without parameters (play, pause).
+                if params.is_null() {
+                    eprintln!("command {command}");
+                } else {
+                    eprintln!("command {command} {params}");
+                }
+                let (_, state, _) = pipeline.state(gst::ClockTime::from_mseconds(100));
+                match command {
+                    "play" => {
+                        if std::mem::take(&mut ended) {
+                            seek_to(&pipeline, 0.0);
+                        }
+                        let _ = pipeline.set_state(gst::State::Playing);
+                    }
+                    "pause" => {
+                        let _ = pipeline.set_state(gst::State::Paused);
+                    }
+                    "playPause" => {
+                        let next = if state == gst::State::Playing {
+                            gst::State::Paused
+                        } else {
+                            gst::State::Playing
+                        };
+                        let _ = pipeline.set_state(next);
+                    }
+                    "stop" => {
+                        let _ = pipeline.set_state(gst::State::Paused);
+                        seek_to(&pipeline, 0.0);
+                    }
+                    "setPosition" => {
+                        ended = false;
+                        seek_to(&pipeline, params["position"].as_f64().unwrap_or(0.0));
+                    }
+                    "seek" => {
+                        ended = false;
+                        let now = pipeline
+                            .query_position::<gst::ClockTime>()
+                            .map_or(0.0, |t| t.nseconds() as f64 / 1e9);
+                        seek_to(&pipeline, now + params["offset"].as_f64().unwrap_or(0.0));
+                    }
+                    other => eprintln!("(ignored: {other})"),
+                }
+            }
+            _ => {}
+        }
+    };
+    let _ = pipeline.set_state(gst::State::Null);
+    std::process::exit(status);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(args: &[&str]) -> Result<Command, String> {
+        parse(args.iter().map(|a| (*a).to_owned()))
+    }
+
+    #[test]
+    fn defaults_are_what_dms_needs() {
+        let Ok(Command::Run(o)) = run(&["--paused", "/m/a.flac", "dms-1"]) else {
+            panic!()
+        };
+        assert_eq!(
+            o,
+            Options {
+                file: "/m/a.flac".into(),
+                stream: "dms-1".into(),
+                port: 1704,
+                control: 1705,
+                paused: true,
+                idle_exit: Some(DEFAULT_IDLE_EXIT),
+                pause_exit: DEFAULT_PAUSE_EXIT,
+            }
+        );
+    }
+
+    #[test]
+    fn options_override_the_defaults() {
+        let Ok(Command::Run(o)) = run(&[
+            "--port",
+            "2000",
+            "--idle-exit",
+            "0",
+            "--pause-exit",
+            "5",
+            "a.flac",
+        ]) else {
+            panic!()
+        };
+        assert_eq!(
+            (o.port, o.control, o.stream.as_str()),
+            (2000, 2001, "default")
+        );
+        assert_eq!((o.idle_exit, o.pause_exit), (None, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn bad_arguments_are_refused() {
+        for args in [
+            &[][..],
+            &["--mode", "shared", "a.flac"],
+            &["--port", "x", "a.flac"],
+            &["a.flac", "s", "1704"],
+        ] {
+            assert!(run(args).is_err(), "{args:?}");
+        }
+        assert_eq!(run(&["--help"]), Ok(Command::Help));
+    }
+}

@@ -67,7 +67,7 @@ From 2026-11-24 (the user), with later changes marked:
    server already remembers each room's volume.
 7. **dms uses GStreamer for the PoC** for Snapcast sessions; ffmpeg stays for
    everything else. *Changed 2026-11-27:* not in-process through `go-gst`, but as a
-   helper process per session (`session-sender`, GStreamer with `snapsink`) behind a
+   helper process per session (`session-sender`, now `gst-snapcast-session`, GStreamer with `snapsink`) behind a
    `SessionFeeder` interface, so dms stays pure Go. See "Feeding the session".
 8. **The renderer must know the new type and prefer it.** *Since 2026-11-27:* a
    renderer with sessions enabled (gmrender `--snapcast-sessions`) asks for a
@@ -264,8 +264,9 @@ for the PoC:
 - **Logging:** the helper's output goes into dms's log.
 - **Fallback:** if the helper can't start, or isn't ready within 10 s, the renderer
   gets the media.
-- **The helper** is `snapsink`'s example `session-sender` (`target/dlna/session-sender`
-  after `make dlna-build`; all about it: `docs/session-sender.md`). It plays the file through GStreamer into
+- **The helper** is `gst-snapcast-session` (`crates/gst-snapcast-session`, since
+  2026-12-02; before, `snapsink`'s example `session-sender`). `make install` puts it
+  on `PATH`, where dms finds it by default; all about it: `docs/session-sender.md`. It plays the file through GStreamer into
   `snapsink stream=<stream> mode=shared`, so all sessions share the daemon's server
   on one port.
 - **The helper handles the session's control itself:**
@@ -386,8 +387,8 @@ beyond turning sessions on.
 - **gmrender** (`output_gstreamer.c`) has a small branch for "the source is a
   session": the mapping table above. A pause or resume elsewhere moves its transport
   state (new output feedback `PLAY_PAUSED`/`PLAY_RESUMED`).
-- **The stand-in sender** `make dlna-session` (`snapsink`'s example
-  `session-sender`) plays a file into a stream and obeys play, pause, seek and stop,
+- **The stand-in sender** `make dlna-session` (then `snapsink`'s example
+  `session-sender`, now `gst-snapcast-session`) plays a file into a stream and obeys play, pause, seek and stop,
   as dms's feeder will.
 
 Known limits:
@@ -545,7 +546,7 @@ aren't enough: two rooms can run on one machine (as in test 13).
 | Where | Change |
 |---|---|
 | engine `client/session.rs`, snapsrc | Follow the group's stream; `client-id` property; `stream` and `url` in the message; tests |
-| `session-sender` | `--item-url`, published as the stream's metadata `url` |
+| `gst-snapcast-session` | `--item-url`, published as the stream's metadata `url` |
 | dms (fork) | Participants per session, the end time, the follow rule, JSON-RPC `Group.SetStream`, `-snapcastFollow`; tests with a fake control port |
 | gmrender (fork) | `Snapcast-Client-Id` header; stay in the session after its end; follow a move; report URI and metadata; `--snapcast-follow` |
 | `dlna-snapcast-protocol.md` | The optional header and the follow behaviour, for other implementers |
@@ -691,10 +692,10 @@ Snapweb (Snapcast's web UI) shows streams and clients, and moves clients between
 streams. Can it be part of the DLNA setup?
 
 **Today:**
-- **Not served.** `session-sender` asks the daemon for JSON-RPC over TCP (1705)
-  only. The daemon's first sender decides the options, so there's no HTTP port
-  and no Snapweb. **Fix, small:** `session-sender --http-port 1780 --snapweb-dir
-  <dir>`, passed on by dms's `-snapcastFeeder`.
+- **Not served.** `gst-snapcast-session` asks the daemon for JSON-RPC over TCP
+  (1705) only. The daemon's first sender decides the options, so there's no HTTP
+  port and no Snapweb. **Fix, small:** `gst-snapcast-session --http-port 1780
+  --snapweb-dir <dir>`, passed on by dms's `-snapcastFeeder`.
 - **What would work once served:**
   - the streams, named `dms-…`, with title and position;
   - each room's volume, in step with the control point and pavucontrol for
@@ -777,10 +778,10 @@ Worth designing for now; not part of the PoC.
 |---|---|---|---|
 | this repo, `snapsrc` + engine | `snapcast-tcp://` URI handler; join a stream via JSON-RPC | **done** | ours |
 | this repo, `snapsrc` + engine | Session state on the bus; `Stream.Control` and `Client.SetVolume` by action signals | **done** | ours |
-| this repo, `snapsink` | `position`, duration from a query, `stopped` after EOS; the `session-sender` example (dms's helper) | **done** | ours |
+| this repo, `snapsink` | `position`, duration from a query, `stopped` after EOS; `gst-snapcast-session` (dms's helper, a tool of its own since 2026-12-02) | **done** | ours |
 | this repo, `snapsink` | Publish the session URI templates per transport | later | ours |
 | dms (fork) | Negotiation, transport by `Accept` | **done** | PR candidate, if dms wants it |
-| dms (fork) | A session per item: `SessionFeeder`, `ProcessFeeder` with `session-sender` | **done** | PR candidate, if dms wants it |
+| dms (fork) | A session per item: `SessionFeeder`, `ProcessFeeder` with `gst-snapcast-session` (its line protocol, the default feeder) | **done** | PR candidate, if dms wants it |
 | dms (fork) | An ffmpeg `SessionFeeder` (PCM into the daemon socket) | later, maybe | PR candidate, if dms wants it |
 | gmrender-resurrect (fork) | Negotiation before playing, `Accept` from the GStreamer registry | **done** | PR candidate |
 | gmrender-resurrect (fork) | Session-aware Pause/Seek/position/volume, end of track | **done** | PR candidate |

@@ -218,15 +218,15 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    opened on the renderer's `GET` and closed when idle. In the PoC:
    - The Snapcast server is `gst-snapcast-daemon`, shared by all sessions; `snapsink`
      starts it by itself.
-   - dms runs one helper process per session (`session-sender`, GStreamer with
-     `snapsink`): `-snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705'
-     -snapcastFeeder 'session-sender --mode shared --idle-exit 600'`.
+   - dms runs one helper process per session (`gst-snapcast-session`, GStreamer with
+     `snapsink`): `-snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705'`,
+     and the helper on `PATH` (or named in `-snapcastFeeder`).
 3. Handle `Stream.Control` (`play`, `pause`, `playPause`, `stop`, `setPosition`
    `{"position": s}`, `seek` `{"offset": s}`), and publish the stream's
    `playbackStatus` (`stopped` at the end of the track), `position` (seconds, about
    once a second) and `metadata.duration`. With `snapsink` that's
    handling its `snapcast-stream-control` bus message and driving the pipeline. It
-   publishes the properties itself. See `snapsink`'s example `session-sender`
+   publishes the properties itself. See `gst-snapcast-session`
    (`docs/session-sender.md`: its interface with dms, and why it isn't part of this
    protocol).
 
@@ -258,4 +258,4 @@ server. The PoC is meant for a home network, like DLNA itself.
 | Renderer | `dlna/gmrender-resurrect` (fork, `src/snapcast_session.c`) | Negotiation before `set_uri`/`set_next_uri`, `Accept` from the GStreamer registry; flag `--snapcast-sessions` |
 | Snapcast client | `snapsrc` (`crates/gst-plugin-snapsrc/src/snapsrc/uri.rs`, `imp.rs` "Sessions") | `snapcast-tcp://` URI handler; properties `stream`, `control-port`; message `snapcast-session`; signals `stream-control`, `set-server-volume` |
 | Session control | `gst-snapcast-engine` (`src/client/session.rs`) | Join (`Server.GetStatus`, `Group.SetStream`) after each (re)connect; properties in, `Stream.Control`/`Client.SetVolume` out |
-| Sender | `snapsink`, example `session-sender` (dms's helper; `make dlna-session` by hand) | Position, duration, `stopped`; obeys `Stream.Control`; `--paused`, `--idle-exit`, `Session ready` line |
+| Sender | `snapsink`, `gst-snapcast-session` (dms's helper; `make dlna-session` by hand) | Position, duration, `stopped`; obeys `Stream.Control`; `--paused`, `--idle-exit`, line protocol version 1 (`ready <stream>`) |

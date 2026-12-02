@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DLNA PoC long run (docs/dlna-tests.md, test 14): one CSV row per interval with what
 # should stay flat over a night of playing: the Snapcast sessions (streams on the
-# server, session-sender helpers), and memory (RSS), threads and open files of dms,
+# server, gst-snapcast-session helpers), and memory (RSS), threads and open files of dms,
 # the daemon and the renderers. Growth or leftover sessions show up in the morning.
 #
 # Usage: scripts/dlna-soak.sh [out.csv]      (default target/dlna-soak-<date>.csv)
@@ -47,7 +47,7 @@ streams() {
 }
 
 header="time;streams;dms_streams"
-for p in dms gst-snapcast-da session-sender gmediarender; do
+for p in dms gst-snapcast-da gst-snapcast-se gmediarender; do
     header="$header;${p}_rss_kb;${p}_threads;${p}_fds;${p}_count"
 done
 [ -s "$out" ] || echo "$header" >"$out"
@@ -56,7 +56,7 @@ echo "Writing $out every ${INTERVAL}s (Ctrl-C to stop)"
 while true; do
     row="$(date +%FT%T);$(streams)"
     # Process names are matched as the kernel shows them (15 characters).
-    for p in dms gst-snapcast-da session-sender gmediarender; do
+    for p in dms gst-snapcast-da gst-snapcast-se gmediarender; do
         row="$row;$(usage_of "$p")"
     done
     echo "$row" >>"$out"

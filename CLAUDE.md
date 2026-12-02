@@ -16,6 +16,8 @@ built on the embeddable engines of the `snapcast-rs` submodule:
   plugins (so far the `tracing`/`log` → GStreamer debug log bridge).
 - `gst-snapcast-daemon` (`crates/gst-snapcast-daemon`): the per-user shared
   server, a GStreamer-free binary around the engine (design: `docs/shared-server.md`).
+- `gst-snapcast-session` (`crates/gst-snapcast-session`): a media file as a Snapcast
+  session in that server, dms's session feeder (`docs/session-sender.md`).
 
 Architecture, dependency rules (with reasons), threads, logging and the interfaces
 (environment variables, debug categories): `docs/architecture.md`. Keep it current.
@@ -46,7 +48,9 @@ plays `snapcast-tcp://` URIs as shared sessions, and dms feeds one per item.
 2026-11-29 (`docs/pipewire.md`): `pulsesink` recommended again; `snapsrc` sends the
 session's title/artist/album as tags; one volume per room with `pulsesink` (BubbleUPnP,
 Snapweb and pavucontrol in step; `snapsrc` `apply-volume`). 2026-11-30: the
-`pipewiresink` tags patch is PipeWire MR 3210; a volume patch for it is next.
+`pipewiresink` tags patch is PipeWire MR 3210 (merged 2026-12-02); a volume patch for it
+is next. 2026-12-02: dms's helper is a tool of its own, `gst-snapcast-session` (a
+versioned line protocol, installed and shipped).
 
 ## Commands
 

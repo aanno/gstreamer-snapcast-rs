@@ -607,6 +607,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gst-snapcast-session"
+version = "0.1.0"
+dependencies = [
+ "gst-plugin-snapsink",
+ "gst-snapcast-daemon",
+ "gst-snapcast-engine",
+ "gstreamer",
+ "serde_json",
+]
+
+[[package]]
 name = "gstreamer"
 version = "0.25.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

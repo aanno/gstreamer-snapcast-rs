@@ -79,8 +79,8 @@ Four terminals in the repo root on the host; logs go to `target/dlna-logs/`.
 
 ```sh
 # once, and after changes
-make install                      # plugins and gst-snapcast-daemon into ~/.local
-make dlna-build                   # dms, gmrender, session-sender into target/dlna
+make install                      # plugins, gst-snapcast-daemon and -session into ~/.local
+make dlna-build                   # dms, gmrender, gst-snapcast-session into target/dlna
 mkdir -p target/dlna-logs
 pgrep -a gst-snapcast-da          # an old daemon? stop its senders, or pkill -x gst-snapcast-da
 
@@ -91,7 +91,7 @@ gst-snapcast-daemon --grace-secs 86400 --stream-linger-secs 60 --log target/dlna
 MUSIC=~/Music
 target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
     -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-    -snapcastFeeder "$PWD/target/dlna/session-sender --mode shared --idle-exit 120" \
+    -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session" \
     2>&1 | tee target/dlna-logs/dms.log
 
 # terminals 2 and 3: the rooms, each with its own name, UUID, port and output
@@ -757,7 +757,8 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 | `make dlna-build`: `No rule to make target '/workspaces/…/dlna/gmrender-resurrect/src/main.c', needed by 'main.o'` | `target/` is shared by the devcontainer and the host, which see the repo under different paths; gmrender's build tree (`target/dlna/gmrender-build`) kept the other side's absolute paths in `src/.deps` | Fixed 2026-11-27: the target wipes a build tree configured for another path and configures afresh (so switching sides rebuilds gmrender once). By hand: `rm -rf target/dlna/gmrender-build` |
 | dms: no item plays; gmrender logs `Not Found (404), URL: http://…:1338/res?path=…`; dms logs `snapcast session not opened`, and the helper `cannot open …: No such file or directory` (before 2026-11-28 a panic, exit 101) | dms's `-path` isn't the folder the control point browsed. The control point showed items from an earlier dms run (e.g. BubbleUPnP's browse cache), whose files aren't under the new `-path` (2026-11-28: `-path ~/Music` copied from the test text, the album was in another folder) | Start dms with the folder that holds the music, then browse dms again from its root in the control point. Check: dms's first lines say `serving folder path=…` |
 | dms: `fork/exec …/target/dlna/session-sender: no such file or directory`, so no session opens and every room plays the plain file; or gmrender can't find its icons (`Could not stat …`) | `make dlna-build` ran on the *other* side (devcontainer or host) meanwhile. `target/` is shared: the helper's link pointed at an absolute path of that side (fixed 2026-11-28: relative now), and gmrender's install records that side's checkout path | Run `make dlna-build` on the side that runs the test, just before it, and restart dms and the gmrenders. Don't build into `target/dlna` from the other side while a test runs |
-| dms: `flag provided but not defined: -mode` | `-snapcastFeeder`'s command and its arguments were not quoted as one argument | `-snapcastFeeder "path/to/session-sender --mode shared --idle-exit 120"` |
+| dms: `flag provided but not defined: -idle-exit` (before 2026-12-02: `-mode`) | `-snapcastFeeder`'s command and its arguments were not quoted as one argument | `-snapcastFeeder "path/to/gst-snapcast-session --idle-exit 120"` |
+| dms: `the feeder says "Session ready: …", not "snapcast-session 1"`, or the helper: `error unknown option --mode` | An old `-snapcastFeeder` naming `session-sender` (the cargo example before 2026-12-02), or its options | `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`, or leave it out with `gst-snapcast-session` on `PATH` |
 | Echo with `SRC=desktop` | The desktop plays the source locally *and* the receivers play it again | Mute local playback, or play the receivers on another machine/output |
 | `test-aloop` (or the devcontainer) gets `Device or resource busy` on `hw:Loopback,…` | PipeWire/WirePlumber treats the loopback card as a normal sound card and may hold it open (e.g. if it became the default output) | Don't pick "Loopback" as output. To hide it from PipeWire completely, see the snippet below (not yet verified on the user's host) |
 | Music (or ticks) through `snapsrc` → `pulsesink` "wobbles" with short pauses; `GST_DEBUG=snapsrc:5` shows `Dropping frame … too late` | Fixed 2026-11-19: snapsrc dropped frames as late without counting the pipeline latency (`pulsesink`: 130 ms). About every fourth 96 ms block was lost. Regression test: `aloop_snapsrc_loses_no_frames_behind_a_high_latency_sink` | `make install` again. For an older build: `SINK="queue max-size-time=3000000000 max-size-buffers=0 max-size-bytes=0 ! pulsesink"` |

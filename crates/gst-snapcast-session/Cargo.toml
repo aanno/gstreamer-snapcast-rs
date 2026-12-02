@@ -1,0 +1,25 @@
+[package]
+name = "gst-snapcast-session"
+description = "Plays a media file as a Snapcast session in the shared server (dms's session feeder)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+gst = { workspace = true }
+# snapsink built in (registered statically), with its daemon client (`shared`, its
+# default feature) and without the control API: the daemon serves that.
+gstsnapsink = { package = "gst-plugin-snapsink", path = "../gst-plugin-snapsink" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# tests/session.rs: a daemon in the test process.
+gst-snapcast-daemon = { path = "../gst-snapcast-daemon" }
+gst-snapcast-engine = { workspace = true, features = ["shared"] }
+
+[lints]
+workspace = true

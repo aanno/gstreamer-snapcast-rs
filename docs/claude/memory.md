@@ -9,7 +9,8 @@ frozen; the evaluation in [../evaluation.md](../evaluation.md).
 
 Last updated: 2026-12-02 (the `pipewiresink` tags patch is merged upstream as
 `bf6897fb7`, without the translation; snapcast-rs accepted 5 of the 14 fork commits;
-the dms maintainer is interested; decision: Snapcast without configuration).
+the dms maintainer is interested; decision: Snapcast without configuration;
+`gst-snapcast-session` replaces the `session-sender` example).
 
 ## Resume here (2026-11-28, end of day)
 
@@ -146,7 +147,8 @@ the dms maintainer is interested; decision: Snapcast without configuration).
          `stream-control` / `set-server-volume`;
        - snapsink: position, duration, `stopped` at EOS, a bus warning when `auto`
          falls back to embedded;
-       - `snapsink/examples/session-sender.rs`: the helper;
+       - `crates/gst-snapcast-session`: the helper (until 2026-12-02 the example
+         `snapsink/examples/session-sender.rs`);
        - dms fork: `snapcast.go`, `snapcast_feeder.go`, `README-snapcast.md`;
        - gmrender fork: `snapcast_session.c` and the session branch in
          `output_gstreamer.c`.
@@ -463,10 +465,14 @@ commit subject); next: host test 19, the user's review and questions about the
 alternatives, then the user's own commit message and MR.
 
 **Next session** (the user, 2026-11-29; to be carved out then):
-1. **`session-sender`:** `docs/session-sender.md`, "Ways forward", point 1 (a
-   real tool: own binary, installed and shipped, a versioned line protocol, exit
-   when stdin closes), then point 3 (the daemon owns the sessions; way a, the
-   daemon supervises helpers, first).
+1. **`session-sender`:** `docs/session-sender.md`, "Ways forward", point 1 **done
+   2026-12-02**: `gst-snapcast-session` (`crates/gst-snapcast-session`; the user
+   chose a crate of its own, the shared server only with dms's values as defaults,
+   stdout for a versioned line protocol and stderr for the log, and dms following:
+   dms `d408e6c`, the default feeder when on `PATH`). Checked in the devcontainer
+   (its test against an in-process daemon, dms's tests); **not yet on the host**
+   (a DLNA run with `make install` and dms without `-snapcastFeeder`). Next: point 3
+   (the daemon owns the sessions; way a, the daemon supervises helpers, first).
 2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
 3. **Snapweb in the DLNA setup:** serving it is small already (`--http-port`,
