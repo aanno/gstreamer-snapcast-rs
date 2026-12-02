@@ -25,7 +25,9 @@
 //!
 //! A reader thread per connection receives the controllers' commands for the
 //! stream and calls the handler set with [`SharedStream::on_command`]; it ends
-//! when the connection closes.
+//! when the connection closes. It also receives the stream's listener count
+//! (asked for in `Acquire`) for the handler set with
+//! [`SharedStream::on_listeners`].
 
 use std::io::{self, BufReader};
 use std::os::unix::fs::DirBuilderExt;
@@ -37,7 +39,10 @@ use std::time::{Duration, Instant};
 
 use crate::EngineError;
 use crate::ipc::{self, Acquire, Acquired, ErrorKind, Hello, IpcError, Message, PROTOCOL_VERSION};
-use crate::server::{Mode, ServerOptions, StreamCommand, StreamOptions, StreamProperties};
+use crate::server::{
+    CommandHandler, ListenerHandler, Mode, ServerOptions, StreamCommand, StreamOptions,
+    StreamProperties,
+};
 
 /// How long a read from the daemon (its answers) may take.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -74,16 +79,22 @@ pub(crate) struct SharedStream {
     requested: (ServerOptions, StreamOptions),
     /// The properties last sent, to send again after a reconnect.
     properties: Mutex<Option<ipc::Properties>>,
-    /// Where commands from controllers go (shared with the reader threads).
-    handler: CommandSlot,
+    /// Where commands and listener counts go (shared with the reader threads).
+    handler: Arc<Handlers>,
 }
 
-/// The command handler of a stream, read by its reader threads.
-type CommandSlot = Arc<Mutex<Option<Arc<dyn Fn(StreamCommand) + Send + Sync>>>>;
+/// The handlers of a stream, read by its reader threads.
+#[derive(Default)]
+struct Handlers {
+    command: Mutex<Option<CommandHandler>>,
+    /// The listeners' handler and the count the daemon sent last (for a handler
+    /// set after it came).
+    listeners: Mutex<(Option<ListenerHandler>, Option<u32>)>,
+}
 
 /// Read what the daemon sends after `Acquired` until the connection closes:
-/// commands go to the handler, an error is logged.
-fn spawn_reader(connection: &UnixStream, handler: CommandSlot) -> io::Result<()> {
+/// commands and listener counts go to their handlers, an error is logged.
+fn spawn_reader(connection: &UnixStream, handler: Arc<Handlers>) -> io::Result<()> {
     let mut reader = BufReader::new(connection.try_clone()?);
     // Commands come whenever a controller sends one: no read timeout.
     connection.set_read_timeout(None)?;
@@ -96,13 +107,23 @@ fn spawn_reader(connection: &UnixStream, handler: CommandSlot) -> io::Result<()>
                 match ipc::read_message(&mut reader) {
                     Ok(Some(Message::Command(command))) => {
                         // Clone it out of the lock: it may take a while.
-                        let handler = handler.lock().unwrap().clone();
-                        match handler {
+                        let command_handler = handler.command.lock().unwrap().clone();
+                        match command_handler {
                             Some(handler) => handler(command.into()),
                             None => tracing::info!(
                                 command = %command.command,
                                 "No handler for stream command"
                             ),
+                        }
+                    }
+                    Ok(Some(Message::Listeners(listeners))) => {
+                        let listener_handler = {
+                            let mut slot = handler.listeners.lock().unwrap();
+                            slot.1 = Some(listeners.count);
+                            slot.0.clone()
+                        };
+                        if let Some(listener_handler) = listener_handler {
+                            listener_handler(listeners.count);
                         }
                     }
                     Ok(Some(Message::Error(e))) => {
@@ -124,7 +145,7 @@ pub(crate) fn acquire(
     stream: &StreamOptions,
 ) -> Result<SharedStream, Failure> {
     let (writer, acquired) = connect_and_acquire(server, stream)?;
-    let handler = CommandSlot::default();
+    let handler = Arc::new(Handlers::default());
     spawn_reader(&writer, Arc::clone(&handler))
         .map_err(|e| Failure::Unavailable(format!("daemon connection: {e}")))?;
     let mut server_options = acquired.server.to_options();
@@ -283,6 +304,7 @@ fn handshake(
         &Message::Acquire(Acquire {
             server: ipc::ServerSettings::from_options(server),
             stream: ipc::StreamSettings::from_options(stream),
+            listeners: true,
         }),
     )
     .map_err(broken)?;
@@ -330,7 +352,21 @@ impl SharedStream {
     /// Call `handler` for each command a controller sends to the stream (replaces
     /// a previous one). It runs on a reader thread of this stream.
     pub(crate) fn on_command(&self, handler: Arc<dyn Fn(StreamCommand) + Send + Sync>) {
-        *self.handler.lock().unwrap() = Some(handler);
+        *self.handler.command.lock().unwrap() = Some(handler);
+    }
+
+    /// Call `handler` with the stream's listener count, now if the daemon already
+    /// sent one, then on each change (replaces a previous one). It runs on a
+    /// reader thread of this stream.
+    pub(crate) fn on_listeners(&self, handler: ListenerHandler) {
+        let last = {
+            let mut slot = self.handler.listeners.lock().unwrap();
+            slot.0 = Some(Arc::clone(&handler));
+            slot.1
+        };
+        if let Some(count) = last {
+            handler(count);
+        }
     }
 
     /// Send PCM to the daemon. Blocks while the daemon does not read (at most

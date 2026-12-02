@@ -163,12 +163,7 @@ fn snapweb_style_control_of_a_snapsink_server() {
         json!({"id": "default", "command": "next", "params": {}}),
     );
     let bus = sender.bus().unwrap();
-    let message = bus
-        .timed_pop_filtered(
-            gst::ClockTime::from_seconds(10),
-            &[gst::MessageType::Element],
-        )
-        .expect("no snapcast-stream-control message");
+    let message = bus.stream_control();
     let structure = message.structure().unwrap();
     assert_eq!(structure.name(), "snapcast-stream-control");
     assert_eq!(structure.get::<&str>("command").unwrap(), "next");
@@ -492,14 +487,7 @@ fn snapsrc_follows_and_controls_a_session() {
 
     // Pause from the receiver reaches the sender, which pauses; the receiver sees it.
     assert!(src.emit_by_name::<bool>("stream-control", &[&"pause", &""]));
-    let message = sender
-        .bus()
-        .unwrap()
-        .timed_pop_filtered(
-            gst::ClockTime::from_seconds(10),
-            &[gst::MessageType::Element],
-        )
-        .expect("no snapcast-stream-control message");
+    let message = sender.bus().unwrap().stream_control();
     let command = message.structure().unwrap();
     assert_eq!(command.get::<&str>("command").unwrap(), "pause");
     sender.set_state(gst::State::Paused).unwrap();
@@ -515,14 +503,7 @@ fn snapsrc_follows_and_controls_a_session() {
     ));
     // setPosition carries its parameters.
     assert!(src.emit_by_name::<bool>("stream-control", &[&"setPosition", &r#"{"position":42.5}"#]));
-    let message = sender
-        .bus()
-        .unwrap()
-        .timed_pop_filtered(
-            gst::ClockTime::from_seconds(10),
-            &[gst::MessageType::Element],
-        )
-        .expect("no snapcast-stream-control message");
+    let message = sender.bus().unwrap().stream_control();
     let command = message.structure().unwrap();
     assert_eq!(command.get::<&str>("command").unwrap(), "setPosition");
     let params: Value = serde_json::from_str(command.get::<&str>("params").unwrap()).unwrap();
@@ -536,4 +517,31 @@ fn snapsrc_follows_and_controls_a_session() {
 
     receiver.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
+}
+
+/// The next `snapcast-stream-control` message (at most 10 s), skipping the
+/// sink's other element messages (its listener counts).
+trait StreamControl {
+    fn stream_control(&self) -> gst::Message;
+}
+
+impl StreamControl for gst::Bus {
+    fn stream_control(&self) -> gst::Message {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let message = self
+                .timed_pop_filtered(
+                    gst::ClockTime::from_nseconds(u64::try_from(left.as_nanos()).unwrap_or(0)),
+                    &[gst::MessageType::Element],
+                )
+                .expect("no snapcast-stream-control message");
+            if message
+                .structure()
+                .is_some_and(|s| s.name() == "snapcast-stream-control")
+            {
+                return message;
+            }
+        }
+    }
 }

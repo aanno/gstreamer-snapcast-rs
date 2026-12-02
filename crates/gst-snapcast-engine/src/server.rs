@@ -18,6 +18,15 @@
 //! is removed (groups playing it are left without a stream) and a new one is
 //! added.
 //!
+//! # Listeners
+//!
+//! [`StreamHandle::on_listeners`] reports how many connected clients are in a
+//! group that plays the stream, whenever that number changes: an application can
+//! pause a stream nobody hears (the DLNA PoC's sessions do, `docs/session-sender.md`).
+//! A task per server counts them from the server's status after each event that
+//! may change them (a client connects or leaves, a group changes its stream or its
+//! clients), and every [`LISTENER_POLL`] in case an event was dropped.
+//!
 //! # Control API (feature `control`)
 //!
 //! With [`ServerOptions::control`], the server also serves the Snapcast JSON-RPC
@@ -263,9 +272,26 @@ pub struct StreamCommand {
 
 /// Receives the commands for one stream; runs on the engine runtime, so it must
 /// not block.
-type CommandHandler = Arc<dyn Fn(StreamCommand) + Send + Sync>;
+pub(crate) type CommandHandler = Arc<dyn Fn(StreamCommand) + Send + Sync>;
 /// Command handlers by stream name.
 type CommandHandlers = Arc<Mutex<HashMap<String, CommandHandler>>>;
+
+/// Receives a stream's listener count; runs on the engine runtime (or a shared
+/// stream's reader thread), so it must not block.
+pub(crate) type ListenerHandler = Arc<dyn Fn(u32) + Send + Sync>;
+
+/// How often the listeners are counted without an event (the server drops events
+/// when its event queue is full).
+pub const LISTENER_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The streams whose listeners someone wants to know, by name, with the count each
+/// handler was told last.
+#[derive(Default)]
+struct ListenerWatch {
+    handlers: Mutex<HashMap<String, (ListenerHandler, Option<u32>)>>,
+    /// Count again (an event, or a new handler).
+    changed: tokio::sync::Notify,
+}
 
 /// Per-stream options.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,6 +333,8 @@ struct ServerEntry {
     tasks: Vec<tokio::task::AbortHandle>,
     /// Where `Stream.Control` commands go.
     handlers: CommandHandlers,
+    /// Who wants to know the streams' listeners.
+    listeners: Arc<ListenerWatch>,
 }
 
 impl ServerEntry {
@@ -380,6 +408,12 @@ struct EmbeddedStream {
 impl Drop for EmbeddedStream {
     fn drop(&mut self) {
         self.server.handlers.lock().unwrap().remove(&self.name);
+        self.server
+            .listeners
+            .handlers
+            .lock()
+            .unwrap()
+            .remove(&self.name);
         let token = RELEASES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         match self.server.streams.lock().unwrap().get_mut(&self.name) {
             Some(slot) => {
@@ -516,6 +550,27 @@ impl StreamHandle {
             }
             #[cfg(all(feature = "shared", unix))]
             Backend::Shared(shared) => shared.on_command(Arc::new(handler)),
+        }
+    }
+
+    /// Call `handler` with the number of listeners of this stream: connected
+    /// clients in a group that plays it. First soon after this call, then whenever
+    /// the number changes (replaces a previous handler; removed when the handle is
+    /// dropped). It runs on an engine thread and must not block. Shared: the daemon
+    /// counts and sends the changes.
+    pub fn on_listeners(&self, handler: impl Fn(u32) + Send + Sync + 'static) {
+        match &self.backend {
+            Backend::Embedded(e) => {
+                let watch = &e.server.listeners;
+                watch
+                    .handlers
+                    .lock()
+                    .unwrap()
+                    .insert(self.name.clone(), (Arc::new(handler), None));
+                watch.changed.notify_one();
+            }
+            #[cfg(all(feature = "shared", unix))]
+            Backend::Shared(shared) => shared.on_listeners(Arc::new(handler)),
         }
     }
 
@@ -786,7 +841,6 @@ fn start_server(
         }
         .instrument(span.clone()),
     );
-    #[cfg_attr(not(feature = "control"), allow(unused_mut))]
     let mut tasks = Vec::new();
     #[cfg(feature = "control")]
     let control_ports = control.ports();
@@ -806,7 +860,14 @@ fn start_server(
     };
     // The event channel is bounded; drain it so the server never stalls.
     let handlers = CommandHandlers::default();
-    rt.spawn(drain_events(events, Arc::clone(&handlers)).instrument(span.clone()));
+    let listeners = Arc::new(ListenerWatch::default());
+    rt.spawn(
+        drain_events(events, Arc::clone(&handlers), Arc::clone(&listeners))
+            .instrument(span.clone()),
+    );
+    let counter =
+        rt.spawn(count_listeners(cmd_tx.clone(), Arc::clone(&listeners)).instrument(span.clone()));
+    tasks.push(counter.abort_handle());
 
     let mut streams = HashMap::new();
     streams.insert(
@@ -842,14 +903,30 @@ fn start_server(
         control_ports,
         tasks,
         handlers,
+        listeners,
     }))
 }
 
-/// Logs the server's events until it stops, and hands `Stream.Control` commands
-/// to the handler of their stream.
-async fn drain_events(mut events: mpsc::Receiver<ServerEvent>, handlers: CommandHandlers) {
+/// Logs the server's events until it stops, hands `Stream.Control` commands to
+/// the handler of their stream, and has the listeners counted again when they may
+/// have changed.
+async fn drain_events(
+    mut events: mpsc::Receiver<ServerEvent>,
+    handlers: CommandHandlers,
+    listeners: Arc<ListenerWatch>,
+) {
     while let Some(event) = events.recv().await {
         tracing::debug!(?event, "Snapcast server event");
+        if matches!(
+            event,
+            ServerEvent::ClientConnected { .. }
+                | ServerEvent::ClientDisconnected { .. }
+                | ServerEvent::GroupStreamChanged { .. }
+                | ServerEvent::StateChanged(_)
+                | ServerEvent::ServerUpdated
+        ) {
+            listeners.changed.notify_one();
+        }
         if let ServerEvent::StreamControl {
             stream_id,
             command,
@@ -867,6 +944,59 @@ async fn drain_events(mut events: mpsc::Receiver<ServerEvent>, handlers: Command
             }
         }
     }
+}
+
+/// Count the listeners of the watched streams after each change (and every
+/// [`LISTENER_POLL`]), and tell the handlers whose count changed. Runs until the
+/// server stops (it is one of the server's tasks).
+async fn count_listeners(cmd_tx: mpsc::Sender<ServerCommand>, watch: Arc<ListenerWatch>) {
+    loop {
+        let _ = tokio::time::timeout(LISTENER_POLL, watch.changed.notified()).await;
+        if watch.handlers.lock().unwrap().is_empty() {
+            continue;
+        }
+        let (response_tx, response_rx) = oneshot::channel();
+        if cmd_tx
+            .send(ServerCommand::GetStatus { response_tx })
+            .await
+            .is_err()
+        {
+            return;
+        }
+        let Ok(Ok(status)) = tokio::time::timeout(LISTENER_POLL, response_rx).await else {
+            continue;
+        };
+        let counts = listener_counts(&status.server);
+        let changed: Vec<(ListenerHandler, u32, String)> = watch
+            .handlers
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .filter_map(|(name, (handler, last))| {
+                let count = counts.get(name.as_str()).copied().unwrap_or(0);
+                (*last != Some(count)).then(|| {
+                    *last = Some(count);
+                    (Arc::clone(handler), count, name.clone())
+                })
+            })
+            .collect();
+        // Outside the lock: a handler may take a while.
+        for (handler, count, stream) in changed {
+            tracing::debug!(stream, count, "Stream listeners");
+            handler(count);
+        }
+    }
+}
+
+/// Connected clients per stream, counted over the groups that play it.
+fn listener_counts(server: &snapcast_server::status::Server) -> HashMap<&str, u32> {
+    let mut counts = HashMap::new();
+    for group in &server.groups {
+        let connected = group.clients.iter().filter(|c| c.connected).count();
+        *counts.entry(group.stream_id.as_str()).or_insert(0) +=
+            u32::try_from(connected).unwrap_or(u32::MAX);
+    }
+    counts
 }
 
 /// Bound, not yet served control listeners.
@@ -1008,6 +1138,32 @@ mod tests {
             },
             log_id: String::new(),
         }
+    }
+
+    #[test]
+    fn listeners_are_connected_clients_in_groups_playing_the_stream() {
+        use snapcast_server::status::{Client, Group, Server};
+        let client = |connected| Client {
+            connected,
+            ..Client::default()
+        };
+        let group = |stream: &str, clients| Group {
+            stream_id: stream.into(),
+            clients,
+            ..Group::default()
+        };
+        let server = Server {
+            groups: vec![
+                group("a", vec![client(true), client(false)]),
+                group("a", vec![client(true)]),
+                group("b", vec![client(false)]),
+            ],
+            ..Server::default()
+        };
+        let counts = listener_counts(&server);
+        assert_eq!(counts.get("a"), Some(&2));
+        assert_eq!(counts.get("b"), Some(&0));
+        assert_eq!(counts.get("c"), None);
     }
 
     #[test]

@@ -122,6 +122,7 @@ fn modes_choose_between_the_shared_server_and_an_embedded_one() {
     b.set_state(gst::State::Null).unwrap();
 
     tags_and_commands_pass_through_the_daemon();
+    listeners_reach_the_bus_through_the_daemon();
     let _ = std::fs::remove_dir_all(&runtime_dir);
 }
 
@@ -185,17 +186,50 @@ fn tags_and_commands_pass_through_the_daemon() {
         control,
         r#"{"jsonrpc":"2.0","id":2,"method":"Stream.Control","params":{"id":"tagged","command":"next","params":{}}}"#,
     );
-    let msg = pipeline
-        .bus()
-        .unwrap()
-        .timed_pop_filtered(
-            gst::ClockTime::from_seconds(5),
-            &[gst::MessageType::Element],
-        )
-        .expect("the command as an element message");
+    let msg = next_element(&pipeline, "snapcast-stream-control");
     let structure = msg.structure().unwrap();
     assert_eq!(structure.name(), "snapcast-stream-control");
     assert_eq!(structure.get::<&str>("command").unwrap(), "next");
     assert_eq!(structure.get::<&str>("stream").unwrap(), "tagged");
+    pipeline.set_state(gst::State::Null).unwrap();
+}
+
+/// The next element message `name` on `pipeline`'s bus (others are skipped).
+fn next_element(pipeline: &gst::Element, name: &str) -> gst::Message {
+    let bus = pipeline.bus().unwrap();
+    loop {
+        let msg = bus
+            .timed_pop_filtered(
+                gst::ClockTime::from_seconds(10),
+                &[gst::MessageType::Element],
+            )
+            .unwrap_or_else(|| panic!("no {name} message"));
+        if msg.structure().is_some_and(|s| s.name() == name) {
+            return msg;
+        }
+    }
+}
+
+/// The next `snapcast-stream-listeners` count on `pipeline`'s bus.
+fn next_listeners(pipeline: &gst::Element) -> u32 {
+    let msg = next_element(pipeline, "snapcast-stream-listeners");
+    msg.structure().unwrap().get::<u32>("listeners").unwrap()
+}
+
+/// The stream's listeners, counted in the daemon, arrive as element messages.
+fn listeners_reach_the_bus_through_the_daemon() {
+    let port = free_port();
+    let pipeline = launch(port, "solo", "shared");
+    assert_eq!(play(&pipeline), "shared");
+    assert_eq!(next_listeners(&pipeline), 0);
+    let player = client::connect(&client::ClientOptions {
+        port,
+        host_id: "snapsink-listeners-test".into(),
+        ..client::ClientOptions::default()
+    })
+    .unwrap();
+    assert_eq!(next_listeners(&pipeline), 1);
+    drop(player);
+    assert_eq!(next_listeners(&pipeline), 0);
     pipeline.set_state(gst::State::Null).unwrap();
 }

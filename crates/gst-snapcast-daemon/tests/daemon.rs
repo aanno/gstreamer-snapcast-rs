@@ -88,6 +88,18 @@ impl Sender {
         stream: &str,
         control_tcp_port: Option<u16>,
     ) -> (Self, Message) {
+        Self::acquire_full(socket, port, stream, control_tcp_port, false)
+    }
+
+    /// As [`Self::acquire_with_control`]; `listeners`: ask for the stream's
+    /// listener counts.
+    fn acquire_full(
+        socket: &PathBuf,
+        port: u16,
+        stream: &str,
+        control_tcp_port: Option<u16>,
+        listeners: bool,
+    ) -> (Self, Message) {
         let mut sender = Self::connect(socket);
         assert!(matches!(
             sender.hello(PROTOCOL_VERSION),
@@ -110,6 +122,7 @@ impl Sender {
                 channels: 2,
                 log_id: format!("test-{stream}"),
             },
+            listeners,
         }));
         let answer = sender.recv();
         (sender, answer)
@@ -369,4 +382,31 @@ fn properties_reach_controllers_and_commands_reach_the_sender() {
             params_json: "{}".into(),
         })
     );
+}
+
+/// A sender that asks for them gets the stream's listener counts: 0, then 1
+/// while a client plays the stream, then 0 again.
+#[test]
+fn listeners_reach_the_sender_that_asks_for_them() {
+    let socket = start_daemon();
+    let (mut sender, answer) = Sender::acquire_full(&socket, 0, "heard", None, true);
+    let port = acquired(answer).port;
+    let mut expect = |count: u32| {
+        assert_eq!(
+            sender.recv(),
+            Message::Listeners(ipc::Listeners { count }),
+            "listeners"
+        );
+    };
+    expect(0);
+    let player = client::connect(&client::ClientOptions {
+        port,
+        host_id: "daemon-listeners-test".into(),
+        log_id: "test-client".into(),
+        ..client::ClientOptions::default()
+    })
+    .unwrap();
+    expect(1);
+    drop(player);
+    expect(0);
 }

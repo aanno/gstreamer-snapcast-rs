@@ -4,7 +4,9 @@
 //! Unix socket ([`socket_path`]), says [`Hello`], acquires one stream
 //! ([`Acquire`]), then sends [`Message::Pcm`] frames and, when they change, the
 //! stream's [`Properties`]. The daemon sends the [`Command`]s that controllers
-//! address to the stream. Closing the connection releases the stream.
+//! address to the stream, and, if [`Acquire::listeners`] asks for them, the
+//! stream's [`Listeners`] whenever their number changes. Closing the connection
+//! releases the stream.
 //!
 //! A media server asks for a session instead (after [`Hello`]): [`OpenSession`]
 //! makes the daemon start a session helper (`gst-snapcast-session`) that plays a
@@ -34,7 +36,9 @@ use serde::{Deserialize, Serialize};
 
 /// Version of this protocol; [`Hello`] and [`Welcome`] carry it. Additions that an
 /// older peer refuses cleanly (a new first request, answered with
-/// [`ErrorKind::Protocol`]) keep the version: [`OpenSession`] came with version 2.
+/// [`ErrorKind::Protocol`]) or that only a peer which asks for them gets keep the
+/// version: [`OpenSession`] came with version 2, and so did [`Listeners`] (an
+/// older daemon ignores [`Acquire::listeners`] and never sends them).
 pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Largest payload of a frame. A PCM frame of 100 ms at 192 kHz, 32 bit, 8 channels
@@ -147,6 +151,10 @@ pub struct Acquire {
     pub server: ServerSettings,
     /// The stream.
     pub stream: StreamSettings,
+    /// Send [`Listeners`] for the stream. Absent from older senders, which don't
+    /// know the frame.
+    #[serde(default)]
+    pub listeners: bool,
 }
 
 /// The daemon acquired the stream.
@@ -267,6 +275,14 @@ pub struct Command {
     pub params_json: String,
 }
 
+/// The stream's listeners: connected clients in a group that plays it (see
+/// `server::StreamHandle::on_listeners`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listeners {
+    /// How many.
+    pub count: u32,
+}
+
 /// A message of the protocol.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
@@ -285,6 +301,9 @@ pub enum Message {
     Properties(Properties),
     /// Daemon → sender, after `Acquired`: a controller's command for the stream.
     Command(Command),
+    /// Daemon → sender, after `Acquired` (if asked for): the stream's listeners
+    /// changed.
+    Listeners(Listeners),
     /// Media server → daemon, after `Welcome` (instead of `Acquire`).
     OpenSession(OpenSession),
     /// Daemon → media server, answer to `OpenSession`.
@@ -308,6 +327,7 @@ const PROPERTIES: u8 = 7;
 const COMMAND: u8 = 8;
 const OPEN_SESSION: u8 = 9;
 const SESSION_OPENED: u8 = 10;
+const LISTENERS: u8 = 11;
 
 fn json<T: serde::de::DeserializeOwned>(payload: &[u8]) -> io::Result<T> {
     serde_json::from_slice(payload).map_err(io::Error::from)
@@ -329,6 +349,7 @@ pub fn write_message(w: &mut impl Write, message: &Message) -> io::Result<()> {
         Message::Command(m) => (COMMAND, serde_json::to_vec(m)?),
         Message::OpenSession(m) => (OPEN_SESSION, serde_json::to_vec(m)?),
         Message::SessionOpened(m) => (SESSION_OPENED, serde_json::to_vec(m)?),
+        Message::Listeners(m) => (LISTENERS, serde_json::to_vec(m)?),
         Message::Pcm {
             timestamp_usec,
             data,
@@ -381,6 +402,7 @@ pub fn read_message(r: &mut impl Read) -> io::Result<Option<Message>> {
         COMMAND => Message::Command(json(&payload)?),
         OPEN_SESSION => Message::OpenSession(json(&payload)?),
         SESSION_OPENED => Message::SessionOpened(json(&payload)?),
+        LISTENERS => Message::Listeners(json(&payload)?),
         PCM => {
             let Some((timestamp, data)) = payload.split_first_chunk::<8>() else {
                 return Err(invalid("PCM frame without timestamp"));
@@ -610,6 +632,7 @@ mod tests {
         round_trip(Message::Acquire(Acquire {
             server: server.clone(),
             stream,
+            listeners: true,
         }));
         round_trip(Message::Acquired(Acquired {
             port: 1704,
@@ -646,6 +669,7 @@ mod tests {
             command: "seek".into(),
             params_json: r#"{"offset":30}"#.into(),
         }));
+        round_trip(Message::Listeners(Listeners { count: 2 }));
         round_trip(Message::Pcm {
             timestamp_usec: -5,
             data: vec![1, 2, 3, 4],
@@ -654,6 +678,20 @@ mod tests {
             timestamp_usec: i64::MAX,
             data: Vec::new(),
         });
+    }
+
+    #[test]
+    fn an_older_senders_acquire_asks_for_no_listeners() {
+        let (server, stream) = settings();
+        let mut json = serde_json::to_value(Acquire {
+            server,
+            stream,
+            listeners: true,
+        })
+        .unwrap();
+        json.as_object_mut().unwrap().remove("listeners");
+        let acquire: Acquire = serde_json::from_value(json).unwrap();
+        assert!(!acquire.listeners);
     }
 
     #[test]

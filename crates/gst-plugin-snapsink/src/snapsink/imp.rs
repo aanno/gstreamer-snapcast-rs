@@ -756,6 +756,23 @@ impl BaseSinkImpl for SnapSink {
                     .build(),
             );
         });
+        let element = self.obj().downgrade();
+        let stream_name = settings.stream.clone();
+        stream.on_listeners(move |count| {
+            let Some(element) = element.upgrade() else {
+                return;
+            };
+            gst::info!(CAT, obj = element, "Stream listeners: {count}");
+            let structure = gst::Structure::builder("snapcast-stream-listeners")
+                .field("stream", &stream_name)
+                .field("listeners", count)
+                .build();
+            let _ = element.post_message(
+                gst::message::Element::builder(structure)
+                    .src(&element)
+                    .build(),
+            );
+        });
         if let Some(reason) = stream.fallback_reason() {
             // mode=auto without the daemon: say so where users look (gst-launch
             // prints it; applications see a WARNING message), not only in the

@@ -233,6 +233,7 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
     let Acquire {
         server: server_settings,
         stream: stream_settings,
+        listeners: wants_listeners,
     } = match ipc::read_message(&mut reader)? {
         Some(Message::Acquire(acquire)) => acquire,
         Some(Message::OpenSession(request)) => {
@@ -295,6 +296,13 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
         tracing::debug!(command = %command.command, "Stream command for the sender");
         let _ = commands.send(Message::Command((&command).into()));
     });
+    if wants_listeners {
+        let listeners = outgoing.clone();
+        handle.on_listeners(move |count| {
+            tracing::info!(count, "Stream listeners");
+            let _ = listeners.send(Message::Listeners(ipc::Listeners { count }));
+        });
+    }
 
     let result = loop {
         match ipc::read_message(&mut reader) {
