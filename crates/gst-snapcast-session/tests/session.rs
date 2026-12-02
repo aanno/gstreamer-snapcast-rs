@@ -173,6 +173,9 @@ fn speaks_the_line_protocol_and_ends_with_its_stdin() {
             &control_arg,
             "--idle-exit",
             "1",
+            // Nobody listens here: played to its end only if that doesn't count.
+            "--unheard-pause",
+            "0",
             wav_arg,
             "s2",
         ],
@@ -183,6 +186,38 @@ fn speaks_the_line_protocol_and_ends_with_its_stdin() {
     assert_eq!(lines.next().as_deref(), Some("ended"));
     assert_eq!(lines.next().as_deref(), Some("closing idle"));
     assert_eq!(wait(&mut child), 0);
+
+    // Playing to nobody: unheard after --unheard-pause, paused, then closing idle
+    // after --idle-exit (not --pause-exit), long before the end of the file.
+    let long = runtime_dir.join("long.wav");
+    write_wav(&long, 30);
+    let started = std::time::Instant::now();
+    let mut child = spawn(
+        &runtime_dir,
+        &[
+            "--port",
+            &port_arg,
+            "--control-port",
+            &control_arg,
+            "--unheard-pause",
+            "1",
+            "--idle-exit",
+            "1",
+            long.to_str().unwrap(),
+            "s3",
+        ],
+    );
+    let lines = Lines::new(child.stdout.take().unwrap());
+    assert_eq!(lines.next().as_deref(), Some("snapcast-session 1"));
+    assert_eq!(lines.next().as_deref(), Some("ready s3"));
+    assert_eq!(lines.next().as_deref(), Some("unheard"));
+    assert_eq!(lines.next().as_deref(), Some("closing idle"));
+    assert_eq!(wait(&mut child), 0);
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
 
     let _ = std::fs::remove_dir_all(&runtime_dir);
 }

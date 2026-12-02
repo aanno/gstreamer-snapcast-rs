@@ -6,7 +6,8 @@
 //!
 //! ```text
 //! gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS]
-//!     [--port PORT] [--control-port PORT] <file or URI> [stream]
+//!     [--unheard-pause SECS] [--port PORT] [--control-port PORT]
+//!     <file or URI> [stream]
 //! ```
 //!
 //! # Line protocol, version 1
@@ -17,6 +18,8 @@
 //! - `snapcast-session 1`: always the first line;
 //! - `ready <stream>`: the stream exists on the server (renderers may join it);
 //! - `ended`: the end of the file; the session is stopped, `play` starts it again;
+//! - `unheard`: nobody has listened for `--unheard-pause`; the session is paused,
+//!   and its idle time (`--idle-exit`, not `--pause-exit`) runs;
 //! - `closing <reason>`: a normal exit follows (`idle`, `paused`, `stdin`);
 //! - `error <text>`: a failure; exit status 1 follows (2 for bad arguments).
 //!
@@ -39,12 +42,16 @@ const DEFAULT_IDLE_EXIT: Duration = Duration::from_secs(120);
 /// The default of `--pause-exit` (the user, 2026-11-29: about 30 minutes).
 const DEFAULT_PAUSE_EXIT: Duration = Duration::from_secs(30 * 60);
 
+/// The default of `--unheard-pause` (the user, 2026-12-02): covers a room that
+/// reconnects, or drops out for a moment at a track change.
+const DEFAULT_UNHEARD_PAUSE: Duration = Duration::from_secs(5);
+
 /// The structure of the bus message posted when stdin closes.
 const STDIN_CLOSED: &str = "gst-snapcast-session-stdin-closed";
 
 const USAGE: &str = "usage: gst-snapcast-session [--paused] [--idle-exit SECS] \
-                     [--pause-exit SECS] [--port PORT] [--control-port PORT] \
-                     <file or URI> [stream]";
+                     [--pause-exit SECS] [--unheard-pause SECS] [--port PORT] \
+                     [--control-port PORT] <file or URI> [stream]";
 
 /// Set when a protocol line couldn't be written: the reader is gone.
 static OUTPUT_GONE: AtomicBool = AtomicBool::new(false);
@@ -83,6 +90,8 @@ struct Options {
     /// `None`: never exit for idling (`--idle-exit 0`).
     idle_exit: Option<Duration>,
     pause_exit: Duration,
+    /// `None`: play on when nobody listens (`--unheard-pause 0`).
+    unheard_pause: Option<Duration>,
 }
 
 /// What the command line asks for.
@@ -108,6 +117,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
     let mut paused = false;
     let mut idle_exit = Some(DEFAULT_IDLE_EXIT);
     let mut pause_exit = DEFAULT_PAUSE_EXIT;
+    let mut unheard_pause = Some(DEFAULT_UNHEARD_PAUSE);
     let (mut port_opt, mut control_opt) = (None, None);
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -120,6 +130,10 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
                 idle_exit = Some(secs(args.next(), "--idle-exit")?).filter(|d| !d.is_zero());
             }
             "--pause-exit" => pause_exit = secs(args.next(), "--pause-exit")?,
+            "--unheard-pause" => {
+                unheard_pause =
+                    Some(secs(args.next(), "--unheard-pause")?).filter(|d| !d.is_zero());
+            }
             a if a.starts_with("--") => return Err(format!("unknown option {a}")),
             _ => positional.push(arg),
         }
@@ -139,6 +153,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
         paused,
         idle_exit,
         pause_exit,
+        unheard_pause,
     }))
 }
 
@@ -255,19 +270,37 @@ fn main() {
     let mut ended = false;
     let mut played = false;
     let mut last_played = Instant::now();
+    // Since when nobody listens (snapsink's listener counts), and whether that
+    // lasted --unheard-pause: then the session is paused and only idles.
+    let mut nobody_since: Option<Instant> = None;
+    let mut unheard = false;
     let status = loop {
         if OUTPUT_GONE.load(Ordering::Relaxed) {
             note!("stdout closed: the parent is gone, closing the session");
             break 0;
         }
         let (_, state, _) = pipeline.state(gst::ClockTime::ZERO);
-        if state == gst::State::Playing && !ended {
+        if let (Some(grace), Some(since)) = (o.unheard_pause, nobody_since)
+            && played
+            && !ended
+            && !unheard
+            && since.elapsed() >= grace
+        {
+            note!("nobody has listened for {grace:?}: the session pauses and idles");
+            emit("unheard");
+            unheard = true;
+            if state == gst::State::Playing {
+                let _ = pipeline.set_state(gst::State::Paused);
+                last_played = Instant::now();
+            }
+        }
+        if state == gst::State::Playing && !ended && !unheard {
             played = true;
             last_played = Instant::now();
         } else if let Some(idle) = o.idle_exit {
             // Paused after playing: the listener may come back (--pause-exit).
-            // Ended or never started: --idle-exit.
-            let paused = played && !ended && !o.pause_exit.is_zero();
+            // Ended, never started, or nobody listens: --idle-exit.
+            let paused = played && !ended && !unheard && !o.pause_exit.is_zero();
             let limit = if paused { o.pause_exit.max(idle) } else { idle };
             if last_played.elapsed() >= limit {
                 note!("the session hasn't played for {limit:?}, closing it");
@@ -307,12 +340,25 @@ fn main() {
                 break 0;
             }
             gst::MessageView::Element(e) => {
-                let Some(s) = e
-                    .structure()
-                    .filter(|s| s.name() == "snapcast-stream-control")
-                else {
+                let Some(s) = e.structure() else {
                     continue;
                 };
+                if s.name() == "snapcast-stream-listeners" {
+                    let count = s.get::<u32>("listeners").unwrap_or_default();
+                    note!("listeners: {count}");
+                    if count == 0 {
+                        nobody_since.get_or_insert_with(Instant::now);
+                    } else {
+                        nobody_since = None;
+                        if std::mem::take(&mut unheard) {
+                            note!("a listener is back: a pause counts as a pause again");
+                        }
+                    }
+                    continue;
+                }
+                if s.name() != "snapcast-stream-control" {
+                    continue;
+                }
                 let command = s.get::<&str>("command").unwrap_or_default();
                 let params: serde_json::Value =
                     serde_json::from_str(s.get::<&str>("params").unwrap_or("null"))
@@ -326,6 +372,12 @@ fn main() {
                 let (_, state, _) = pipeline.state(gst::ClockTime::from_mseconds(100));
                 match command {
                     "play" => {
+                        // Someone wants it played: the session is heard again (and
+                        // the time without listeners starts anew).
+                        unheard = false;
+                        if nobody_since.is_some() {
+                            nobody_since = Some(Instant::now());
+                        }
                         if std::mem::take(&mut ended) {
                             seek_to(&pipeline, 0.0);
                         }
@@ -390,6 +442,7 @@ mod tests {
                 paused: true,
                 idle_exit: Some(DEFAULT_IDLE_EXIT),
                 pause_exit: DEFAULT_PAUSE_EXIT,
+                unheard_pause: Some(DEFAULT_UNHEARD_PAUSE),
             }
         );
     }
@@ -403,6 +456,8 @@ mod tests {
             "0",
             "--pause-exit",
             "5",
+            "--unheard-pause",
+            "0",
             "a.flac",
         ]) else {
             panic!()
@@ -412,6 +467,7 @@ mod tests {
             (2000, 2001, "default")
         );
         assert_eq!((o.idle_exit, o.pause_exit), (None, Duration::from_secs(5)));
+        assert_eq!(o.unheard_pause, None);
     }
 
     #[test]
