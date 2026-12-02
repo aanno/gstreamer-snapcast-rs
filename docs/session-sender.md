@@ -84,7 +84,10 @@ section). The contract, in `dlna/dms/dlna/dms/snapcast_feeder.go` (`ProcessFeede
    helper. The daemon removes the released stream 60 s later (stream linger).
 6. **If dms ends first:** dms holds each helper's stdin open and never writes to it.
    When dms exits (or crashes), the kernel closes those pipes, and every helper
-   prints `closing stdin` and ends. Before 2026-12-02, helpers ended only at their
+   ends (it logs `closing stdin` if anyone still reads). The first host run
+   (2026-12-02) found helpers outliving dms: with dms gone, stderr was closed too,
+   and the helper's next log line panicked and hung it. Fixed the same day: writes
+   to stderr and stdout never fail the helper; a test closes all three pipes. Before 2026-12-02, helpers ended only at their
    idle time or at a write to their closed output.
 
 ### The line protocol, version 1

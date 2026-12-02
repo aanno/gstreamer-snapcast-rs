@@ -25,6 +25,7 @@
 //! parent is gone), the session ends. A closed stdout ends it too.
 
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gst::prelude::*;
@@ -45,12 +46,25 @@ const USAGE: &str = "usage: gst-snapcast-session [--paused] [--idle-exit SECS] \
                      [--pause-exit SECS] [--port PORT] [--control-port PORT] \
                      <file or URI> [stream]";
 
-/// One protocol line on stdout. If stdout is closed, the reader is gone: exit.
+/// Set when a protocol line couldn't be written: the reader is gone.
+static OUTPUT_GONE: AtomicBool = AtomicBool::new(false);
+
+/// One protocol line on stdout. If stdout is closed, the reader is gone; the
+/// main loop then ends the session, with the pipeline set to NULL first.
 fn emit(line: &str) {
     let mut out = std::io::stdout().lock();
     if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
-        std::process::exit(1);
+        OUTPUT_GONE.store(true, Ordering::Relaxed);
     }
+}
+
+/// A line of free text on stderr. Never fails: `eprintln!` panics once the parent
+/// (the reader) is gone, and that panic hung the helper instead of ending it (host
+/// DLNA run, 2026-12-02: helpers outlived dms).
+macro_rules! note {
+    ($($arg:tt)*) => {{
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
 }
 
 /// An `error` line, then exit with `code`.
@@ -141,12 +155,12 @@ fn uri_of(arg: &str) -> String {
 
 fn seek_to(pipeline: &gst::Element, secs: f64) {
     let target = gst::ClockTime::from_nseconds((secs.max(0.0) * 1e9) as u64);
-    eprintln!("seek to {target}");
+    note!("seek to {target}");
     if pipeline
         .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, target)
         .is_err()
     {
-        eprintln!("seek to {target} failed");
+        note!("seek to {target} failed");
     }
 }
 
@@ -173,11 +187,11 @@ fn main() {
     let o = match parse(std::env::args().skip(1)) {
         Ok(Command::Run(o)) => o,
         Ok(Command::Help) => {
-            eprintln!("{USAGE}");
+            note!("{USAGE}");
             std::process::exit(0);
         }
         Err(e) => {
-            eprintln!("{USAGE}");
+            note!("{USAGE}");
             fail(2, &e);
         }
     };
@@ -215,11 +229,11 @@ fn main() {
         {
             match message.view() {
                 gst::MessageView::Error(e) => {
-                    eprintln!("error: {} ({:?})", e.error(), e.debug());
+                    note!("error: {} ({:?})", e.error(), e.debug());
                     reason = format!("{reason}: {}", e.error());
                 }
                 gst::MessageView::Warning(w) => {
-                    eprintln!("warning: {} ({:?})", w.error(), w.debug())
+                    note!("warning: {} ({:?})", w.error(), w.debug())
                 }
                 _ => {}
             }
@@ -228,7 +242,7 @@ fn main() {
         fail(1, &reason);
     }
     emit(&format!("ready {}", o.stream));
-    eprintln!(
+    note!(
         "session {} on port {} (control {}): {}, {}",
         o.stream,
         o.port,
@@ -242,6 +256,10 @@ fn main() {
     let mut played = false;
     let mut last_played = Instant::now();
     let status = loop {
+        if OUTPUT_GONE.load(Ordering::Relaxed) {
+            note!("stdout closed: the parent is gone, closing the session");
+            break 0;
+        }
         let (_, state, _) = pipeline.state(gst::ClockTime::ZERO);
         if state == gst::State::Playing && !ended {
             played = true;
@@ -252,7 +270,7 @@ fn main() {
             let paused = played && !ended && !o.pause_exit.is_zero();
             let limit = if paused { o.pause_exit.max(idle) } else { idle };
             if last_played.elapsed() >= limit {
-                eprintln!("the session hasn't played for {limit:?}, closing it");
+                note!("the session hasn't played for {limit:?}, closing it");
                 emit(if paused {
                     "closing paused"
                 } else {
@@ -266,12 +284,12 @@ fn main() {
         };
         match message.view() {
             gst::MessageView::Eos(_) => {
-                eprintln!("end of the track: the session is stopped (play starts it again)");
+                note!("end of the track: the session is stopped (play starts it again)");
                 emit("ended");
                 ended = true;
             }
             gst::MessageView::Error(e) => {
-                eprintln!("error: {} ({:?})", e.error(), e.debug());
+                note!("error: {} ({:?})", e.error(), e.debug());
                 emit(&format!(
                     "error {}",
                     e.error().to_string().replace('\n', " ")
@@ -279,12 +297,12 @@ fn main() {
                 break 1;
             }
             gst::MessageView::Warning(w) => {
-                eprintln!("warning: {} ({:?})", w.error(), w.debug());
+                note!("warning: {} ({:?})", w.error(), w.debug());
             }
             gst::MessageView::Application(a)
                 if a.structure().is_some_and(|s| s.name() == STDIN_CLOSED) =>
             {
-                eprintln!("stdin closed: the parent is gone, closing the session");
+                note!("stdin closed: the parent is gone, closing the session");
                 emit("closing stdin");
                 break 0;
             }
@@ -301,9 +319,9 @@ fn main() {
                         .unwrap_or_default();
                 // `params` is null for commands without parameters (play, pause).
                 if params.is_null() {
-                    eprintln!("command {command}");
+                    note!("command {command}");
                 } else {
-                    eprintln!("command {command} {params}");
+                    note!("command {command} {params}");
                 }
                 let (_, state, _) = pipeline.state(gst::ClockTime::from_mseconds(100));
                 match command {
@@ -339,7 +357,7 @@ fn main() {
                             .map_or(0.0, |t| t.nseconds() as f64 / 1e9);
                         seek_to(&pipeline, now + params["offset"].as_f64().unwrap_or(0.0));
                     }
-                    other => eprintln!("(ignored: {other})"),
+                    other => note!("(ignored: {other})"),
                 }
             }
             _ => {}

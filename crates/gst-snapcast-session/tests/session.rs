@@ -141,6 +141,28 @@ fn speaks_the_line_protocol_and_ends_with_its_stdin() {
     assert_eq!(lines.next().as_deref(), Some("closing stdin"));
     assert_eq!(wait(&mut child), 0);
 
+    // The parent dies: stdin, stdout and stderr close at once. The helper must
+    // still end (a panic on the closed stderr hung it, 2026-12-02).
+    let mut child = Command::new(TOOL)
+        .args(args)
+        .env("XDG_RUNTIME_DIR", &runtime_dir)
+        .env("GST_SNAPCAST_DAEMON", "/nonexistent/gst-snapcast-daemon")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    for expected in ["snapcast-session 1", "ready s1"] {
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        assert_eq!(line.trim_end(), expected);
+    }
+    drop(child.stderr.take());
+    drop(stdout);
+    drop(child.stdin.take());
+    assert_eq!(wait(&mut child), 0);
+
     // Played to its end: ended, then closing idle after --idle-exit.
     let mut child = spawn(
         &runtime_dir,

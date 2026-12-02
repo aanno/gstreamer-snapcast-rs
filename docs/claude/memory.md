@@ -471,8 +471,12 @@ alternatives, then the user's own commit message and MR.
    chose a crate of its own, the shared server only with dms's values as defaults,
    stdout for a versioned line protocol and stderr for the log, and dms following:
    dms `d408e6c`, the default feeder when on `PATH`). Checked in the devcontainer
-   (its test against an in-process daemon, dms's tests); **not yet on the host**
-   (a DLNA run with `make install` and dms without `-snapcastFeeder`). Next: point 3
+   (its test against an in-process daemon, dms's tests). **Host run 2026-12-02**
+   (the standard test-term scripts, BubbleUPnP on both rooms, three tracks):
+   sessions opened (`ready` within the second), the second room joined, play,
+   pause, seeks and `ended` worked; **found:** the helpers outlived dms (a panic on
+   the closed stderr hung them), fixed the same day, to re-check on the host,
+   with the "no configuration" run (dms without `-snapcastFeeder`). Next: point 3
    (the daemon owns the sessions; way a, the daemon supervises helpers, first).
 2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
