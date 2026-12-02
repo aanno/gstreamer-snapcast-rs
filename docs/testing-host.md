@@ -91,7 +91,6 @@ gst-snapcast-daemon --grace-secs 86400 --stream-linger-secs 60 --log target/dlna
 MUSIC=~/Music
 target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
     -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-    -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session" \
     2>&1 | tee target/dlna-logs/dms.log
 
 # terminals 2 and 3: the rooms, each with its own name, UUID, port and output
@@ -108,6 +107,10 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
 - **Two control points,** one per room (BubbleUPnP follows only one renderer):
   e.g. BubbleUPnP for room 1, a second BubbleUPnP or tutonaut for room 2. Both
   play **the same item from dms**, so both rooms join one session.
+- **No `-snapcastFeeder` needed** (since 2026-12-02): dms takes the session
+  helper `gst-snapcast-session` from `PATH` (`make install`). Name it only to test
+  another build, e.g. `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`
+  after `make dlna-build` (`scripts/test-term1-dms.sh` does that).
 - **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
   `snapcast session requested`; each room logs `Asking servers for Snapcast
   sessions` at startup. Add `-I <interface>` to a room if it registers on the
@@ -735,6 +738,33 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     7. **Quick steps:** BubbleUPnP's volume up and down quickly on room 2: no
        bounce (with `GST_DEBUG=pipewiresink:5`, our echoes show as `volume …:
        ours`), and the slider ends where it was left.
+20. **The session helper `gst-snapcast-session`** (2026-12-02,
+    `docs/session-sender.md`): its line protocol with dms, the default feeder, and
+    an exit with dms. `make install && make dlna-build`, then the standard DLNA
+    test above, **without `-snapcastFeeder`** (dms takes the helper from `PATH`;
+    with it, the same checks apply to the named build). BubbleUPnP on both rooms.
+    1. **A session opens:** dms logs `snapcast session opening stream=dms-…`,
+       `snapcast session ready` within the second, then `snapcast session
+       requested … method=GET`. No `the feeder says …` error, no warning that
+       `gst-snapcast-session` isn't on `PATH`.
+    2. **The second room joins** the same item's session: its GET opens nothing
+       new (no second `opening`).
+    3. **Control:** play, pause and seeks show as the helper's stderr in dms's
+       log (`feeder="command pause"`, `feeder="seek to …"`).
+    4. **The end of a track:** `event=ended`; the next track opens its session
+       within about 2 s. 120 s after the end, `event="closing idle"` and `snapcast
+       session closed … exit=<nil>` (if dms still runs).
+    5. **An exit with dms:** with a session open (paused, within its idle time),
+       stop dms alone (Ctrl-C in terminal 1; that stops `tee` too, so dms's log
+       shows nothing more). Then `pgrep -a gst-snapcast-se` shows nothing within
+       about a second, and `daemon.log` shows `Stream released` for each helper.
+       When the last one goes, `Server stopped` follows at once (the server stops
+       with its last stream). That is not the daemon's own exit: it keeps running.
+    - **Result 2026-12-02: passed** (after a fix). The first run, with
+      `-snapcastFeeder`, passed 1–4 (three tracks), but in 5 the helpers outlived
+      dms: a panic on the closed stderr hung them. Fixed (`fix(session)`, the
+      helper's writes never fail it); the second run, without `-snapcastFeeder`,
+      passed 1–5.
 
 ## Gotchas
 

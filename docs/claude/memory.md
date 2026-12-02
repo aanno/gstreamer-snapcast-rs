@@ -475,8 +475,9 @@ alternatives, then the user's own commit message and MR.
    (the standard test-term scripts, BubbleUPnP on both rooms, three tracks):
    sessions opened (`ready` within the second), the second room joined, play,
    pause, seeks and `ended` worked; **found:** the helpers outlived dms (a panic on
-   the closed stderr hung them), fixed the same day, to re-check on the host,
-   with the "no configuration" run (dms without `-snapcastFeeder`). Next: point 3
+   the closed stderr hung them), fixed the same day; the second run, without
+   `-snapcastFeeder` (the helper from `PATH`), **passed**, the exit with dms
+   included (host test 20 in `docs/testing-host.md`). Next: point 3
    (the daemon owns the sessions; way a, the daemon supervises helpers, first).
 2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
