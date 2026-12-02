@@ -492,14 +492,34 @@ alternatives, then the user's own commit message and MR.
    (`StreamHandle::on_listeners`), the daemon sends them on request (IPC frame
    `Listeners`, opt-in by `Acquire.listeners`, version stays 2), `snapsink` posts
    `snapcast-stream-listeners`, and the helper pauses (`--unheard-pause`, line
-   `unheard`). Finding 5 solved. **Host test 22 to do.**
-2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
+   `unheard`). Finding 5 solved. **Missing: host test 22** (`docs/testing-host.md`;
+   the user, 2026-12-02: next session starts with it). Among other things, it checks
+   that a paused room stays connected, so that a pause doesn't count as unheard.
+2. **Next after host test 22: Snapweb for DLNA** (the user, 2026-12-02). The design
+   allows it now: Snapweb would show the `dms-…` streams (title, position) and the
+   rooms with their volumes; play and pause from Snapweb work already; a room moved
+   to another stream in Snapweb lets the old session pause after 5 s (listener
+   count). To do:
+   1. **Serve it from the daemon** (first step, about half a day with a test): today
+      nobody asks for HTTP (dms starts the daemon with only `--log`, the helpers pass
+      only the control port). Plan for "no configuration": the daemon serves Snapweb
+      by default on 1780, with Snapweb's files from a standard place (e.g.
+      `~/.local/share/snapweb`) if present, daemon options to override, applied when
+      the first sender sets no HTTP port. dms and the helper unchanged.
+   2. **Decide what Snapweb groups mean** (the user's decision, open): `snapsrc`
+      joins a session by setting its *group's* stream, so rooms grouped in Snapweb
+      drag each other along. Either `snapsrc` takes a group of its own first (small),
+      or Snapweb groups become follow groups on purpose (a day or more, with the
+      follow design in gmrender). `docs/dlna.md`, "Snapweb in this scenario".
+   3. **Room names:** gmrender sets `snapsrc`'s `client-name` to its friendly name
+      (small; today it only sets the audio sink's `client-name`).
+   4. A room moved in Snapweb: gmrender reports the old session's state (part of
+      the follow design).
+   5. Done or not possible: volume across tracks (rooms on `pulsesink`;
+      `pipewiresink` waits for its volume patch); Snapweb's browser player needs
+      WebSocket audio (L11), which snapcast-rs lacks.
+3. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
-3. **Snapweb in the DLNA setup:** serving it is small already (`--http-port`,
-   `--snapweb-dir` for `session-sender`); with the daemon owning the sessions it
-   becomes the daemon's own option, cleaner. Still to decide: Snapweb groups vs.
-   per-item sessions (`docs/dlna.md`, "Snapweb in this scenario"); room names
-   (gmrender's `client-name`). Volume across tracks is done (finding 12).
 
 **After that** (not scheduled): upstream PRs for the fork commits; finishing `snapsink`
 (L6, Android build and CI); infrastructure (CI, packaging); L11 if a WebSocket audio client
