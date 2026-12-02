@@ -8,7 +8,8 @@ L2–L13, all measurements) is in [memory-old-2026-11-22.md](memory-old-2026-11-
 frozen; the evaluation in [../evaluation.md](../evaluation.md).
 
 Last updated: 2026-12-02 (the `pipewiresink` tags patch is merged upstream as
-`bf6897fb7`, without the translation; snapcast-rs accepted 5 of the 14 fork commits).
+`bf6897fb7`, without the translation; snapcast-rs accepted 5 of the 14 fork commits;
+the dms maintainer is interested; decision: Snapcast without configuration).
 
 ## Resume here (2026-11-28, end of day)
 
@@ -340,6 +341,8 @@ Short form; dates and reasons in the archive. CLAUDE.md has the coding rules.
   protocol** with absolute `CLOCK_MONOTONIC` timestamps; GStreamer as the transport and
   timestamps made in the daemon were discussed and rejected (`docs/shared-server.md`,
   "Alternatives considered").
+- 2026-12-02 (user): **make Snapcast much simpler, without any configuration.** The
+  PoC shows that this is possible. Details to be worked out with the user.
 
 ## Known limitations (open)
 
@@ -366,7 +369,8 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
    - **snapcast-rs:** PRs for the fork commits (15, including runtime streams and the
      `auth` feature) to `metaneutrons/snapcast-rs`, one per change.
    - **gmrender-resurrect and dms:** `docs/dlna.md`, "Offering the changes upstream".
-     Ask the maintainers first (an issue), then small PRs, one idea each, off by
+     Both contacted by the user (by 2026-12-02): the dms maintainer is interested;
+     no answer from gmrender-resurrect yet. Ask the maintainers first (an issue), then small PRs, one idea each, off by
      default, without Snapcast in the general parts. Order:
      1. the gmrender **relay** (useful for classic DLNA; not built yet);
      2. small fixes: the locale fix in gmrender, dms's non-Snapcast fixes;
