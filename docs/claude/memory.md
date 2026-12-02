@@ -484,7 +484,9 @@ alternatives, then the user's own commit message and MR.
    choices: sessions outlive dms (a restarted dms gets them back, `reused`), dms
    starts the daemon if none runs, unheard sessions later as a step of their own.
    Checked in the devcontainer (tests; dms, daemon and helper end to end, a dms
-   restart reusing the session); **host test 21 to do**.
+   restart reusing the session). Host test 21 (2026-12-02): steps 1–7 passed (step 5
+   on the host: the rooms play on after a Ctrl-C for dms; the re-attach seen in the
+   devcontainer); step 8 (the daemon ends, its helpers end) still to confirm with `pgrep`.
 2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
 3. **Snapweb in the DLNA setup:** serving it is small already (`--http-port`,
