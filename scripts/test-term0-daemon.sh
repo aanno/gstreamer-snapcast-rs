@@ -2,6 +2,10 @@
 
 set -euo pipefail -x
 
+# Run from anywhere: the paths below are relative to the repository root.
+cd "$(dirname "$0")/.."
+mkdir -p target/dlna-logs
+
 pgrep -a gst-snapcast-da || true
 sleep 1
 

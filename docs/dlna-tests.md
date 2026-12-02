@@ -282,20 +282,21 @@ details are in the tests named.
      - The protocol doc now asks servers to answer within 10 s, and renderers to
        wait at least 15 s.
    - **To check after the next run:** how long the helpers take to be ready.
-     Each `snapcast session opening` line in dms's log has its `Session ready` line;
-     compare their times. If 5 s happens often, the file system is the suspect.
+     Each `snapcast session opening` line in dms's log has its
+     `snapcast session ready` line; compare their times. If 5 s happens often, the file system is the suspect.
 
 10. **A build in the devcontainer broke the host's test. Fixed.** From track 09 on
     (11:42), dms couldn't start any helper:
-    `fork/exec …/target/dlna/session-sender: no such file or directory`. So both
+    `fork/exec …/target/dlna/session-sender: no such file or directory` (the
+    helper's name then). So both
     rooms got the plain file, out of sync, and replaying in tutonaut couldn't help.
     - **The cause:** at 11:41, `make dlna-build` ran in the devcontainer (for the
       finding 9 fix) while the test ran on the host. `target/` is shared. The
       target made `target/dlna/session-sender` an absolute link to
       `/workspaces/…`, a path that only exists in the container. It also rebuilt
       gmrender's tree and install for the container's paths.
-    - **The fix:** the link is relative now
-      (`../release/examples/session-sender`), so it works on both sides. The
+    - **The fix:** the link is relative now (today
+      `../release/gst-snapcast-session`), so it works on both sides. The
       gmrender install still records the checkout's path. So before a host test,
       run `make dlna-build` on the host, and don't build into `target/dlna` from
       the other side while a test runs (`docs/testing-host.md`, gotchas).
@@ -1061,45 +1062,38 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       - Terminal 2: gmrender as in the setup above (`--snapcast-sessions`).
     - **Expected:**
       a. **The picked track plays now**, not a stand-in. dms logs
-         `snapcast session opening stream=dms-…`, the helper's `Session ready`, then
+         `snapcast session opening stream=dms-…`, `snapcast session ready`, then
          `snapcast session requested … method=GET`.
       b. **Pause, seek, volume, the end of the track and Stop** behave as in test 11.
          At the end of a track, BubbleUPnP's next track opens the next session.
       c. **Another track** gets another `dms-…` stream. Play the same track again
          within the idle time: no new `opening`, the session is reused.
       d. **Idle close:** 120 s after a session stops playing, dms logs
-         `idle: … closing it` and `snapcast session closed`.
+         `event="closing idle"` and `snapcast session closed`.
       e. **Snapweb** (`http://<host>:1780`, if the daemon serves it) shows one stream
          per open session, named `dms-…`, with the track's title, position and length.
     - **Done in the devcontainer** by hand (SOAP, 2026-11-27): a to d passed. Also, a
       second room joined the same session, and pause in one room paused both.
-    - **Result on the host, 2026-11-27: passed** (a, b; one item). dms from
-      `dlna/dms` with `-snapcastFeeder ../../target/debug/examples/session-sender`
-      (no `--mode`, so the helper ran an embedded server; fine for one session).
-      gmrender: session `dms-2b5de2b3edd9` started paused, and its play started it.
+    - **Result on the host, 2026-11-27: passed** (a, b; one item). gmrender: session `dms-2b5de2b3edd9` started paused, and its play started it.
       Four seeks, one volume send per change, pause and resume, and the end of the
-      track (STOPPED) all worked. Not yet tried: several items or rooms at once (needs
-      `--mode shared`), and the idle close.
-    - **Second host run, 2026-11-27, with `--mode shared --idle-exit 120`: passed** (a,
-      b; one item).
-      - dms opened the session on gmrender's GET and had it ready within the second
-        (`Session ready`). There was no fallback warning, so the daemon served it.
+      track (STOPPED) all worked.
+    - **Second host run, 2026-11-27, in the shared server: passed** (a, b; one item).
+      - dms opened the session on gmrender's GET and had it ready within the second.
+        There was no fallback warning, so the daemon served it.
       - Pause and resume (twice), a seek to 25 s, volume changes (one send each) and
         the end of the track (gmrender STOPPED) all worked.
       - dms was stopped before the 120 s idle close.
       - Still open: c (several items) and d (the idle close).
     - **Third host run, 2026-11-28 (with test 14's monitor): c and d passed.**
       BubbleUPnP played the album `Il Sole Nella Pioggia` (dms `-path` its artist's
-      folder, 16 items) on room 1 for 40 minutes, with
-      `--mode shared --idle-exit 120`. Logs: `dms-test.log`, `gmr-room1.log`,
+      folder, 16 items) on room 1 for 40 minutes, with an idle exit of 120 s. Logs: `dms-test.log`, `gmr-room1.log`,
       `gmr-room2.log`, CSV `target/dlna-soak-20261128-1011.csv`.
       - c: every track got its own `dms-…` stream. Each session opened within the
         second and was ready before gmrender's GET. A track played again later
         (02, 03) opened a new helper on the same stream name.
         A second Play on the same item (BubbleUPnP re-sends the URI after a
         renderer switch) reused the running session.
-      - d: every session closed 120 s after its end (`idle: … closing it`, then
-        `closed … exit=<nil>`). Only 1 or 2 helpers ran at a time.
+      - d: every session closed 120 s after its end (then `closed … exit=<nil>`). Only 1 or 2 helpers ran at a time.
       - Also passed: pause and resume, a seek to 2:42, and the next track
         following each track's end within about 2 s.
       - **Found: dead streams piled up on the daemon.** The CSV showed `dms_streams`
@@ -1123,9 +1117,6 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
         `target/dlna/gmrender-build` kept dependency files with `/workspaces/…`
         paths (`No rule to make target …/main.c`). Fixed: the target wipes a build
         tree that belongs to another checkout path (`docs/testing-host.md`).
-      - `-snapcastFeeder ../session-sender --mode shared …` without quotes made dms
-        reject `-mode`: the helper's options must be quoted with it (dms's help now
-        says so; `dlna/dms/README-snapcast.md`).
       - The `auto` fallback is now a visible warning, and a too-long
         `XDG_RUNTIME_DIR` is an error (`docs/testing-host.md`, gotchas).
 

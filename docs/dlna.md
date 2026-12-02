@@ -258,12 +258,13 @@ that would be a large refactor with little gain.
 for the PoC:
 
 - **One helper process per session.** dms appends `--paused <file> <stream>` to the
-  command, waits for the helper's `Session ready` line, and answers the renderer.
+  command, waits for the helper's `ready <stream>` line (its line protocol,
+  `docs/session-sender.md`), and answers the renderer.
 - **Reuse:** a second `GET` for the same item finds the session running and gets the
   same URI. That's how a second room joins.
-- **Logging:** the helper's output goes into dms's log.
-- **Fallback:** if the helper can't start, or isn't ready within 10 s, the renderer
-  gets the media.
+- **Logging:** the helper's protocol lines and its stderr go into dms's log.
+- **Fallback:** if the helper can't start, isn't ready within 10 s, or speaks another
+  protocol version, the renderer gets the media.
 - **The helper** is `gst-snapcast-session` (`crates/gst-snapcast-session`, since
   2026-12-02; before, `snapsink`'s example `session-sender`). `make install` puts it
   on `PATH`, where dms finds it by default; all about it: `docs/session-sender.md`. It plays the file through GStreamer into
@@ -298,10 +299,9 @@ Tested in the devcontainer (SOAP, 2026-11-27):
 - tracks ended (`stopped`, gmrender STOPPED), and the sessions closed after the idle
   time.
 
-Gotcha: in `mode=auto`, `snapsink` falls back to an embedded server when the daemon
-can't be reached. The first session then holds the port, and the next can't bind it.
-Hence `--mode shared`, which fails loudly instead. (It happened in the test with an
-`XDG_RUNTIME_DIR` too long for a Unix socket path.)
+The helper always runs `snapsink mode=shared`: in `mode=auto`, `snapsink` would fall
+back to an embedded server when the daemon can't be reached, the first session would
+hold the port, and the next couldn't bind it. `shared` fails loudly instead.
 
 ### Feeding the session, later: ffmpeg and the daemon socket
 

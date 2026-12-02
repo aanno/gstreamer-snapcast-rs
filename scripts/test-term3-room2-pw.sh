@@ -2,6 +2,10 @@
 
 set -euo pipefail -x
 
+# Run from anywhere: the paths below are relative to the repository root.
+cd "$(dirname "$0")/.."
+mkdir -p target/dlna-logs
+
 SINK1=alsa_output.usb-eMeet_Tech_eMeet_M0_000000000012-00.mono-fallback
 SINK2=alsa_output.pci-0000_01_00.1.hdmi-stereo
 

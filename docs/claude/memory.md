@@ -91,8 +91,9 @@ the dms maintainer is interested; decision: Snapcast without configuration;
        The daemon's RSS jumped 7.4 → 13.5 MB once, during the output
        experiments, not in normal runs.
      - **`docs/session-sender.md`** (2026-11-28) is the main doc of dms's helper:
-       a cargo example of `gst-plugin-snapsink`; its interface with dms is
-       arguments in, one `Session ready` line out, exit at the end (control goes
+       `gst-snapcast-session` since 2026-12-02 (before, a cargo example of
+       `gst-plugin-snapsink`); its interface with dms is arguments in, a versioned
+       line protocol out, exit at the end or when stdin closes (control goes
        through Snapcast); its role in the protocol (one feeder, not part of it);
        why to replace it and how (a real tool first, then the daemon supervising
        helpers, or decoding in Rust with symphonia; GStreamer in the daemon
@@ -132,7 +133,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
        2. gmrender (`--snapcast-sessions`) asks with HEAD/GET and
           `Accept: audio/x-snapcast-tcp`.
        3. dms (`-snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705'`,
-          `-snapcastFeeder "<session-sender> --mode shared --idle-exit N"`) opens a
+          `-snapcastFeeder`, by default `gst-snapcast-session` on `PATH`) opens a
           session per item (`dms-<sha1 of path>`, one helper process each) and
           answers with the URI.
        4. `snapsrc` joins it.
