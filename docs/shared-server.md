@@ -223,9 +223,13 @@ endian), payload. Control messages carry JSON (the engine already depends on
 | sink → daemon | `Properties` | `StreamProperties` |
 | daemon → sink | `Command` | `StreamCommand` (`Stream.Control` from a controller) |
 | either | close | release |
+| media server → daemon | `OpenSession` | instead of `Acquire` (2026-12-02): stream, path, port, control port; the daemon starts a session helper (`docs/session-sender.md`) |
+| daemon → media server | `SessionOpened` | stream, the helper's pid, `reused`; then the daemon closes the connection |
 
 - **Versioning:** `Hello` carries a protocol version; a mismatch is an error naming both
-  versions. This happens when an old daemon from a previous install still runs; it
+  versions. Additions that an older daemon refuses cleanly keep the version:
+  `OpenSession` came with version 2 (an older daemon answers `Error` of kind
+  `Protocol`, "expected Acquire"). This happens when an old daemon from a previous install still runs; it
   exits by itself after its last client, so retrying later works.
 - **Server-wide options** (`buffer-ms`, control ports, `snapweb-dir`, `mdns-name`) are
   set by the first acquirer of a port, as today. Across processes that is less

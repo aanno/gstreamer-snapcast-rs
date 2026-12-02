@@ -106,7 +106,7 @@ integrators**: one element instead of a FIFO and a daemon.
 |---|---|---|
 | `crates/gst-snapcast-engine` | **no** | Glue around snapcast-rs: the shared tokio runtime, one embedded server per port (`server`), the control API (`control`), streams in the shared server daemon instead (`shared`: `server::Mode`, the IPC protocol `ipc`), embedded clients with play-out times (`client`), mDNS, client instance numbers |
 | `crates/gst-snapcast-common` | yes | Code both plugins need on the GStreamer side; so far the logging bridge |
-| `crates/gst-snapcast-daemon` | **no** | The shared server daemon (`docs/shared-server.md`): a binary around the engine, one stream acquisition per connection on a Unix socket; the protocol is the engine's `ipc` module (feature `shared`) |
+| `crates/gst-snapcast-daemon` | **no** | The shared server daemon (`docs/shared-server.md`): a binary around the engine, one stream acquisition per connection on a Unix socket; the protocol is the engine's `ipc` module (feature `shared`). It also starts and supervises session helpers for media servers (`sessions`, `OpenSession`; the helpers bring GStreamer in their own processes) |
 | `crates/gst-snapcast-session` | yes | A media file as a Snapcast session in the shared server, obeying `Stream.Control`: a binary with `snapsink` built in (statically registered, mode `shared`), dms's session feeder; a versioned line protocol on stdout (`docs/session-sender.md`) |
 | `crates/gst-plugin-snapsink` | yes | `snapsink` (`GstBaseSink`): PCM in, Snapcast stream out (`libgstsnapsink.so`) |
 | `crates/gst-plugin-snapsrc` | yes | `snapsrc` (live `GstPushSrc`): Snapcast in, timestamped PCM out (`libgstsnapsrc.so`) |
@@ -169,6 +169,7 @@ Other rules (see also CLAUDE.md):
 | one per stream | snapcast-rs `SnapServer::serve` | the stream's encoder, on its own current-thread runtime |
 | mdns-sd daemon | `mdns-sd` | announcement (snapsink) and discovery (snapsrc) |
 | one per connection (daemon only) | `gst-snapcast-daemon` | reads a sender's frames and feeds its stream (`send_pcm` blocks: backpressure) |
+| three per session helper (daemon only) | `gst-snapcast-daemon` `sessions` | read the helper's protocol lines and its stderr, and wait for its end (polling `try_wait`, so that a helper with another protocol can be killed) |
 
 ### Timing (summary)
 
@@ -283,7 +284,8 @@ element message `snapcast-stream-control`. Plan:
 | Variable | Default | Effect |
 |---|---|---|
 | `GST_DEBUG` | (GStreamer) | Thresholds per category, e.g. `snapsrc:5,snapcast*:4` |
-| `GST_SNAPCAST_DAEMON` | `gst-snapcast-daemon` from `PATH` | The daemon binary a `snapsink` starts when none runs (modes `auto`, `shared`) |
+| `GST_SNAPCAST_DAEMON` | `gst-snapcast-daemon` from `PATH` | The daemon binary a `snapsink` (modes `auto`, `shared`) or dms starts when none runs |
+| `GST_SNAPCAST_SESSION` | `gst-snapcast-session` next to the daemon's binary, else from `PATH` | The session helper the daemon starts for a media server's `OpenSession` (`docs/session-sender.md`) |
 | `GST_SNAPCAST_DAEMON_GRACE_SECS` | `5` | The daemon exits after this long without senders (`--grace-secs` overrides it) |
 | `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS` | `60` | The daemon removes a released stream after this long, unless a sender takes it again; `none`: never (`--stream-linger-secs` overrides it) |
 | `GST_SNAPCAST_DAEMON_LOG` | `info` | Log level of `gst-snapcast-daemon` (`error` … `trace`); when autospawned it logs into `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log`, started by hand to stderr |

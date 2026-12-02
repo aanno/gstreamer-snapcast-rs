@@ -107,10 +107,12 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
 - **Two control points,** one per room (BubbleUPnP follows only one renderer):
   e.g. BubbleUPnP for room 1, a second BubbleUPnP or tutonaut for room 2. Both
   play **the same item from dms**, so both rooms join one session.
-- **No `-snapcastFeeder` needed** (since 2026-12-02): dms takes the session
-  helper `gst-snapcast-session` from `PATH` (`make install`). Name it only to test
-  another build, e.g. `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`
-  after `make dlna-build` (`scripts/test-term1-dms.sh` does that).
+- **No `-snapcastFeeder` needed** (since 2026-12-02): dms asks the daemon for each
+  session, and the daemon runs the helper `gst-snapcast-session` from next to its own
+  binary (`make install` puts both into `~/.local/bin`; so after a change, `make
+  install` and restart the daemon). The helpers' lines are in `daemon.log`. With
+  `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`, dms runs that build of
+  the helper itself instead (host test 20).
 - **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
   `snapcast session requested`; each room logs `Asking servers for Snapcast
   sessions` at startup. Add `-I <interface>` to a room if it registers on the
@@ -764,7 +766,39 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       `-snapcastFeeder`, passed 1–4 (three tracks), but in 5 the helpers outlived
       dms: a panic on the closed stderr hung them. Fixed (`fix(session)`, the
       helper's writes never fail it); the second run, without `-snapcastFeeder`,
-      passed 1–5.
+      passed 1–5. (Then dms still ran the helper itself; since host test 21 that's
+      `-snapcastFeeder` only.)
+21. **The daemon runs the session helpers** (2026-12-02, `docs/session-sender.md`,
+    "The default: dms asks the daemon"). `make install && make dlna-build`, stop an
+    old daemon (`pkill -x gst-snapcast-da` once nothing plays: an old one doesn't
+    know `OpenSession`), then the standard DLNA test, without `-snapcastFeeder`
+    (`scripts/test-term*.sh`).
+    1. **Startup:** dms logs `snapcast sessions through the daemon port=1704
+       control=1705`.
+    2. **A session opens:** dms logs `snapcast session ready stream=dms-… pid=…
+       reused=false`, then `requested … method=GET`. `daemon.log`: `Session
+       opening`, the helper's stderr (`Session … helper="session dms-… on port
+       1704 …"`), `Stream acquired`, `Session ready`.
+    3. **The second room** on the same item: dms logs `reused=true` with the same
+       pid; one helper (`pgrep -a gst-snapcast-se`).
+    4. **Control** as in test 20 (play, pause, seek, the next track); the
+       helpers' `command …` lines are now in `daemon.log`.
+    5. **dms restarts, the rooms play on:** while both rooms play, stop dms
+       (Ctrl-C in terminal 1) and start it again. The music doesn't stop, and the
+       helper stays (`pgrep`). Then play the same item from a control point again:
+       dms logs `reused=true`, and the room is in the same session as the other.
+    6. **The end of a track:** 120 s after it, `daemon.log` shows `Session closed …
+       status=exit status: 0`, then `Stream released`.
+    7. **dms starts the daemon:** stop everything, start dms without terminal 0,
+       and play an item. dms logs `started the Snapcast daemon pid=…`; its log is
+       `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log`. A Ctrl-C for dms doesn't stop
+       that daemon (its own process group); it exits 5 s after its last helper.
+    8. **The daemon ends, its helpers end:** with a session open, stop the daemon
+       of terminal 0: `pgrep -a gst-snapcast-se` shows nothing within about a second.
+    - Done in the devcontainer (2026-12-02, curl as the renderer, ports 2704/2705):
+      2, 5 (the second dms got `reused=true`, same pid), 6 (a helper ended:
+      `Session closed`), and 7 (dms started the daemon; it exited 5 s after the
+      helper).
 
 ## Gotchas
 

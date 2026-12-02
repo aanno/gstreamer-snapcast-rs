@@ -6,6 +6,10 @@
 //! does, one [`server::acquire_stream`], and closing the connection releases the
 //! stream. The protocol is in [`gst_snapcast_engine::ipc`].
 //!
+//! It also supervises sessions for media servers ([`sessions`]): on
+//! [`OpenSession`](ipc::OpenSession) it starts a session helper, which then
+//! connects as a sender like any other.
+//!
 //! # Threads
 //!
 //! One thread per connection reads its frames and feeds the stream
@@ -23,6 +27,8 @@
 
 #![warn(missing_docs)]
 
+pub mod sessions;
+
 use std::io::{BufReader, BufWriter};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Condvar, Mutex};
@@ -33,6 +39,7 @@ use gst_snapcast_engine::ipc::{
     Welcome,
 };
 use gst_snapcast_engine::server;
+use sessions::Sessions;
 
 /// The daemon's package version, sent in [`Welcome`].
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -48,6 +55,9 @@ pub struct Options {
     /// senders': it outlives them, and one sender restarting shouldn't decide
     /// for the others.
     pub stream_linger: Option<Duration>,
+    /// The session helper started for [`OpenSession`](ipc::OpenSession)
+    /// requests ([`sessions::default_helper`]).
+    pub session_helper: std::ffi::OsString,
 }
 
 impl Default for Options {
@@ -55,8 +65,16 @@ impl Default for Options {
         Self {
             grace: None,
             stream_linger: Some(server::DEFAULT_STREAM_LINGER),
+            session_helper: sessions::default_helper(),
         }
     }
+}
+
+/// What every connection needs.
+#[derive(Clone)]
+struct Context {
+    linger: Option<Duration>,
+    sessions: Arc<Sessions>,
 }
 
 /// How many senders are connected, and whether the daemon is shutting down.
@@ -92,7 +110,10 @@ impl Drop for Connection {
 /// that their sender retries (and spawns a new daemon). Without it, serve until
 /// accepting fails.
 pub fn serve(listener: &UnixListener, options: &Options) -> std::io::Result<()> {
-    let linger = options.stream_linger;
+    let context = Context {
+        linger: options.stream_linger,
+        sessions: Sessions::new(options.session_helper.clone()),
+    };
     let shared: Shared = Arc::new((
         Mutex::new(Lifetime {
             connections: 0,
@@ -102,14 +123,14 @@ pub fn serve(listener: &UnixListener, options: &Options) -> std::io::Result<()> 
         Condvar::new(),
     ));
     let Some(grace) = options.grace else {
-        return accept_loop(listener, &shared, linger);
+        return accept_loop(listener, &shared, &context);
     };
     let accepting = listener.try_clone()?;
     let for_accept = Arc::clone(&shared);
     std::thread::Builder::new()
         .name("gst-snapcast-daemon-accept".into())
         .spawn(move || {
-            if let Err(e) = accept_loop(&accepting, &for_accept, linger) {
+            if let Err(e) = accept_loop(&accepting, &for_accept, &context) {
                 tracing::error!(error = %e, "Accepting connections failed");
             }
         })?;
@@ -132,11 +153,7 @@ pub fn serve(listener: &UnixListener, options: &Options) -> std::io::Result<()> 
     }
 }
 
-fn accept_loop(
-    listener: &UnixListener,
-    shared: &Shared,
-    linger: Option<Duration>,
-) -> std::io::Result<()> {
+fn accept_loop(listener: &UnixListener, shared: &Shared, context: &Context) -> std::io::Result<()> {
     loop {
         let (stream, _) = listener.accept()?;
         {
@@ -151,11 +168,12 @@ fn accept_loop(
             changed.notify_all();
         }
         let connection = Connection(Arc::clone(shared));
+        let context = context.clone();
         std::thread::Builder::new()
             .name("gst-snapcast-daemon-conn".into())
             .spawn(move || {
                 let _connection = connection;
-                if let Err(e) = handle_connection(stream, linger) {
+                if let Err(e) = handle_connection(stream, &context) {
                     tracing::warn!(error = %e, "Connection failed");
                 }
             })?;
@@ -176,9 +194,10 @@ fn reject(
     ipc::write_message(writer, &Message::Error(error))
 }
 
-/// One sender: `Hello`, `Acquire`, then PCM and properties until the connection
-/// closes; commands for the stream go back to it.
-fn handle_connection(stream: UnixStream, linger: Option<Duration>) -> std::io::Result<()> {
+/// One connection: `Hello`, then either a sender (`Acquire`, then PCM and
+/// properties until the connection closes; commands for the stream go back to
+/// it) or a media server's `OpenSession` (one answer, then the connection ends).
+fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut writer = BufWriter::new(stream);
 
@@ -216,12 +235,28 @@ fn handle_connection(stream: UnixStream, linger: Option<Duration>) -> std::io::R
         stream: stream_settings,
     } = match ipc::read_message(&mut reader)? {
         Some(Message::Acquire(acquire)) => acquire,
-        Some(_) => return reject(&mut writer, ErrorKind::Protocol, "expected Acquire"),
+        Some(Message::OpenSession(request)) => {
+            let answer = match context.sessions.open(&request) {
+                Ok(opened) => Message::SessionOpened(opened),
+                Err(e) => {
+                    tracing::info!(stream = %request.stream, message = %e.message, "Session not opened");
+                    Message::Error(e)
+                }
+            };
+            return ipc::write_message(&mut writer, &answer);
+        }
+        Some(_) => {
+            return reject(
+                &mut writer,
+                ErrorKind::Protocol,
+                "expected Acquire or OpenSession",
+            );
+        }
         None => return Ok(()),
     };
     // Mode::Embedded: the server runs here, in the daemon.
     let server_options = server::ServerOptions {
-        stream_linger: linger,
+        stream_linger: context.linger,
         ..server_settings.to_options()
     };
     let handle = match server::acquire_stream(&server_options, &stream_settings.to_options()) {

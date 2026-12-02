@@ -477,8 +477,14 @@ alternatives, then the user's own commit message and MR.
    pause, seeks and `ended` worked; **found:** the helpers outlived dms (a panic on
    the closed stderr hung them), fixed the same day; the second run, without
    `-snapcastFeeder` (the helper from `PATH`), **passed**, the exit with dms
-   included (host test 20 in `docs/testing-host.md`). Next: point 3
-   (the daemon owns the sessions; way a, the daemon supervises helpers, first).
+   included (host test 20 in `docs/testing-host.md`). Point 3, way a, **done
+   2026-12-02**: the daemon supervises the helpers (`OpenSession` in the IPC
+   protocol, the daemon's `sessions` module; dms `9e5153a`, `DaemonFeeder`, the
+   default; `-snapcastFeeder` keeps dms running a helper itself). The user's
+   choices: sessions outlive dms (a restarted dms gets them back, `reused`), dms
+   starts the daemon if none runs, unheard sessions later as a step of their own.
+   Checked in the devcontainer (tests; dms, daemon and helper end to end, a dms
+   restart reusing the session); **host test 21 to do**.
 2. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
    upstream), then the Snapcast variant (open question 5, following a room).
 3. **Snapweb in the DLNA setup:** serving it is small already (`--http-port`,

@@ -6,6 +6,12 @@
 //! stream's [`Properties`]. The daemon sends the [`Command`]s that controllers
 //! address to the stream. Closing the connection releases the stream.
 //!
+//! A media server asks for a session instead (after [`Hello`]): [`OpenSession`]
+//! makes the daemon start a session helper (`gst-snapcast-session`) that plays a
+//! file into a stream, or find the one already running; the daemon answers
+//! [`SessionOpened`] once the stream exists, and closes the connection. The
+//! session lives on its own, until its helper ends (`docs/session-sender.md`).
+//!
 //! # Framing
 //!
 //! Every message is one frame: a type byte, the payload length as `u32` little
@@ -26,7 +32,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Version of this protocol; [`Hello`] and [`Welcome`] carry it.
+/// Version of this protocol; [`Hello`] and [`Welcome`] carry it. Additions that an
+/// older peer refuses cleanly (a new first request, answered with
+/// [`ErrorKind::Protocol`]) keep the version: [`OpenSession`] came with version 2.
 pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Largest payload of a frame. A PCM frame of 100 ms at 192 kHz, 32 bit, 8 channels
@@ -154,6 +162,33 @@ pub struct Acquired {
     pub server: ServerSettings,
 }
 
+/// Open a session (instead of [`Acquire`]): play `path` into `stream`, by a
+/// session helper the daemon starts and supervises. If a helper already runs for
+/// `stream`, the daemon answers with that session (so a restarted media server
+/// finds its sessions again). The session starts paused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenSession {
+    /// The Snapcast stream's name.
+    pub stream: String,
+    /// What to play: an absolute file path or a URI.
+    pub path: String,
+    /// Stream port of the server.
+    pub port: u16,
+    /// JSON-RPC port over TCP (renderers control the session there).
+    pub control_tcp_port: u16,
+}
+
+/// The daemon's answer to [`OpenSession`]: the stream exists on the server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionOpened {
+    /// The stream's name.
+    pub stream: String,
+    /// The helper's process id.
+    pub pid: u32,
+    /// `true`: the helper was already running (the request joined its session).
+    pub reused: bool,
+}
+
 /// What went wrong, so that the sender can map it to its own errors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ErrorKind {
@@ -173,6 +208,8 @@ pub enum ErrorKind {
     Version,
     /// A message that is not allowed here, or a malformed one.
     Protocol,
+    /// The session helper couldn't be started, or ended before it was ready.
+    SessionFailed,
 }
 
 /// An error answer of the daemon. After it, the daemon closes the connection.
@@ -248,6 +285,10 @@ pub enum Message {
     Properties(Properties),
     /// Daemon → sender, after `Acquired`: a controller's command for the stream.
     Command(Command),
+    /// Media server → daemon, after `Welcome` (instead of `Acquire`).
+    OpenSession(OpenSession),
+    /// Daemon → media server, answer to `OpenSession`.
+    SessionOpened(SessionOpened),
     /// Sender → daemon: interleaved little-endian PCM in the acquired format.
     Pcm {
         /// Server time ([`crate::now_usec`]) of the first frame in `data`.
@@ -265,6 +306,8 @@ const ERROR: u8 = 5;
 const PCM: u8 = 6;
 const PROPERTIES: u8 = 7;
 const COMMAND: u8 = 8;
+const OPEN_SESSION: u8 = 9;
+const SESSION_OPENED: u8 = 10;
 
 fn json<T: serde::de::DeserializeOwned>(payload: &[u8]) -> io::Result<T> {
     serde_json::from_slice(payload).map_err(io::Error::from)
@@ -284,6 +327,8 @@ pub fn write_message(w: &mut impl Write, message: &Message) -> io::Result<()> {
         Message::Error(m) => (ERROR, serde_json::to_vec(m)?),
         Message::Properties(m) => (PROPERTIES, serde_json::to_vec(m)?),
         Message::Command(m) => (COMMAND, serde_json::to_vec(m)?),
+        Message::OpenSession(m) => (OPEN_SESSION, serde_json::to_vec(m)?),
+        Message::SessionOpened(m) => (SESSION_OPENED, serde_json::to_vec(m)?),
         Message::Pcm {
             timestamp_usec,
             data,
@@ -334,6 +379,8 @@ pub fn read_message(r: &mut impl Read) -> io::Result<Option<Message>> {
         ERROR => Message::Error(json(&payload)?),
         PROPERTIES => Message::Properties(json(&payload)?),
         COMMAND => Message::Command(json(&payload)?),
+        OPEN_SESSION => Message::OpenSession(json(&payload)?),
+        SESSION_OPENED => Message::SessionOpened(json(&payload)?),
         PCM => {
             let Some((timestamp, data)) = payload.split_first_chunk::<8>() else {
                 return Err(invalid("PCM frame without timestamp"));
@@ -569,6 +616,17 @@ mod tests {
             control_tcp_port: Some(1705),
             control_http_port: None,
             server,
+        }));
+        round_trip(Message::OpenSession(OpenSession {
+            stream: "dms-1beb47250b8a".into(),
+            path: "/music/02 Cieli del nord.flac".into(),
+            port: 1704,
+            control_tcp_port: 1705,
+        }));
+        round_trip(Message::SessionOpened(SessionOpened {
+            stream: "dms-1beb47250b8a".into(),
+            pid: 4711,
+            reused: true,
         }));
         round_trip(Message::Error(IpcError {
             kind: ErrorKind::StreamTaken,

@@ -176,7 +176,9 @@ fn run() -> Result<(), String> {
     let options = gst_snapcast_daemon::Options {
         grace: Some(args.grace),
         stream_linger: args.stream_linger,
+        ..Default::default()
     };
+    tracing::info!(helper = %std::path::Path::new(&options.session_helper).display(), "Session helper");
     let result = gst_snapcast_daemon::serve(&listener, &options);
     // Remove the socket before the lock is released, so that senders find no
     // daemon (and spawn a new one) rather than a dead socket.

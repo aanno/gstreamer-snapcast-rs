@@ -309,7 +309,7 @@ fn engine_error(e: IpcError, stream: &StreamOptions) -> EngineError {
         ErrorKind::ServerGone => EngineError::ServerGone,
         ErrorKind::Busy => EngineError::Busy,
         ErrorKind::InvalidConfig => EngineError::InvalidConfig(e.message),
-        ErrorKind::Bind | ErrorKind::Version | ErrorKind::Protocol => {
+        ErrorKind::Bind | ErrorKind::Version | ErrorKind::Protocol | ErrorKind::SessionFailed => {
             EngineError::Daemon(e.message)
         }
     }

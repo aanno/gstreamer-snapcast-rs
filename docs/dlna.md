@@ -254,8 +254,11 @@ asked whether the whole backend could be configurable, 2026-11-27). Probing,
 transcoding and thumbnails are ffmpeg/ffprobe throughout dms, and abstracting all of
 that would be a large refactor with little gain.
 
-**`ProcessFeeder`** (`-snapcastFeeder '<command> <args>'`) is the implementation built
-for the PoC:
+**`DaemonFeeder`** is the default since 2026-12-02: dms asks the Snapcast daemon
+(`OpenSession`), which starts and supervises the helpers, and sessions outlive dms
+(`docs/session-sender.md`, "The default: dms asks the daemon"). **`ProcessFeeder`**
+(`-snapcastFeeder '<command> <args>'`) is the implementation built for the PoC, still
+there for dms running a helper itself:
 
 - **One helper process per session.** dms appends `--paused <file> <stream>` to the
   command, waits for the helper's `ready <stream>` line (its line protocol,

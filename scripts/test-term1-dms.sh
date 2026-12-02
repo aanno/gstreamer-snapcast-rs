@@ -8,11 +8,10 @@ mkdir -p target/dlna-logs
 
 # terminal 1: dms, the media server (MUSIC: the folder with your music)
 export MUSIC=~/mnt/musik/Alice
-# The session helper from make dlna-build, not an older one on PATH (without
-# -snapcastFeeder dms takes gst-snapcast-session from PATH).
-FEEDER=$PWD/target/dlna/gst-snapcast-session
-test -x "$FEEDER" || { echo "$FEEDER missing: run make dlna-build (on this side)" >&2; exit 1; }
+# dms asks the daemon (terminal 0) for each session; the daemon runs
+# gst-snapcast-session from next to itself (make install puts both into
+# ~/.local/bin). To have dms run a build of the helper itself instead, add
+#   -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"
 target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
     -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-    -snapcastFeeder "$FEEDER" \
     2>&1 | tee target/dlna-logs/dms.log

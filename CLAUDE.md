@@ -50,7 +50,8 @@ session's title/artist/album as tags; one volume per room with `pulsesink` (Bubb
 Snapweb and pavucontrol in step; `snapsrc` `apply-volume`). 2026-11-30: the
 `pipewiresink` tags patch is PipeWire MR 3210 (merged 2026-12-02); a volume patch for it
 is next. 2026-12-02: dms's helper is a tool of its own, `gst-snapcast-session` (a
-versioned line protocol, installed and shipped).
+versioned line protocol, installed and shipped), and the daemon starts and supervises
+it (`OpenSession`; sessions outlive dms).
 
 ## Commands
 
