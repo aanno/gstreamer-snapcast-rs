@@ -905,6 +905,16 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        in the rooms' logs.
     4. **Two rooms:** room 2 joins the same item; both show in Snapweb. Note what
        Snapweb's groups look like (input for the groups decision, plan step 2).
+       In Snapweb each card is a group (its stream on top) with a row per client;
+       both rooms are named after the host (plan step 3), the ID in a row's menu
+       (⋮, details) tells them apart (`…:9f`, `…:9f#2`), and rooms that don't play
+       show only with Settings → "Show offline clients". The same from the shell:
+       ```sh
+       curl -s -d '{"id":1,"jsonrpc":"2.0","method":"Server.GetStatus"}' \
+           http://localhost:1780/jsonrpc \
+         | jq '.result.server.groups[] | {group: .id, stream: .stream_id,
+               clients: [.clients[] | {id, name: .host.name, connected}]}'
+       ```
     5. **Moved in Snapweb (just look):** move room 2's group to another stream in
        Snapweb. Expected today: the old session's `count` drops; the control
        point still shows the old item (plan step 4).
@@ -920,6 +930,13 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       Snapweb worked (the user). The daemon's log of the run was lost (copied
       over while that daemon wrote to it; gotcha above), so steps 2, 6 and 7 are
       unconfirmed.
+    - **Second host run (2026-12-03):** step 2 passed (`Snapweb for servers …
+      http_port=1780 dir=Some("/home/…/.local/share/snapweb")`); Snapweb showed
+      one stream, `dms-8ed1cb24e0f9`. Step 4 with the `curl` above: **two groups,
+      one room each**, both on `dms-8ed1cb24e0f9` (`…:9f` connected, `…:9f#2` not
+      connected at that moment). So each room has a group of its own as long as
+      nobody groups them in Snapweb, and joining a session moves only that room.
+      Still open: 5, 6, 7; and both rooms connected at once.
 
 ## Gotchas
 
