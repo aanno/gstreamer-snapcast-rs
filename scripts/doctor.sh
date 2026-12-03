@@ -63,7 +63,9 @@ fi
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     warn "XDG_RUNTIME_DIR not set: no shared server"
 elif [ -S "$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock" ]; then
-    ok "a daemon is running ($XDG_RUNTIME_DIR/gst-snapcast/daemon.sock; log: daemon.log next to it)"
+    # The running daemon's own --log (terminal 0 of the DLNA test logs elsewhere).
+    log=$(pgrep -a -x gst-snapcast-da | sed -n 's/.* --log \([^ ]*\).*/\1/p' | head -1)
+    ok "a daemon is running ($XDG_RUNTIME_DIR/gst-snapcast/daemon.sock; log: ${log:-stderr of its terminal})"
 else
     ok "no daemon running now (the first snapsink starts one)"
 fi
