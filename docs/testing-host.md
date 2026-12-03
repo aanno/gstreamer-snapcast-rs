@@ -85,7 +85,9 @@ mkdir -p target/dlna-logs
 pgrep -a gst-snapcast-da          # an old daemon? stop its senders, or pkill -x gst-snapcast-da
 
 # terminal 0: the shared server daemon, with its log at hand
-gst-snapcast-daemon --grace-secs 86400 --stream-linger-secs 60 --log target/dlna-logs/daemon.log
+# (the same log file as a daemon started by dms: one place; copy it after the test)
+gst-snapcast-daemon --grace-secs 86400 --stream-linger-secs 60 \
+    --log "$XDG_RUNTIME_DIR/gst-snapcast/daemon.log"
 
 # terminal 1: dms, the media server (MUSIC: the folder with your music)
 MUSIC=~/Music
@@ -113,16 +115,17 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
   install` and restart the daemon). The helpers' lines are in `daemon.log`. With
   `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`, dms runs that build of
   the helper itself instead (host test 20).
-- **Where `daemon.log` is:** with terminal 0, `target/dlna-logs/daemon.log`. Without
-  it, dms (or the first `snapsink`) starts the daemon, and its log is
-  `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log` (on Fedora
-  `/run/user/<uid>/gst-snapcast/daemon.log`). `pgrep -a gst-snapcast-da` shows the
+- **Where `daemon.log` is:** always `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log` (on
+  Fedora `/run/user/<uid>/gst-snapcast/daemon.log`), whether terminal 0 or dms (or
+  the first `snapsink`) started the daemon. After the test: `cp
+  "$XDG_RUNTIME_DIR/gst-snapcast/daemon.log" target/dlna-logs/`. (Until
+  2026-12-03 terminal 0 logged into `target/dlna-logs/daemon.log`, and copying the
+  other file over it lost the run's log three times in host test 23.) `pgrep -a gst-snapcast-da` shows the
   running daemon's `--log` file. A newly started daemon overwrites that file, so
   copy it to `target/dlna-logs/` before starting the next one. Follow it with
-  `tail -F <file>`. **Never copy onto the log of a running daemon** (with terminal
-  0 the log is already in `target/dlna-logs/`): the copy replaces its start, and
-  the daemon goes on writing at its old offset, so the file gets a gap of NUL bytes
-  (`file` says `data`; host test 23, 2026-12-03).
+  `tail -F <file>`. Never copy onto the log of a running daemon: the copy replaces
+  its start, and the daemon goes on writing at its old offset, so the file gets a
+  gap of NUL bytes (`file` says `data`; host test 23, 2026-12-03).
 - **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
   `snapcast session requested`; each room logs `Asking servers for Snapcast
   sessions` at startup. Add `-I <interface>` to a room if it registers on the
