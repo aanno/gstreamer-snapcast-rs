@@ -936,7 +936,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       one room each**, both on `dms-8ed1cb24e0f9` (`…:9f` connected, `…:9f#2` not
       connected at that moment). So each room has a group of its own as long as
       nobody groups them in Snapweb, and joining a session moves only that room.
-      Still open: 5, 6, 7; and both rooms connected at once.
+      Then with both rooms playing the item: the same two groups, both clients
+      `connected: true`. Step 4 passed. Still open: 5, 6, 7.
 
 ## Gotchas
 
