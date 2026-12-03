@@ -82,6 +82,31 @@ impl Lines {
     }
 }
 
+/// Stream `stream`'s metadata `url` on the server's control port.
+fn stream_url(control: u16, stream: &str) -> Option<String> {
+    let mut tcp = std::net::TcpStream::connect(("127.0.0.1", control)).ok()?;
+    tcp.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    writeln!(
+        tcp,
+        r#"{{"id":1,"jsonrpc":"2.0","method":"Server.GetStatus"}}"#
+    )
+    .ok()?;
+    let mut reader = BufReader::new(tcp);
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).ok()?;
+        let message: serde_json::Value = serde_json::from_str(&line).ok()?;
+        if message["id"] == 1 {
+            return message["result"]["server"]["streams"]
+                .as_array()?
+                .iter()
+                .find(|s| s["id"] == stream)?["properties"]["metadata"]["url"]
+                .as_str()
+                .map(str::to_owned);
+        }
+    }
+}
+
 fn wait(child: &mut Child) -> i32 {
     for _ in 0..100 {
         if let Some(status) = child.try_wait().unwrap() {
@@ -124,11 +149,16 @@ fn speaks_the_line_protocol_and_ends_with_its_stdin() {
     let (port, control) = (free_port(), free_port());
     let (port_arg, control_arg) = (port.to_string(), control.to_string());
     let wav_arg = wav.to_str().unwrap();
+    // The item's URL (with characters a gst-launch description would need
+    // quoted) becomes the stream's metadata `url`.
+    let item_url = r#"http://dms:1338/res?path=A%20b.flac&x="1""#;
     let args = [
         "--port",
         &port_arg,
         "--control-port",
         &control_arg,
+        "--item-url",
+        item_url,
         "--paused",
         wav_arg,
         "s1",
@@ -137,6 +167,18 @@ fn speaks_the_line_protocol_and_ends_with_its_stdin() {
     let lines = Lines::new(child.stdout.take().unwrap());
     assert_eq!(lines.next().as_deref(), Some("snapcast-session 1"));
     assert_eq!(lines.next().as_deref(), Some("ready s1"));
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let url = stream_url(control, "s1");
+        if url.as_deref() == Some(item_url) {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "metadata url: {url:?}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
     drop(child.stdin.take());
     assert_eq!(lines.next().as_deref(), Some("closing stdin"));
     assert_eq!(wait(&mut child), 0);

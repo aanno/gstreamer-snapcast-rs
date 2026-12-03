@@ -216,6 +216,9 @@ fn metadata_from_tags(tags: &gst::TagListRef) -> StreamMetadata {
         duration_secs: tags
             .get::<gst::tags::Duration>()
             .map(|v| v.get().nseconds() as f64 / 1e9),
+        url: tags
+            .get::<gst::tags::Location>()
+            .map(|v| v.get().to_owned()),
     }
 }
 

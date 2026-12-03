@@ -20,6 +20,7 @@ serde_json = { workspace = true }
 # tests/session.rs: a daemon in the test process.
 gst-snapcast-daemon = { path = "../gst-snapcast-daemon" }
 gst-snapcast-engine = { workspace = true, features = ["shared"] }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

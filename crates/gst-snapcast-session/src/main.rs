@@ -7,7 +7,7 @@
 //! ```text
 //! gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS]
 //!     [--unheard-pause SECS] [--port PORT] [--control-port PORT]
-//!     <file or URI> [stream]
+//!     [--item-url URL] <file or URI> [stream]
 //! ```
 //!
 //! # Line protocol, version 1
@@ -51,7 +51,7 @@ const STDIN_CLOSED: &str = "gst-snapcast-session-stdin-closed";
 
 const USAGE: &str = "usage: gst-snapcast-session [--paused] [--idle-exit SECS] \
                      [--pause-exit SECS] [--unheard-pause SECS] [--port PORT] \
-                     [--control-port PORT] <file or URI> [stream]";
+                     [--control-port PORT] [--item-url URL] <file or URI> [stream]";
 
 /// Set when a protocol line couldn't be written: the reader is gone.
 static OUTPUT_GONE: AtomicBool = AtomicBool::new(false);
@@ -92,6 +92,9 @@ struct Options {
     pause_exit: Duration,
     /// `None`: play on when nobody listens (`--unheard-pause 0`).
     unheard_pause: Option<Duration>,
+    /// The item's location for renderers, published as the stream's metadata
+    /// `url` (`--item-url`; dms: the item's `/res` URL).
+    item_url: Option<String>,
 }
 
 /// What the command line asks for.
@@ -119,6 +122,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
     let mut pause_exit = DEFAULT_PAUSE_EXIT;
     let mut unheard_pause = Some(DEFAULT_UNHEARD_PAUSE);
     let (mut port_opt, mut control_opt) = (None, None);
+    let mut item_url = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -130,6 +134,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
                 idle_exit = Some(secs(args.next(), "--idle-exit")?).filter(|d| !d.is_zero());
             }
             "--pause-exit" => pause_exit = secs(args.next(), "--pause-exit")?,
+            "--item-url" => item_url = Some(args.next().ok_or("--item-url needs a URL")?),
             "--unheard-pause" => {
                 unheard_pause =
                     Some(secs(args.next(), "--unheard-pause")?).filter(|d| !d.is_zero());
@@ -154,6 +159,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
         idle_exit,
         pause_exit,
         unheard_pause,
+        item_url,
     }))
 }
 
@@ -218,16 +224,29 @@ fn main() {
     }
     // mode=shared, always: every session is a stream of the one per-user server,
     // which also serves the control API that renderers use (control-port).
+    // --item-url: a location tag (taginject, set below, not in the description,
+    // so that the URL needs no quoting), which snapsink publishes as `url`.
     let pipeline = gst::parse::launch(&format!(
         "uridecodebin uri=\"{}\" ! audioconvert ! audioresample \
-         ! audio/x-raw,format=S16LE ! snapsink name=sink stream=\"{}\" port={} \
+         ! audio/x-raw,format=S16LE {} ! snapsink name=sink stream=\"{}\" port={} \
            mode=shared control-port={} controls=play+pause+seek",
         uri_of(&o.file),
+        if o.item_url.is_some() {
+            "! taginject name=location"
+        } else {
+            ""
+        },
         o.stream,
         o.port,
         o.control
     ))
     .unwrap_or_else(|e| fail(1, &format!("pipeline: {e}")));
+    if let (Some(url), Some(bin)) = (&o.item_url, pipeline.downcast_ref::<gst::Bin>())
+        && let Some(inject) = bin.by_name("location")
+    {
+        let quoted = url.replace('\\', "\\\\").replace('"', "\\\"");
+        inject.set_property("tags", format!("location=\"{quoted}\""));
+    }
     let bus = pipeline.bus().expect("a pipeline has a bus");
     let initial = if o.paused {
         gst::State::Paused
@@ -443,6 +462,7 @@ mod tests {
                 idle_exit: Some(DEFAULT_IDLE_EXIT),
                 pause_exit: DEFAULT_PAUSE_EXIT,
                 unheard_pause: Some(DEFAULT_UNHEARD_PAUSE),
+                item_url: None,
             }
         );
     }
@@ -458,6 +478,8 @@ mod tests {
             "5",
             "--unheard-pause",
             "0",
+            "--item-url",
+            "http://dms:1338/res?path=a.flac",
             "a.flac",
         ]) else {
             panic!()
@@ -468,6 +490,10 @@ mod tests {
         );
         assert_eq!((o.idle_exit, o.pause_exit), (None, Duration::from_secs(5)));
         assert_eq!(o.unheard_pause, None);
+        assert_eq!(
+            o.item_url.as_deref(),
+            Some("http://dms:1338/res?path=a.flac")
+        );
     }
 
     #[test]
@@ -476,6 +502,7 @@ mod tests {
             &[][..],
             &["--mode", "shared", "a.flac"],
             &["--port", "x", "a.flac"],
+            &["a.flac", "--item-url"],
             &["a.flac", "s", "1704"],
         ] {
             assert!(run(args).is_err(), "{args:?}");

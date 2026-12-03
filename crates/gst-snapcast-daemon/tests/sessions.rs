@@ -51,6 +51,11 @@ impl Daemon {
 
     /// `Hello`, `OpenSession`, the answer.
     fn open(&self, stream: &str, path: &str) -> Message {
+        self.open_with_url(stream, path, None)
+    }
+
+    /// As [`Self::open`], with the item's `url`.
+    fn open_with_url(&self, stream: &str, path: &str, url: Option<&str>) -> Message {
         let connection = UnixStream::connect(&self.socket).unwrap();
         connection
             .set_read_timeout(Some(Duration::from_secs(15)))
@@ -77,6 +82,7 @@ impl Daemon {
                 path: path.into(),
                 port: 1704,
                 control_tcp_port: 1705,
+                url: url.map(str::to_owned),
             }),
         )
         .unwrap();
@@ -133,9 +139,18 @@ fn a_session_starts_once_and_is_reused() {
         daemon.starts(),
         ["--paused --port 1704 --control-port 1705 /ok/a.flac dms-a"]
     );
-    // Another stream: another helper.
-    let other = opened(daemon.open("dms-b", "/ok/b.flac"));
+    // Another stream: another helper; the item's URL goes to it last.
+    let other = opened(daemon.open_with_url(
+        "dms-b",
+        "/ok/b.flac",
+        Some("http://dms:1338/res?path=b.flac"),
+    ));
     assert_ne!(other.pid, first.pid);
+    assert_eq!(
+        daemon.starts()[1],
+        "--paused --port 1704 --control-port 1705 /ok/b.flac dms-b \
+         --item-url http://dms:1338/res?path=b.flac"
+    );
 }
 
 #[test]

@@ -184,6 +184,11 @@ pub struct OpenSession {
     pub port: u16,
     /// JSON-RPC port over TCP (renderers control the session there).
     pub control_tcp_port: u16,
+    /// The item's location for renderers (dms: its `/res` URL), published as the
+    /// stream's metadata `url`: a renderer moved onto the stream reports it.
+    /// Optional on the wire (absent from older media servers).
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// The daemon's answer to [`OpenSession`]: the stream exists on the server.
@@ -264,6 +269,9 @@ pub struct Properties {
     /// peers).
     #[serde(default)]
     pub position_secs: Option<f64>,
+    /// The media's location (metadata `url`). Optional on the wire.
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// A player command from a controller for the stream (JSON-RPC `Stream.Control`).
@@ -501,6 +509,7 @@ mod convert {
                 can_seek: p.controls.seek,
                 playback: p.playback.map(|s| s.as_str().to_owned()),
                 position_secs: p.position_secs,
+                url: p.metadata.url.clone(),
             }
         }
     }
@@ -514,6 +523,7 @@ mod convert {
                     artist: p.artist.clone(),
                     album: p.album.clone(),
                     duration_secs: p.duration_secs,
+                    url: p.url.clone(),
                 },
                 controls: StreamControls {
                     play: p.can_play,
@@ -645,6 +655,7 @@ mod tests {
             path: "/music/02 Cieli del nord.flac".into(),
             port: 1704,
             control_tcp_port: 1705,
+            url: Some("http://192.168.10.139:1338/res?path=02.flac".into()),
         }));
         round_trip(Message::SessionOpened(SessionOpened {
             stream: "dms-1beb47250b8a".into(),
@@ -692,6 +703,16 @@ mod tests {
         json.as_object_mut().unwrap().remove("listeners");
         let acquire: Acquire = serde_json::from_value(json).unwrap();
         assert!(!acquire.listeners);
+    }
+
+    #[test]
+    fn an_older_media_servers_open_session_has_no_url() {
+        // dms before 2026-12-03 sent these four fields only.
+        let open: OpenSession = serde_json::from_str(
+            r#"{"stream":"dms-1","path":"/m/a.flac","port":1704,"control_tcp_port":1705}"#,
+        )
+        .unwrap();
+        assert_eq!(open.url, None);
     }
 
     #[test]

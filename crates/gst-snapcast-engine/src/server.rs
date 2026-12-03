@@ -145,6 +145,9 @@ pub struct StreamMetadata {
     pub album: Option<String>,
     /// Track length in seconds.
     pub duration_secs: Option<f64>,
+    /// The location of the media (Snapcast's `url`), e.g. the URL a renderer
+    /// that is moved onto the stream reports to its control point.
+    pub url: Option<String>,
 }
 
 impl StreamMetadata {
@@ -161,6 +164,9 @@ impl StreamMetadata {
         }
         if let Some(duration) = self.duration_secs {
             metadata.insert("duration".into(), duration.into());
+        }
+        if let Some(url) = &self.url {
+            metadata.insert("url".into(), url.clone().into());
         }
         metadata.into()
     }

@@ -161,14 +161,21 @@ impl Sessions {
     /// for its end.
     fn spawn(self: &Arc<Self>, request: &OpenSession) -> Result<Arc<Session>, IpcError> {
         let stream = request.stream.clone();
-        let mut child = Command::new(&self.helper)
+        let mut command = Command::new(&self.helper);
+        command
             .arg("--paused")
             .arg("--port")
             .arg(request.port.to_string())
             .arg("--control-port")
             .arg(request.control_tcp_port.to_string())
             .arg(&request.path)
-            .arg(&stream)
+            .arg(&stream);
+        // Last, so that the arguments before keep their places (older helpers
+        // refuse it: the session then fails, with the helper's error).
+        if let Some(url) = &request.url {
+            command.arg("--item-url").arg(url);
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
