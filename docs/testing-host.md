@@ -940,7 +940,17 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       connected at that moment). So each room has a group of its own as long as
       nobody groups them in Snapweb, and joining a session moves only that room.
       Then with both rooms playing the item: the same two groups, both clients
-      `connected: true`. Step 4 passed. Still open: 5, 6, 7.
+      `connected: true`. Step 4 passed. 6 and 7 passed (the user). Step 5:
+      several Snapweb moves, but the daemon's log was lost again (the third
+      time: the old dms-started daemon's log was copied over terminal 0's; since
+      then terminal 0 logs to the same place). The rooms' logs show session
+      states nobody commanded: room 1 `playing -> paused` 18:19:15, `paused ->
+      playing` 18:19:38, `playing -> paused` 18:19:55; room 2 `playing ->
+      paused` 18:19:30, `paused -> playing` 18:19:45 (local time), without a
+      `Session command` before them. That fits the expected weak point: a room
+      moved in Snapweb still follows its old session, which pauses 5 s after
+      its last listener left (`unheard`), and the room and its control point
+      show that pause (plan step 4). To be confirmed with the daemon's log.
 
 ## Gotchas
 
