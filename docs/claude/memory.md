@@ -492,10 +492,9 @@ alternatives, then the user's own commit message and MR.
    (`StreamHandle::on_listeners`), the daemon sends them on request (IPC frame
    `Listeners`, opt-in by `Acquire.listeners`, version stays 2), `snapsink` posts
    `snapcast-stream-listeners`, and the helper pauses (`--unheard-pause`, line
-   `unheard`). Finding 5 solved. **Host test 22 partly passed** (2026-12-03,
-   `docs/testing-host.md`: steps 5 and 7, and step 1 for one room). Still open: two
-   rooms at once (1, 2), 3 by Stop, 4 (resume after `unheard`) and 6 (a paused room
-   stays connected, so a pause doesn't count as unheard).
+   `unheard`). Finding 5 solved. **Host test 22 passed** (2026-12-03, all seven
+   steps, `docs/testing-host.md`): a paused room stays connected, so a pause doesn't
+   count as unheard; an unheard session resumes where it paused.
 2. **Next after host test 22: Snapweb for DLNA** (the user, 2026-12-02). The design
    allows it now: Snapweb would show the `dms-…` streams (title, position) and the
    rooms with their volumes; play and pause from Snapweb work already; a room moved

@@ -821,7 +821,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       helpers; the daemon is `gst-snapcast-da` (names are cut to 15 characters).
       Seen on the way: a room that opens a session and never plays it leaves the
       helper waiting out its 120 s (the "unheard sessions" step).
-22. **Unheard sessions pause** (2026-12-02, `docs/session-sender.md`, way forward 4).
+22. **Unheard sessions pause** (passed 2026-12-03; 2026-12-02, `docs/session-sender.md`, way forward 4).
     `make install && make dlna-build`, stop an old daemon (`pkill -x gst-snapcast-da`
     once nothing plays: an old one sends no listener counts), then the standard DLNA
     test (`scripts/test-term*.sh`).
@@ -844,7 +844,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        `unheard`; after more than 120 s, play resumes (`--pause-exit` 30 min).
     7. **Track changes:** play an album through; at each track change no
        `unheard` for the new session (a room's short drop-out stays below 5 s).
-    - **First host run (2026-12-03, partly passed):** dms started the daemon (no
+    - **First host run (2026-12-03):** dms started the daemon (no
       terminal 0), one room at a time; logs in `target/dlna-logs/` (`daemon.log`
       up to the pause at 16:06:27Z). Passed:
       - 1 for one room (`count=0` at session start, `count=1` when room 1
@@ -858,9 +858,21 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         no `unheard` in between. The check runs once a second (the helper's bus
         poll), so `unheard` comes 5–6 s after `count=0`. The session played on
         meanwhile, so room 2 started about 5 s further on.
-      Not covered yet: 1 with two rooms (`count=2`), 2, 3 by Stop (seen only
-      through 5), 4 (resume after `unheard`), 6 (the pause at the end of the log
-      needs more than 120 s), and the `closing idle` of the ended sessions.
+    - **Second part of the same run (2026-12-03): all seven passed.** Same daemon,
+      log up to 16:20Z, then `kill` for the daemon, and its helper was gone
+      (as in host test 21, step 8).
+      - 1 and 2: room 2 joined (`#2`): `count=2`; one room stopped: `count=1`,
+        and the other played on; twice.
+      - 3 by Stop: Stop on the only room at 0:55 of track 5: `count=0`, and
+        `unheard` 5.005 s later.
+      - 4: Play on that room 14 s later: `reused=true`, `count=1`, `a listener is
+        back: a pause counts as a pause again`, and the room started at 1:00. That
+        is where the session paused, after the 5 s it played on unheard.
+      - 6: pauses of about 4 min (16:06:27–16:10:33 and 16:15:37–16:19:40) with
+        the room connected (`count` stayed 1): no `unheard`, no close, and play
+        resumed.
+      - The ended sessions closed idle 120 s after `ended` (all three), and their
+        streams were removed 60 s later.
       Seen on the way: when a room changes items, its client reconnects into its
       old group first, so the old stream briefly gets `count=1` and then 0 again
       (within 1 ms). That restarts the 5 s grace and is harmless.
