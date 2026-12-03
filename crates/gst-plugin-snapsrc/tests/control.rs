@@ -635,6 +635,81 @@ fn snapsrc_follows_and_controls_a_session() {
     sender.set_state(gst::State::Null).unwrap();
 }
 
+/// A controller (Snapweb) moves the session's group to another stream: snapsrc
+/// follows it, reports that stream with its title and `url`, and its commands go
+/// there (Snapweb for DLNA, step 4).
+#[test]
+fn snapsrc_follows_its_group_to_another_stream() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = |stream: &str, title: &str, extra: &str| {
+        let p = gst::parse::launch(&format!(
+            "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+             ! taginject tags=\"title={title}\" \
+             ! snapsink port={port} mode=embedded stream={stream} mdns-name=\"\" \
+               buffer-ms=300 controls=play+pause {extra}"
+        ))
+        .unwrap();
+        p.set_state(gst::State::Playing).unwrap();
+        p
+    };
+    let a = sender("a", "First", &format!("control-port={control_port}"));
+    let mut ctl = wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port))
+            .ok()
+            .map(|_| Controller::connect(control_port))
+    });
+    let b = sender("b", "Second", "");
+
+    let receiver = gst::parse::launch(&format!(
+        "snapsrc name=src port={port} stream=a control-port={control_port} host-id=mover \
+         instance=1 ! fakesink sync=false"
+    ))
+    .unwrap();
+    let src = receiver
+        .downcast_ref::<gst::Bin>()
+        .unwrap()
+        .by_name("src")
+        .unwrap();
+    receiver.set_state(gst::State::Playing).unwrap();
+    let bus = receiver.bus().unwrap();
+    wait_for_session(&bus, "the session on a", |s| {
+        s.get::<&str>("stream") == Ok("a") && s.get::<&str>("title") == Ok("First")
+    });
+
+    // Moved, as in Snapweb.
+    let group = wait_until("mover's group", || {
+        group_id_of(&ctl.call("Server.GetStatus", json!({})), "mover")
+    });
+    ctl.call("Group.SetStream", json!({"id": group, "stream_id": "b"}));
+    wait_for_session(&bus, "the session on b", |s| {
+        s.get::<&str>("stream") == Ok("b") && s.get::<&str>("title") == Ok("Second")
+    });
+
+    // Its commands now go to b.
+    assert!(src.emit_by_name::<bool>("stream-control", &[&"pause", &""]));
+    let message = b.bus().unwrap().stream_control();
+    assert_eq!(
+        message.structure().unwrap().get::<&str>("command").unwrap(),
+        "pause"
+    );
+
+    for p in [&receiver, &b, &a] {
+        p.set_state(gst::State::Null).unwrap();
+    }
+}
+
+/// The id of client `id`'s group in a `Server.GetStatus` result.
+fn group_id_of(status: &Value, id: &str) -> Option<String> {
+    status["server"]["groups"].as_array()?.iter().find(|g| {
+        g["clients"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(|c| c["id"] == id))
+    })?["id"]
+        .as_str()
+        .map(str::to_owned)
+}
+
 /// The next `snapcast-stream-control` message (at most 10 s), skipping the
 /// sink's other element messages (its listener counts).
 trait StreamControl {

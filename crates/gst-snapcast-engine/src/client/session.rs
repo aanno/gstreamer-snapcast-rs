@@ -10,6 +10,14 @@
 //! snapcast-rs alike). A session moves only this client, on purpose (the user,
 //! 2026-12-03). A client already on the stream stays in its group.
 //!
+//! The client then **follows its group's stream**: if a controller moves the group
+//! to another stream (Snapweb), the session becomes that stream's: its properties
+//! come in, and `Stream.Control` goes to it (`Group.OnStreamChanged` or a
+//! `Server.OnUpdate` showing the group on another stream; plan step 4 of Snapweb
+//! for DLNA, 2026-12-03). The audio needs nothing: the server sends the new stream
+//! on the same connection. After a reconnect, the client rejoins the stream it
+//! followed last.
+//!
 //! The control connection then stays open, for the session's other directions:
 //!
 //! - **Properties in:** the stream's `properties` (playback status, position,
@@ -65,6 +73,11 @@ pub(crate) fn client_id(host_id: &str, instance: u32) -> String {
 /// A session's stream properties, as the server reports them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionProperties {
+    /// The stream these are of: the one joined, or the one the client's group was
+    /// moved to since (see the module docs).
+    pub stream: String,
+    /// The item's location, if the stream's metadata has one (`url`).
+    pub url: Option<String>,
     /// `playing`, `paused`, `stopped`, or `None`: not reported.
     pub playback: Option<String>,
     /// Playback position in seconds, if reported.
@@ -89,10 +102,12 @@ pub struct SessionProperties {
 }
 
 impl SessionProperties {
-    /// From a Snapcast stream `properties` object.
-    fn from_json(p: &Value) -> Self {
+    /// From a Snapcast stream `properties` object of `stream`.
+    fn from_json(stream: &str, p: &Value) -> Self {
         let flag = |k: &str| p[k].as_bool().unwrap_or(false);
         Self {
+            stream: stream.to_owned(),
+            url: p["metadata"]["url"].as_str().map(str::to_owned),
             playback: p["playbackStatus"].as_str().map(str::to_owned),
             position_secs: p["position"].as_f64(),
             duration_secs: p["metadata"]["duration"].as_f64(),
@@ -211,6 +226,23 @@ fn stream_properties<'a>(status: &'a Value, stream_id: &str) -> Option<&'a Value
         .iter()
         .find(|s| s["id"] == stream_id)
         .map(|s| &s["properties"])
+}
+
+/// The stream the client's group (`group`) plays now, if `message` says it changed:
+/// `Some((group, stream))`, with the group found anew in a `Server.OnUpdate`
+/// (`Group.SetClients` makes new groups).
+fn moved_to(message: &Value, client_id: &str, group: &str) -> Option<(String, String)> {
+    let params = &message["params"];
+    match message["method"].as_str()? {
+        "Group.OnStreamChanged" if params["id"] == group => {
+            Some((group.to_owned(), params["stream_id"].as_str()?.to_owned()))
+        }
+        "Server.OnUpdate" => {
+            let member = membership(params, client_id)?;
+            Some((member.group, member.stream))
+        }
+        _ => None,
+    }
 }
 
 /// The new properties of `stream_id` in a notification, if it has any.
@@ -417,7 +449,7 @@ async fn forward(rpc: &mut Rpc, target: &Target, request: Request) -> Result<(),
 /// until the connection fails (`Err`), a rejoin is asked for (`Ok(true)`), or the
 /// application is gone (`Ok(false)`).
 async fn connection(
-    target: &Target,
+    target: &mut Target,
     requests: &mut mpsc::Receiver<Request>,
     properties: &watch::Sender<Option<SessionProperties>>,
     rejoin: &Notify,
@@ -435,8 +467,8 @@ async fn connection(
             rpc.call("Server.GetStatus", json!({})).await?
         }
     };
-    let publish = |p: &Value| {
-        let new = SessionProperties::from_json(p);
+    let publish = |stream: &str, p: &Value| {
+        let new = SessionProperties::from_json(stream, p);
         properties.send_if_modified(|old| {
             if old.as_ref() == Some(&new) {
                 return false;
@@ -447,14 +479,33 @@ async fn connection(
         });
     };
     if let Some(p) = stream_properties(&status, &target.stream) {
-        publish(p);
+        publish(&target.stream, p);
     }
+    let mut group = membership(&status, &target.client_id)
+        .map(|m| m.group)
+        .unwrap_or_default();
     loop {
         tokio::select! {
             message = rpc.lines.recv() => {
                 let message = message.ok_or("connection closed")?;
+                if let Some((now_in, stream)) = moved_to(&message, &target.client_id, &group) {
+                    group = now_in;
+                    if stream != target.stream {
+                        tracing::info!(client = %target.client_id, from = %target.stream,
+                            to = %stream, "The group moved to another stream: following it");
+                        target.stream = stream;
+                        // The new stream's properties as they are now.
+                        let status = rpc.call("Server.GetStatus", json!({})).await?;
+                        let none = Value::Object(Default::default());
+                        publish(
+                            &target.stream,
+                            stream_properties(&status, &target.stream).unwrap_or(&none),
+                        );
+                        continue;
+                    }
+                }
                 if let Some(p) = notified_properties(&message, &target.stream) {
-                    publish(p);
+                    publish(&target.stream, p);
                 }
             }
             request = requests.recv() => {
@@ -468,13 +519,13 @@ async fn connection(
 
 /// The control task: (re)connects and joins until the application is gone.
 async fn run(
-    target: Target,
+    mut target: Target,
     mut requests: mpsc::Receiver<Request>,
     properties: watch::Sender<Option<SessionProperties>>,
     rejoin: Arc<Notify>,
 ) {
     loop {
-        match connection(&target, &mut requests, &properties, &rejoin).await {
+        match connection(&mut target, &mut requests, &properties, &rejoin).await {
             Ok(true) => continue,
             Ok(false) => return,
             Err(reason) => {
@@ -523,6 +574,25 @@ mod tests {
     }
 
     #[test]
+    fn notices_its_group_moving_to_another_stream() {
+        let changed = |group: &str, stream: &str| json!({"method": "Group.OnStreamChanged", "params": {"id": group, "stream_id": stream}});
+        assert_eq!(
+            moved_to(&changed("g2", "default"), "aa:bb", "g2"),
+            Some(("g2".into(), "default".into()))
+        );
+        assert_eq!(moved_to(&changed("g1", "default"), "aa:bb", "g2"), None);
+        // Server.OnUpdate: the group as it is now (here: still g2 on radio).
+        let update = json!({"method": "Server.OnUpdate", "params": status()});
+        assert_eq!(
+            moved_to(&update, "aa:bb", "g2"),
+            Some(("g2".into(), "radio".into()))
+        );
+        assert_eq!(moved_to(&update, "nobody", "g2"), None);
+        let other = json!({"method": "Stream.OnProperties", "params": {"id": "radio"}});
+        assert_eq!(moved_to(&other, "aa:bb", "g2"), None);
+    }
+
+    #[test]
     fn reads_a_clients_name() {
         let s = json!({"server": {"groups": [{"clients": [
             {"id": "a", "config": {"name": "Kitchen"}},
@@ -536,7 +606,8 @@ mod tests {
     #[test]
     fn reads_session_properties() {
         let s = status();
-        let p = SessionProperties::from_json(stream_properties(&s, "radio").unwrap());
+        let p = SessionProperties::from_json("radio", stream_properties(&s, "radio").unwrap());
+        assert_eq!((p.stream.as_str(), p.url.as_deref()), ("radio", None));
         assert_eq!(p.playback.as_deref(), Some("paused"));
         assert_eq!(p.position_secs, Some(12.0));
         assert_eq!(p.duration_secs, Some(60.5));
@@ -546,8 +617,17 @@ mod tests {
         assert!(p.can_seek && !p.can_pause && !p.can_play);
         // One artist as a plain string; none at all.
         let one = json!({"metadata": {"artist": "Anna"}});
-        assert_eq!(SessionProperties::from_json(&one).artist, ["Anna"]);
-        assert!(SessionProperties::from_json(&json!({})).artist.is_empty());
+        assert_eq!(SessionProperties::from_json("s", &one).artist, ["Anna"]);
+        assert!(
+            SessionProperties::from_json("s", &json!({}))
+                .artist
+                .is_empty()
+        );
+        let located = json!({"metadata": {"url": "http://dms/res?path=a.flac"}});
+        assert_eq!(
+            SessionProperties::from_json("s", &located).url.as_deref(),
+            Some("http://dms/res?path=a.flac")
+        );
     }
 
     #[test]

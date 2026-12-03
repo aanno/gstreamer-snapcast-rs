@@ -74,7 +74,10 @@
 //! session, e.g. a DLNA renderer (`docs/dlna-snapcast-protocol.md`):
 //!
 //! - The stream's properties are posted as an element message `snapcast-session`
-//!   whenever they change: `stream`, `playback-status` (`playing`, `paused`,
+//!   whenever they change: `stream` (the stream the session follows: `stream`,
+//!   or the one a controller moved this client's group to since; Snapweb),
+//!   `url` (the item's location from the stream's metadata, or empty),
+//!   `playback-status` (`playing`, `paused`,
 //!   `stopped`, or empty), `position` and `duration` (seconds, -1 if unknown),
 //!   `title`, `artist` (the names joined with ", "), `album`, `can-play`,
 //!   `can-pause`, `can-seek`, and `properties` (all of them as JSON).
@@ -360,11 +363,7 @@ impl SnapSrc {
 
     /// Posts the session's stream properties on the bus as they change (see
     /// "Sessions" in the module docs). The task ends with the client or the element.
-    fn watch_session(
-        &self,
-        stream: String,
-        mut properties: watch::Receiver<Option<SessionProperties>>,
-    ) {
+    fn watch_session(&self, mut properties: watch::Receiver<Option<SessionProperties>>) {
         let element = self.obj().downgrade();
         runtime().spawn(async move {
             // The metadata last sent as tags (see "Tags" in the module docs).
@@ -391,7 +390,10 @@ impl SnapSrc {
                         tagged = Some(track);
                     }
                     let s = gst::Structure::builder(SESSION_MESSAGE)
-                        .field("stream", &stream)
+                        // The stream followed now: a controller may have moved the
+                        // client's group (the engine's session module docs).
+                        .field("stream", &p.stream)
+                        .field("url", p.url.as_deref().unwrap_or(""))
                         .field("playback-status", p.playback.as_deref().unwrap_or(""))
                         .field("position", p.position_secs.unwrap_or(-1.0))
                         .field("duration", p.duration_secs.unwrap_or(-1.0))
@@ -839,7 +841,6 @@ impl BaseSrcImpl for SnapSrc {
             display_name: settings.display_name,
             log_id: self.obj().name().to_string(),
         };
-        let options_stream = settings.stream.clone();
         let client = client::connect(&options)
             .map_err(|e| gst::error_msg!(gst::ResourceError::OpenRead, ["{e}"]))?;
         let (host, port) = client.server();
@@ -851,7 +852,7 @@ impl BaseSrcImpl for SnapSrc {
         );
         self.watch_volume(client.volume());
         if let Some(properties) = client.session_properties() {
-            self.watch_session(options_stream.clone(), properties);
+            self.watch_session(properties);
         }
         *self.session.lock().unwrap() = client.session_control();
         // Downstream elements change state before us, so the sink (and the child of
