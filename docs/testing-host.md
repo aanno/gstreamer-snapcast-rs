@@ -119,7 +119,10 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
   `/run/user/<uid>/gst-snapcast/daemon.log`). `pgrep -a gst-snapcast-da` shows the
   running daemon's `--log` file. A newly started daemon overwrites that file, so
   copy it to `target/dlna-logs/` before starting the next one. Follow it with
-  `tail -F <file>`.
+  `tail -F <file>`. **Never copy onto the log of a running daemon** (with terminal
+  0 the log is already in `target/dlna-logs/`): the copy replaces its start, and
+  the daemon goes on writing at its old offset, so the file gets a gap of NUL bytes
+  (`file` says `data`; host test 23, 2026-12-03).
 - **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
   `snapcast session requested`; each room logs `Asking servers for Snapcast
   sessions` at startup. Add `-I <interface>` to a room if it registers on the
@@ -885,10 +888,16 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     gst-snapcast-da` once nothing plays); open 1780 in the firewall for other
     machines (`sudo firewall-cmd --add-port=1780/tcp`). Then the standard DLNA
     test (`scripts/test-term*.sh`).
+    **Snapweb is there only while something plays:** the daemon runs a server (and
+    Snapweb with it) only while a session is open, and with dms starting it, the
+    daemon itself only from the first item played. Nothing played: nothing on
+    1780.
     1. **Doctor:** `make doctor` shows `Snapweb: …/.local/share/snapweb`.
     2. **Startup:** `daemon.log`'s first lines have `Snapweb for servers whose
-       senders ask for no HTTP port http_port=1780 dir=Some(…)`.
-    3. **Snapweb:** play an item on room 1 and open `http://<this host>:1780/`
+       senders ask for no HTTP port http_port=1780 dir=Some(…)` (a daemon without
+       this line, nor `No Snapweb`, is an old one: stop it).
+    3. **Snapweb:** with dms and the rooms running, play an item on room 1, and
+       while it plays open `http://<this host>:1780/`
        (also from a phone). Expect the stream `dms-…` with the track's title, the
        room as a client (named after the host for now: plan step 3), its volume
        in step with the control point, and play/pause from Snapweb (the room's
@@ -905,6 +914,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        plays.
     7. **Off:** `gst-snapcast-daemon --http-port none …` logs `No Snapweb`, and
        nothing answers on 1780.
+    - **First host run (2026-12-03):** at first nothing on
+      `http://localhost:1780/`: no item had been played since the install, so no
+      daemon ran (the steps above didn't say that; fixed). With an item playing,
+      Snapweb worked (the user). The daemon's log of the run was lost (copied
+      over while that daemon wrote to it; gotcha above), so steps 2, 6 and 7 are
+      unconfirmed.
 
 ## Gotchas
 
