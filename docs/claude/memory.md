@@ -7,7 +7,11 @@ the prototype (P1–P4 in detail, every decision with its reasons, the fixed lim
 L2–L13, all measurements) is in [memory-old-2026-11-22.md](memory-old-2026-11-22.md),
 frozen; the evaluation in [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-02 (the `pipewiresink` tags patch is merged upstream as
+Last updated: 2026-12-03 (Snapweb for DLNA done, all of Plan step 2: Snapweb from the
+daemon, rooms with names in groups of their own, a moved room followed; dms has no
+GStreamer in it, the daemon's socket is the integration point. Next: the user runs host
+tests 24 and 25 (`docs/testing-host.md`); then the gmrender relay, Plan step 3, only when
+the user says so). Before: 2026-12-02 (the `pipewiresink` tags patch is merged upstream as
 `bf6897fb7`, without the translation; snapcast-rs accepted 5 of the 14 fork commits;
 the dms maintainer is interested; decision: Snapcast without configuration;
 `gst-snapcast-session` replaces the `session-sender` example).
