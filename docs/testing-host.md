@@ -113,6 +113,13 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
   install` and restart the daemon). The helpers' lines are in `daemon.log`. With
   `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`, dms runs that build of
   the helper itself instead (host test 20).
+- **Where `daemon.log` is:** with terminal 0, `target/dlna-logs/daemon.log`. Without
+  it, dms (or the first `snapsink`) starts the daemon, and its log is
+  `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log` (on Fedora
+  `/run/user/<uid>/gst-snapcast/daemon.log`). `pgrep -a gst-snapcast-da` shows the
+  running daemon's `--log` file. A newly started daemon overwrites that file, so
+  copy it to `target/dlna-logs/` before starting the next one. Follow it with
+  `tail -F <file>`.
 - **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
   `snapcast session requested`; each room logs `Asking servers for Snapcast
   sessions` at startup. Add `-I <interface>` to a room if it registers on the
@@ -837,6 +844,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        `unheard`; after more than 120 s, play resumes (`--pause-exit` 30 min).
     7. **Track changes:** play an album through; at each track change no
        `unheard` for the new session (a room's short drop-out stays below 5 s).
+    - **First host run (2026-12-03, partly passed):** dms started the daemon (no
+      terminal 0), one room at a time; logs in `target/dlna-logs/` (`daemon.log`
+      up to the pause at 16:06:27Z). Passed:
+      - 1 for one room (`count=0` at session start, `count=1` when room 1
+        connected).
+      - 5: switching from track 1 to 2 by hand gave the old session `count=0`,
+        `unheard` 5.3 s later, `closing idle` exactly 120 s after that, then
+        `Session closed … exit status: 0`.
+      - 7: two automatic track changes (2 → 3, 3 → 4) with `ended` for the old
+        session and no `unheard` for the new one.
+      - A Stop on room 1, then Play on room 2 5.3 s later: `reused=true`, and
+        no `unheard` in between. The check runs once a second (the helper's bus
+        poll), so `unheard` comes 5–6 s after `count=0`. The session played on
+        meanwhile, so room 2 started about 5 s further on.
+      Not covered yet: 1 with two rooms (`count=2`), 2, 3 by Stop (seen only
+      through 5), 4 (resume after `unheard`), 6 (the pause at the end of the log
+      needs more than 120 s), and the `closing idle` of the ended sessions.
+      Seen on the way: when a room changes items, its client reconnects into its
+      old group first, so the old stream briefly gets `count=1` and then 0 again
+      (within 1 ms). That restarts the 5 s grace and is harmless.
+      Both rooms use the client id `70:85:…` when they don't play at the same
+      time. Together, the second one gets `#2` (`daemon-spawned.log`).
 
 ## Gotchas
 
