@@ -885,7 +885,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       Both rooms use the client id `70:85:…` when they don't play at the same
       time. Together, the second one gets `#2` (`daemon-spawned.log`).
 
-23. **The daemon serves Snapweb** (2026-12-03, `docs/shared-server.md`; Snapweb for
+23. **The daemon serves Snapweb** (passed 2026-12-03; `docs/shared-server.md`; Snapweb for
     DLNA, step 1). `make install`; `scripts/fetch-snapweb.sh` if
     `~/.local/share/snapweb` is missing; stop an old daemon (`pkill -x
     gst-snapcast-da` once nothing plays); open 1780 in the firewall for other
@@ -951,6 +951,29 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       moved in Snapweb still follows its old session, which pauses 5 s after
       its last listener left (`unheard`), and the room and its control point
       show that pause (plan step 4). To be confirmed with the daemon's log.
+    - **Step 5 redone (2026-12-03, 17:24–17:26Z): passed, as expected.** Room 1
+      on `dms-1397…`, room 2 on `dms-8ed1…`, then moves in Snapweb (no `Client
+      hello`, so no reconnect):
+      - 17:25:10 room 2 to `1beb…`: `8ed1…` 1 → 0, `1beb…` 0 → 1 (`a listener is
+        back`, it stays paused), `play` from Snapweb 2 s later; `8ed1…`
+        `unheard` 5.2 s after the move. Room 2's log then shows `playing ->
+        paused` (its old session), while it plays `1beb…`.
+      - 17:25:15 room 2 on to `1397…` (count 2), 17:25:22 back to `1beb…`,
+        17:25:57 room 1 to `8ed1…` (`1397…` `unheard` 5.2 s later, and room 1
+        shows `PAUSED_PLAYBACK` while it plays `8ed1…`), 17:26:06 room 2 to
+        `8ed1…` too (count 2), and `1beb…` `unheard` 5.5 s later.
+      - So: counts follow Snapweb's moves at once; a stream nobody hears pauses
+        after 5 s; a room moved onto a paused stream hears nothing until Play in
+        Snapweb; and gmrender shows the old session's state (plan step 4).
+      - Seen on the way: `No handler for stream command stream_id=dms-b96b…`
+        at 17:24:09: Play in a Snapweb page still showing a stream of the
+        daemon before. Harmless.
+      - Volume (the user): Snapweb, the control point and pavucontrol are in
+        step for room 1 (`pulsesink`); for room 2 (`pipewiresink`) Snapweb's is
+        apart, as expected (its volume patch). In the devcontainer, a
+        `Client.SetVolume` over TCP reached a WebSocket controller as
+        `Client.OnVolumeChanged`, but twice (a duplicate notification, harmless).
+      **Host test 23 passed** (all seven steps).
 
 ## Gotchas
 

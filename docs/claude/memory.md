@@ -500,13 +500,17 @@ alternatives, then the user's own commit message and MR.
    rooms with their volumes; play and pause from Snapweb work already; a room moved
    to another stream in Snapweb lets the old session pause after 5 s (listener
    count). To do:
-   1. **Serve it from the daemon: built 2026-12-03, host test 23 open.** The daemon
+   1. **Serve it from the daemon: done 2026-12-03, host test 23 passed.** The daemon
       serves Snapweb on 1780 for servers whose first sender asks for no HTTP port,
       if `snapweb/index.html` is in `$XDG_DATA_HOME` (`~/.local/share`) or
       `$XDG_DATA_DIRS`; `--http-port`/`--snapweb-dir` (`none`) and env vars
       override; a taken port leaves the server without HTTP (warning). `snapsink`
       no longer warns about control settings it left open. dms and the helper
-      unchanged. `docs/shared-server.md`.
+      unchanged. `docs/shared-server.md`. Test findings: a room moved in Snapweb
+      onto a paused (unheard) stream needs Play in Snapweb; gmrender shows the old
+      session's state (step 4); Snapweb is there only while a session is open (the
+      daemon runs a server only then; keep one up without senders? the user's
+      call); `Client.OnVolumeChanged` reaches a WebSocket controller twice.
    2. **Decide what Snapweb groups mean** (the user's decision, open): `snapsrc`
       joins a session by setting its *group's* stream, so rooms grouped in Snapweb
       drag each other along. Either `snapsrc` takes a group of its own first (small),
