@@ -410,3 +410,63 @@ fn listeners_reach_the_sender_that_asks_for_them() {
     drop(player);
     expect(0);
 }
+
+/// `GET /` on `port`; returns the whole answer.
+fn http_get(port: u16) -> String {
+    use std::io::{Read, Write};
+    let mut http = std::net::TcpStream::connect(("127.0.0.1", port)).expect("http port");
+    http.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    http.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut page = String::new();
+    http.read_to_string(&mut page).unwrap();
+    page
+}
+
+/// A stand-in for Snapweb's files in a fresh directory.
+fn snapweb_stand_in(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("daemon-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("index.html"), "<title>snapweb stand-in</title>").unwrap();
+    dir
+}
+
+/// A sender that asks for no HTTP port (dms's session helper, a plain snapsink)
+/// gets the daemon's Snapweb.
+#[test]
+fn the_daemon_serves_snapweb_to_senders_that_ask_for_no_http_port() {
+    let dir = snapweb_stand_in("snapweb");
+    let http_port = free_port();
+    let socket = start_daemon_with(gst_snapcast_daemon::Options {
+        snapweb: Some(gst_snapcast_daemon::Snapweb {
+            http_port,
+            dir: Some(dir.clone()),
+        }),
+        ..Default::default()
+    });
+    let (_sender, answer) = Sender::acquire(&socket, free_port(), "a");
+    let a = acquired(answer);
+    assert_eq!(a.control_http_port, Some(http_port));
+    assert_eq!(a.server.snapweb_dir, Some(dir.clone()));
+    assert!(http_get(http_port).contains("snapweb stand-in"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The daemon's port is only a default: taken, the server starts without it.
+#[test]
+fn a_taken_snapweb_port_leaves_the_server_without_it() {
+    let dir = snapweb_stand_in("snapweb-taken");
+    let taken = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let http_port = taken.local_addr().unwrap().port();
+    let socket = start_daemon_with(gst_snapcast_daemon::Options {
+        snapweb: Some(gst_snapcast_daemon::Snapweb {
+            http_port,
+            dir: Some(dir.clone()),
+        }),
+        ..Default::default()
+    });
+    let (_sender, answer) = Sender::acquire(&socket, free_port(), "a");
+    assert_eq!(acquired(answer).control_http_port, None);
+    drop(taken);
+    std::fs::remove_dir_all(&dir).ok();
+}

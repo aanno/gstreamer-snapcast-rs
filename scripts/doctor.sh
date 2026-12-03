@@ -67,6 +67,15 @@ elif [ -S "$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock" ]; then
 else
     ok "no daemon running now (the first snapsink starts one)"
 fi
+snapweb_dir=""
+for d in "${XDG_DATA_HOME:-$HOME/.local/share}" $(IFS=:; echo ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}); do
+    if [ -f "$d/snapweb/index.html" ]; then snapweb_dir="$d/snapweb"; break; fi
+done
+if [ -n "$snapweb_dir" ]; then
+    ok "Snapweb: $snapweb_dir, the daemon serves it on http://<this host>:${GST_SNAPCAST_DAEMON_HTTP_PORT:-1780}/"
+else
+    warn "no Snapweb (the daemon looks for snapweb/index.html in ~/.local/share and \$XDG_DATA_DIRS; scripts/fetch-snapweb.sh gets it)"
+fi
 
 section "Reference C++ Snapcast (interop and listening tests)"
 for b in "${SNAPCLIENT:-snapclient}" "${SNAPSERVER:-snapserver}"; do

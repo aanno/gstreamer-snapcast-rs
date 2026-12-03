@@ -6,6 +6,13 @@
 //! does, one [`server::acquire_stream`], and closing the connection releases the
 //! stream. The protocol is in [`gst_snapcast_engine::ipc`].
 //!
+//! # Snapweb
+//!
+//! With [`Options::snapweb`], the daemon serves Snapweb (and JSON-RPC over HTTP)
+//! on every server whose first sender asks for no HTTP port: media servers such as
+//! dms and plain `snapsink` pipelines need no configuration for it. A sender's own
+//! `http-port` wins. If the daemon's port is taken, the server starts without it.
+//!
 //! It also supervises sessions for media servers ([`sessions`]): on
 //! [`OpenSession`](ipc::OpenSession) it starts a session helper, which then
 //! connects as a sender like any other.
@@ -31,6 +38,7 @@ pub mod sessions;
 
 use std::io::{BufReader, BufWriter};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -38,7 +46,7 @@ use gst_snapcast_engine::ipc::{
     self, Acquire, Acquired, ErrorKind, IpcError, Message, PROTOCOL_VERSION, ServerSettings,
     Welcome,
 };
-use gst_snapcast_engine::server;
+use gst_snapcast_engine::{EngineError, server};
 use sessions::Sessions;
 
 /// The daemon's package version, sent in [`Welcome`].
@@ -58,6 +66,9 @@ pub struct Options {
     /// The session helper started for [`OpenSession`](ipc::OpenSession)
     /// requests ([`sessions::default_helper`]).
     pub session_helper: std::ffi::OsString,
+    /// Snapweb for servers whose first sender asks for no HTTP port (`None`:
+    /// only what the senders ask for).
+    pub snapweb: Option<Snapweb>,
 }
 
 impl Default for Options {
@@ -66,8 +77,50 @@ impl Default for Options {
             grace: None,
             stream_linger: Some(server::DEFAULT_STREAM_LINGER),
             session_helper: sessions::default_helper(),
+            snapweb: None,
         }
     }
+}
+
+/// Where the daemon serves Snapweb ([`Options::snapweb`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapweb {
+    /// The HTTP port: JSON-RPC at `/jsonrpc`, and `dir`'s files for every other
+    /// path (Snapcast's default is [`DEFAULT_HTTP_PORT`]).
+    pub http_port: u16,
+    /// Snapweb's files (`None`: JSON-RPC over HTTP only). Also used when a
+    /// sender asks for an HTTP port but names no directory.
+    pub dir: Option<PathBuf>,
+}
+
+/// Snapcast's HTTP port, where Snapweb is expected.
+pub const DEFAULT_HTTP_PORT: u16 = 1780;
+
+/// The first directory named `snapweb` with an `index.html` in `data_home`, then
+/// in `data_dirs` (the XDG base directories: `$XDG_DATA_HOME`, by default
+/// `~/.local/share`, where `scripts/fetch-snapweb.sh` puts it; then
+/// `$XDG_DATA_DIRS`, by default `/usr/local/share:/usr/share`). Debian's
+/// `/usr/share/snapserver/snapweb` is only a placeholder page, so it isn't
+/// searched.
+pub fn find_snapweb(data_home: Option<&Path>, data_dirs: &[PathBuf]) -> Option<PathBuf> {
+    data_home
+        .into_iter()
+        .chain(data_dirs.iter().map(PathBuf::as_path))
+        .map(|dir| dir.join("snapweb"))
+        .find(|dir| dir.join("index.html").is_file())
+}
+
+/// [`find_snapweb`] with this process's XDG environment.
+pub fn find_snapweb_from_env() -> Option<PathBuf> {
+    let non_empty = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let data_home = non_empty("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| non_empty("HOME").map(|home| Path::new(&home).join(".local/share")));
+    let data_dirs: Vec<PathBuf> = match non_empty("XDG_DATA_DIRS") {
+        Some(dirs) => std::env::split_paths(&dirs).collect(),
+        None => vec!["/usr/local/share".into(), "/usr/share".into()],
+    };
+    find_snapweb(data_home.as_deref(), &data_dirs)
 }
 
 /// What every connection needs.
@@ -75,6 +128,7 @@ impl Default for Options {
 struct Context {
     linger: Option<Duration>,
     sessions: Arc<Sessions>,
+    snapweb: Option<Snapweb>,
 }
 
 /// How many senders are connected, and whether the daemon is shutting down.
@@ -113,6 +167,7 @@ pub fn serve(listener: &UnixListener, options: &Options) -> std::io::Result<()> 
     let context = Context {
         linger: options.stream_linger,
         sessions: Sessions::new(options.session_helper.clone()),
+        snapweb: options.snapweb.clone(),
     };
     let shared: Shared = Arc::new((
         Mutex::new(Lifetime {
@@ -178,6 +233,22 @@ fn accept_loop(listener: &UnixListener, shared: &Shared, context: &Context) -> s
                 }
             })?;
     }
+}
+
+/// `asked` with the daemon's Snapweb: its port if the sender asked for no HTTP
+/// port, and its directory if the sender named none. A server that runs already
+/// keeps the options it was started with.
+fn with_snapweb(asked: &server::ServerOptions, snapweb: Option<&Snapweb>) -> server::ServerOptions {
+    let mut options = asked.clone();
+    let Some(snapweb) = snapweb else {
+        return options;
+    };
+    let control = &mut options.control;
+    control.http_port.get_or_insert(snapweb.http_port);
+    if control.snapweb_dir.is_none() {
+        control.snapweb_dir.clone_from(&snapweb.dir);
+    }
+    options
 }
 
 /// Send an error to the sender (best effort); the connection ends afterwards.
@@ -256,11 +327,25 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
         None => return Ok(()),
     };
     // Mode::Embedded: the server runs here, in the daemon.
-    let server_options = server::ServerOptions {
+    let asked = server::ServerOptions {
         stream_linger: context.linger,
         ..server_settings.to_options()
     };
-    let handle = match server::acquire_stream(&server_options, &stream_settings.to_options()) {
+    let stream_options = stream_settings.to_options();
+    let with_snapweb = with_snapweb(&asked, context.snapweb.as_ref());
+    let acquired = match server::acquire_stream(&with_snapweb, &stream_options) {
+        // The daemon's own port is taken (e.g. by a C++ snapserver): a server
+        // without Snapweb is better than none.
+        Err(EngineError::Bind(port, e))
+            if with_snapweb.control.http_port == Some(port)
+                && asked.control.http_port != Some(port) =>
+        {
+            tracing::warn!(port, error = %e, "Snapweb's port is taken, serving without it");
+            server::acquire_stream(&asked, &stream_options)
+        }
+        other => other,
+    };
+    let handle = match acquired {
         Ok(handle) => handle,
         Err(e) => {
             tracing::info!(stream = %stream_settings.name, error = %e, "Acquisition failed");
@@ -340,4 +425,50 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
     drop(outgoing);
     let _ = writer_thread.join();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapweb_is_found_in_the_data_home_first_and_needs_an_index() {
+        let root = std::env::temp_dir().join(format!("daemon-find-snapweb-{}", std::process::id()));
+        let (home, system, empty) = (root.join("home"), root.join("system"), root.join("empty"));
+        for dir in [&home, &system, &empty] {
+            std::fs::create_dir_all(dir.join("snapweb")).unwrap();
+        }
+        std::fs::write(home.join("snapweb/index.html"), "").unwrap();
+        std::fs::write(system.join("snapweb/index.html"), "").unwrap();
+
+        let found = |home: Option<&Path>, dirs: &[PathBuf]| find_snapweb(home, dirs);
+        assert_eq!(
+            found(Some(&home), std::slice::from_ref(&system)),
+            Some(home.join("snapweb"))
+        );
+        assert_eq!(
+            found(Some(&empty), std::slice::from_ref(&system)),
+            Some(system.join("snapweb"))
+        );
+        assert_eq!(found(None, std::slice::from_ref(&empty)), None);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn the_daemons_snapweb_fills_in_what_the_sender_left_open() {
+        let snapweb = Snapweb {
+            http_port: 1780,
+            dir: Some("/srv/snapweb".into()),
+        };
+        let none = server::ServerOptions::default();
+        let filled = with_snapweb(&none, Some(&snapweb));
+        assert_eq!(filled.control.http_port, Some(1780));
+        assert_eq!(filled.control.snapweb_dir, Some("/srv/snapweb".into()));
+        assert_eq!(with_snapweb(&none, None), none);
+
+        let mut own = none.clone();
+        own.control.http_port = Some(8080);
+        own.control.snapweb_dir = Some("/mine".into());
+        assert_eq!(with_snapweb(&own, Some(&snapweb)), own);
+    }
 }

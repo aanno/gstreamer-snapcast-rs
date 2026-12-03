@@ -715,11 +715,18 @@ impl BaseSinkImpl for SnapSink {
             stream.control_tcp_port(),
             stream.control_http_port()
         );
-        // Only the first sink of a server decides its options.
+        // Only the first sink of a server decides its options. Control settings
+        // left open may be filled in by the daemon (Snapweb), which is no conflict.
         let effective = stream.server_options();
+        let (asked, got) = (&server_opts.control, &effective.control);
+        fn differs<T: PartialEq>(asked: &Option<T>, got: &Option<T>) -> bool {
+            asked.is_some() && asked != got
+        }
         if effective.buffer_ms != server_opts.buffer_ms
             || effective.mdns_name != server_opts.mdns_name
-            || effective.control != server_opts.control
+            || differs(&asked.tcp_port, &got.tcp_port)
+            || differs(&asked.http_port, &got.http_port)
+            || differs(&asked.snapweb_dir, &got.snapweb_dir)
         {
             gst::warning!(
                 CAT,

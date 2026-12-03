@@ -125,6 +125,8 @@ fn senders_spawn_one_daemon_survive_its_crash_and_let_it_exit() {
         std::env::set_var("XDG_RUNTIME_DIR", &runtime_dir);
         std::env::set_var("GST_SNAPCAST_DAEMON", BINARY);
         std::env::set_var("GST_SNAPCAST_DAEMON_GRACE_SECS", "0.5");
+        // No Snapweb on 1780, even if this machine has its files.
+        std::env::set_var("GST_SNAPCAST_DAEMON_HTTP_PORT", "none");
     }
     let socket = ipc::socket_path(&runtime_dir.join(ipc::DIR_NAME));
     let port = free_port();

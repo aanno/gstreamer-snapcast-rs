@@ -2,7 +2,7 @@
 //! docs and `docs/shared-server.md`.
 //!
 //! Usage: `gst-snapcast-daemon [--socket PATH] [--grace-secs S]
-//! [--stream-linger-secs S] [--log FILE]`.
+//! [--stream-linger-secs S] [--http-port PORT] [--snapweb-dir DIR] [--log FILE]`.
 //!
 //! - `--socket`: default `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock`. The lock file
 //!   is next to it, with the extension `.lock`; whoever holds it is the one daemon.
@@ -13,6 +13,13 @@
 //!   sender acquires it again (default 60, or
 //!   `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS`; `none`: keep it until the server
 //!   stops).
+//! - `--snapweb-dir`: Snapweb's files (or `GST_SNAPCAST_DAEMON_SNAPWEB_DIR`;
+//!   `none`: no Snapweb). Default: the first `snapweb` directory with an
+//!   `index.html` in `$XDG_DATA_HOME` (`~/.local/share`, where
+//!   `scripts/fetch-snapweb.sh` puts it), then in `$XDG_DATA_DIRS`.
+//! - `--http-port`: where Snapweb and JSON-RPC over HTTP are served, for servers
+//!   whose first sender asks for no HTTP port (or `GST_SNAPCAST_DAEMON_HTTP_PORT`;
+//!   `none`: off). Default: 1780 if Snapweb was found, else off.
 //! - `--log`: log into this file (truncated) instead of stderr; senders that
 //!   autospawn the daemon pass `daemon.log` next to the socket.
 //!
@@ -38,6 +45,10 @@ struct Args {
     grace: Duration,
     stream_linger: Option<Duration>,
     log: Option<PathBuf>,
+    /// `None`: not given (the default depends on the Snapweb directory);
+    /// `Some(None)`: `none`.
+    http_port: Option<Option<u16>>,
+    snapweb_dir: Option<Option<PathBuf>>,
 }
 
 fn parse_args() -> Result<Option<Args>, String> {
@@ -58,6 +69,17 @@ fn parse_args() -> Result<Option<Args>, String> {
             .map(|s| Some(Duration::from_secs_f64(s)))
             .ok_or_else(|| format!("invalid stream linger time '{v}' (seconds, or none)"))
     };
+    let http_port = |v: &str| -> Result<Option<u16>, String> {
+        if v == "none" {
+            return Ok(None);
+        }
+        v.parse::<u16>()
+            .ok()
+            .filter(|p| *p != 0)
+            .map(Some)
+            .ok_or_else(|| format!("invalid HTTP port '{v}' (1-65535, or none)"))
+    };
+    let snapweb_dir = |v: &str| -> Option<PathBuf> { (v != "none").then(|| v.into()) };
     let mut args = Args {
         socket: None,
         grace: match std::env::var("GST_SNAPCAST_DAEMON_GRACE_SECS") {
@@ -69,6 +91,13 @@ fn parse_args() -> Result<Option<Args>, String> {
             Err(_) => Some(gst_snapcast_engine::server::DEFAULT_STREAM_LINGER),
         },
         log: None,
+        http_port: match std::env::var("GST_SNAPCAST_DAEMON_HTTP_PORT") {
+            Ok(v) => Some(http_port(&v)?),
+            Err(_) => None,
+        },
+        snapweb_dir: std::env::var("GST_SNAPCAST_DAEMON_SNAPWEB_DIR")
+            .ok()
+            .map(|v| snapweb_dir(&v)),
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -78,6 +107,8 @@ fn parse_args() -> Result<Option<Args>, String> {
             "--grace-secs" => args.grace = grace_secs(&value()?)?,
             "--stream-linger-secs" => args.stream_linger = linger_secs(&value()?)?,
             "--log" => args.log = Some(value()?.into()),
+            "--http-port" => args.http_port = Some(http_port(&value()?)?),
+            "--snapweb-dir" => args.snapweb_dir = Some(snapweb_dir(&value()?)),
             "--version" => {
                 println!("gst-snapcast-daemon {}", gst_snapcast_daemon::VERSION);
                 return Ok(None);
@@ -122,6 +153,19 @@ fn lock(path: &PathBuf) -> Result<Option<File>, String> {
             }
         }
     }
+}
+
+/// The daemon's Snapweb from the arguments: an explicit port, else
+/// [`DEFAULT_HTTP_PORT`](gst_snapcast_daemon::DEFAULT_HTTP_PORT) if there are
+/// Snapweb's files.
+fn snapweb(
+    http_port: Option<Option<u16>>,
+    dir: Option<Option<PathBuf>>,
+) -> Option<gst_snapcast_daemon::Snapweb> {
+    let dir = dir.unwrap_or_else(gst_snapcast_daemon::find_snapweb_from_env);
+    let http_port = http_port
+        .unwrap_or_else(|| dir.as_ref().map(|_| gst_snapcast_daemon::DEFAULT_HTTP_PORT))?;
+    Some(gst_snapcast_daemon::Snapweb { http_port, dir })
 }
 
 fn init_logging(log: Option<&PathBuf>) -> Result<(), String> {
@@ -176,8 +220,20 @@ fn run() -> Result<(), String> {
     let options = gst_snapcast_daemon::Options {
         grace: Some(args.grace),
         stream_linger: args.stream_linger,
+        snapweb: snapweb(args.http_port, args.snapweb_dir),
         ..Default::default()
     };
+    match &options.snapweb {
+        Some(snapweb) => tracing::info!(
+            http_port = snapweb.http_port,
+            dir = ?snapweb.dir,
+            "Snapweb for servers whose senders ask for no HTTP port"
+        ),
+        None => tracing::info!(
+            "No Snapweb (none in ~/.local/share/snapweb or $XDG_DATA_DIRS; \
+             scripts/fetch-snapweb.sh, --snapweb-dir, --http-port)"
+        ),
+    }
     tracing::info!(helper = %std::path::Path::new(&options.session_helper).display(), "Session helper");
     let result = gst_snapcast_daemon::serve(&listener, &options);
     // Remove the socket before the lock is released, so that senders find no

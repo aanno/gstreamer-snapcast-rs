@@ -134,7 +134,7 @@ test-aloop-shared:
 	cargo build -p gst-snapcast-daemon
 	install -d -m 0700 $(ALOOP_RUNTIME_DIR)
 	XDG_RUNTIME_DIR=$(ALOOP_RUNTIME_DIR) GST_SNAPCAST_DAEMON=$(PLUGIN_PATH)/$(DAEMON) \
-	ALOOP_SENDER_MODE=shared \
+	GST_SNAPCAST_DAEMON_HTTP_PORT=none ALOOP_SENDER_MODE=shared \
 		cargo test -p gst-plugin-snapsrc --test aloop -- --ignored --test-threads=1 --nocapture \
 		--skip aloop_endurance
 

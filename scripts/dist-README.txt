@@ -12,7 +12,8 @@ Contents
   lib/gstreamer-1.0/    libgstsnapsink.so, libgstsnapsrc.so
   bin/                  gst-snapcast-daemon, gst-snapcast-session
   install.sh            installs them (see ./install.sh --help)
-  fetch-snapweb.sh      downloads Snapweb, the web UI (for snapsink http-port/snapweb-dir)
+  fetch-snapweb.sh      downloads Snapweb, the web UI, to ~/.local/share/snapweb; the daemon
+                        serves it on port 1780 (or snapsink http-port/snapweb-dir)
   LICENSE               GPL-3.0
 
 Install (no root):      ./install.sh
