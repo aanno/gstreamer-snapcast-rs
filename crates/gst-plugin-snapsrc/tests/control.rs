@@ -393,6 +393,92 @@ fn playbin_plays_a_snapcast_tcp_uri_and_joins_its_stream() {
     }
 }
 
+/// The group of client `id` in a `Server.GetStatus` result: (its stream, the ids
+/// of its clients).
+fn group_of(status: &Value, id: &str) -> Option<(String, Vec<String>)> {
+    status["server"]["groups"].as_array()?.iter().find_map(|g| {
+        let clients: Vec<String> = g["clients"]
+            .as_array()?
+            .iter()
+            .filter_map(|c| c["id"].as_str().map(str::to_owned))
+            .collect();
+        clients.iter().any(|c| c == id).then(|| {
+            (
+                g["stream_id"].as_str().unwrap_or_default().to_owned(),
+                clients,
+            )
+        })
+    })
+}
+
+/// A room grouped with another one in Snapweb takes a group of its own to join a
+/// session, so the other room stays on its stream (the user, 2026-12-03).
+#[test]
+fn a_session_moves_only_its_own_client_out_of_a_shared_group() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let launch = |description: String| {
+        let p = gst::parse::launch(&description).unwrap();
+        p.set_state(gst::State::Playing).unwrap();
+        p
+    };
+    let sender = |stream: &str, extra: &str| {
+        launch(format!(
+            "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+             ! snapsink port={port} mode=embedded stream={stream} mdns-name=\"\" {extra}"
+        ))
+    };
+    let receiver = |host_id: &str, extra: &str| {
+        launch(format!(
+            "snapsrc host=127.0.0.1 port={port} host-id={host_id} instance=1 mdns-name=\"\" \
+             {extra} \
+             ! fakesink"
+        ))
+    };
+    let a = sender("a", &format!("control-port={control_port}"));
+    let mut ctl = wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port))
+            .ok()
+            .map(|_| Controller::connect(control_port))
+    });
+    let b = sender("b", "");
+    let x = receiver("x", "");
+    let y = receiver("y", "");
+    let status =
+        || -> Value { Controller::connect(control_port).call("Server.GetStatus", json!({})) };
+    let group = wait_until("x and y on stream a", || {
+        let s = status();
+        let on_a = |id| group_of(&s, id).is_some_and(|(stream, _)| stream == "a");
+        (on_a("x") && on_a("y")).then_some(())?;
+        s["server"]["groups"]
+            .as_array()?
+            .iter()
+            .find(|g| g["clients"][0]["id"] == "x")
+            .and_then(|g| g["id"].as_str().map(str::to_owned))
+    });
+    // Grouped as in Snapweb, and the group survives y's reconnect.
+    ctl.call(
+        "Group.SetClients",
+        json!({"id": group, "clients": ["x", "y"]}),
+    );
+    y.set_state(gst::State::Null).unwrap();
+    let (_, clients) = group_of(&status(), "y").expect("y still known");
+    assert_eq!(clients.len(), 2, "y and x share a group: {clients:?}");
+
+    // y joins a session on b, as a gmrender room would.
+    let y = receiver("y", &format!("stream=b control-port={control_port}"));
+    wait_until("y alone on b, x still on a", || {
+        let s = status();
+        let (sx, cx) = group_of(&s, "x")?;
+        let (sy, cy) = group_of(&s, "y")?;
+        (sx == "a" && cx == ["x"] && sy == "b" && cy == ["y"]).then_some(())
+    });
+
+    for p in [&y, &x, &b, &a] {
+        p.set_state(gst::State::Null).unwrap();
+    }
+}
+
 /// The latest `snapcast-session` message on `bus` that satisfies `want`.
 fn wait_for_session(bus: &gst::Bus, what: &str, want: impl Fn(&gst::StructureRef) -> bool) {
     let deadline = Instant::now() + TIMEOUT;

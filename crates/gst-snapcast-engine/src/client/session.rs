@@ -4,8 +4,11 @@
 //! plays its group's stream. To play a given stream (e.g. a DLNA session,
 //! `docs/dlna-snapcast-protocol.md`), the client finds its own group in
 //! `Server.GetStatus` and sets the group's stream with `Group.SetStream`, as a
-//! controller (Snapweb) would. A new client gets a group of its own, so this moves
-//! only this client, unless the user has grouped it with others.
+//! controller (Snapweb) would. That moves the whole group, so a client the user
+//! grouped with others (in Snapweb) first leaves its group: `Group.SetClients`
+//! with the others gives it a group of its own, on the old stream (C++ and
+//! snapcast-rs alike). A session moves only this client, on purpose (the user,
+//! 2026-12-03). A client already on the stream stays in its group.
 //!
 //! The control connection then stays open, for the session's other directions:
 //!
@@ -158,23 +161,39 @@ pub(crate) fn start(target: Target) -> (Session, tokio::task::JoinHandle<()>) {
     )
 }
 
-/// Finds the group of `client_id` in a `Server.GetStatus` result: (group id, its
-/// stream id).
-fn membership(status: &Value, client_id: &str) -> Option<(String, String)> {
-    status["server"]["groups"]
+/// The group of a client in a `Server.GetStatus` result.
+#[derive(Debug, PartialEq)]
+struct Membership {
+    group: String,
+    stream: String,
+    /// The group's other clients.
+    others: Vec<String>,
+}
+
+/// Finds the group of `client_id` in a `Server.GetStatus` result.
+fn membership(status: &Value, client_id: &str) -> Option<Membership> {
+    let ids = |g: &Value| -> Vec<String> {
+        g["clients"]
+            .as_array()
+            .map(|c| {
+                c.iter()
+                    .filter_map(|c| c["id"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let group = status["server"]["groups"]
         .as_array()?
         .iter()
-        .find(|g| {
-            g["clients"]
-                .as_array()
-                .is_some_and(|c| c.iter().any(|c| c["id"] == client_id))
-        })
-        .map(|g| {
-            (
-                g["id"].as_str().unwrap_or_default().to_owned(),
-                g["stream_id"].as_str().unwrap_or_default().to_owned(),
-            )
-        })
+        .find(|g| ids(g).iter().any(|id| id == client_id))?;
+    Some(Membership {
+        group: group["id"].as_str().unwrap_or_default().to_owned(),
+        stream: group["stream_id"].as_str().unwrap_or_default().to_owned(),
+        others: ids(group)
+            .into_iter()
+            .filter(|id| id != client_id)
+            .collect(),
+    })
 }
 
 /// The `properties` of stream `stream_id` in a `Server.GetStatus` result (or in a
@@ -279,10 +298,10 @@ impl Rpc {
 /// One join attempt: `Ok(status)` once the client is on the stream (with the
 /// status it was checked in), `Err(reason)` to retry.
 async fn attempt(rpc: &mut Rpc, target: &Target) -> Result<Value, String> {
-    let status = rpc.call("Server.GetStatus", json!({})).await?;
-    let (group, current) = membership(&status, &target.client_id)
-        .ok_or_else(|| format!("client {} not in the server's status yet", target.client_id))?;
-    if current == target.stream {
+    let mut status = rpc.call("Server.GetStatus", json!({})).await?;
+    let not_known = || format!("client {} not in the server's status yet", target.client_id);
+    let mut member = membership(&status, &target.client_id).ok_or_else(not_known)?;
+    if member.stream == target.stream {
         tracing::debug!(client = %target.client_id, stream = %target.stream, "On the stream");
         return Ok(status);
     }
@@ -292,9 +311,27 @@ async fn attempt(rpc: &mut Rpc, target: &Target) -> Result<Value, String> {
             target.stream
         ));
     }
+    if !member.others.is_empty() {
+        // Setting the group's stream would move the others too.
+        rpc.call(
+            "Group.SetClients",
+            json!({"id": member.group, "clients": member.others}),
+        )
+        .await?;
+        tracing::info!(
+            client = %target.client_id,
+            others = ?member.others,
+            "Left a shared group, to join the session alone"
+        );
+        status = rpc.call("Server.GetStatus", json!({})).await?;
+        member = membership(&status, &target.client_id).ok_or_else(not_known)?;
+        if !member.others.is_empty() {
+            return Err(format!("client {} still shares a group", target.client_id));
+        }
+    }
     rpc.call(
         "Group.SetStream",
-        json!({"id": group, "stream_id": target.stream}),
+        json!({"id": member.group, "stream_id": target.stream}),
     )
     .await?;
     tracing::info!(client = %target.client_id, stream = %target.stream, "Joined stream");
@@ -430,8 +467,16 @@ mod tests {
     #[test]
     fn finds_the_group_by_exact_client_id() {
         let s = status();
-        assert_eq!(membership(&s, "aa:bb"), Some(("g2".into(), "radio".into())));
-        assert_eq!(membership(&s, "aa:bb#2").unwrap().0, "g1");
+        assert_eq!(
+            membership(&s, "aa:bb"),
+            Some(Membership {
+                group: "g2".into(),
+                stream: "radio".into(),
+                others: vec!["kitchen".into()],
+            })
+        );
+        let alone = membership(&s, "aa:bb#2").unwrap();
+        assert_eq!((alone.group.as_str(), alone.others.len()), ("g1", 0));
         assert_eq!(membership(&s, "aa:bb#3"), None);
         assert!(stream_properties(&s, "radio").is_some());
         assert!(stream_properties(&s, "dms-1").is_none());
