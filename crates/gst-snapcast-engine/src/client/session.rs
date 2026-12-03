@@ -131,6 +131,8 @@ pub(crate) struct Target {
     pub port: u16,
     pub client_id: String,
     pub stream: String,
+    /// Set as the client's name if it has none ([`ClientOptions::display_name`](crate::client::ClientOptions::display_name)).
+    pub display_name: String,
 }
 
 /// The application's side of a session's control connection.
@@ -338,6 +340,41 @@ async fn attempt(rpc: &mut Rpc, target: &Target) -> Result<Value, String> {
     Ok(status)
 }
 
+/// The client's name on the server in `status` (`config.name`; empty: none).
+fn client_name<'a>(status: &'a Value, client_id: &str) -> Option<&'a str> {
+    status["server"]["groups"]
+        .as_array()?
+        .iter()
+        .filter_map(|g| g["clients"].as_array())
+        .flatten()
+        .find(|c| c["id"] == client_id)?["config"]["name"]
+        .as_str()
+}
+
+/// Gives the client its display name, unless it has a name already (a rename in
+/// a controller stays). Best effort.
+async fn name(rpc: &mut Rpc, target: &Target, status: &Value) {
+    if target.display_name.is_empty()
+        || client_name(status, &target.client_id).is_some_and(|n| !n.is_empty())
+    {
+        return;
+    }
+    match rpc
+        .call(
+            "Client.SetName",
+            json!({"id": target.client_id, "name": target.display_name}),
+        )
+        .await
+    {
+        Ok(_) => {
+            tracing::info!(client = %target.client_id, name = %target.display_name, "Named the client")
+        }
+        Err(reason) => {
+            tracing::warn!(client = %target.client_id, %reason, "Cannot name the client")
+        }
+    }
+}
+
 /// Joins the stream on `rpc`, retrying for a few seconds. Returns the status.
 async fn join(rpc: &mut Rpc, target: &Target) -> Result<Value, String> {
     let mut last = String::new();
@@ -387,7 +424,10 @@ async fn connection(
 ) -> Result<bool, String> {
     let mut rpc = Rpc::connect(&target.host, target.port).await?;
     let status = match join(&mut rpc, target).await {
-        Ok(status) => status,
+        Ok(status) => {
+            name(&mut rpc, target, &status).await;
+            status
+        }
         Err(reason) => {
             tracing::warn!(client = %target.client_id, stream = %target.stream, %reason,
                 "Cannot join the stream; playing the stream the server assigned");
@@ -480,6 +520,17 @@ mod tests {
         assert_eq!(membership(&s, "aa:bb#3"), None);
         assert!(stream_properties(&s, "radio").is_some());
         assert!(stream_properties(&s, "dms-1").is_none());
+    }
+
+    #[test]
+    fn reads_a_clients_name() {
+        let s = json!({"server": {"groups": [{"clients": [
+            {"id": "a", "config": {"name": "Kitchen"}},
+            {"id": "b", "config": {"name": ""}}
+        ]}]}});
+        assert_eq!(client_name(&s, "a"), Some("Kitchen"));
+        assert_eq!(client_name(&s, "b"), Some(""));
+        assert_eq!(client_name(&s, "c"), None);
     }
 
     #[test]

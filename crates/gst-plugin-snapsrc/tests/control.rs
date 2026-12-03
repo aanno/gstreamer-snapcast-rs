@@ -412,9 +412,10 @@ fn group_of(status: &Value, id: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// A room grouped with another one in Snapweb takes a group of its own to join a
-/// session, so the other room stays on its stream (the user, 2026-12-03).
+/// session, so the other room stays on its stream, and names its client unless it
+/// has a name already (the user, 2026-12-03).
 #[test]
-fn a_session_moves_only_its_own_client_out_of_a_shared_group() {
+fn a_session_takes_a_group_of_its_own_and_names_its_client() {
     init();
     let (port, control_port) = (free_port(), free_port());
     let launch = |description: String| {
@@ -465,14 +466,43 @@ fn a_session_moves_only_its_own_client_out_of_a_shared_group() {
     let (_, clients) = group_of(&status(), "y").expect("y still known");
     assert_eq!(clients.len(), 2, "y and x share a group: {clients:?}");
 
-    // y joins a session on b, as a gmrender room would.
-    let y = receiver("y", &format!("stream=b control-port={control_port}"));
+    // y joins a session on b, as a gmrender room would, with its room's name.
+    let session = format!("stream=b control-port={control_port} display-name=\"room y\"");
+    let y = receiver("y", &session);
     wait_until("y alone on b, x still on a", || {
         let s = status();
         let (sx, cx) = group_of(&s, "x")?;
         let (sy, cy) = group_of(&s, "y")?;
         (sx == "a" && cx == ["x"] && sy == "b" && cy == ["y"]).then_some(())
     });
+    let name_of = |id: &str| -> Option<String> {
+        status()["server"]["groups"]
+            .as_array()?
+            .iter()
+            .filter_map(|g| g["clients"].as_array())
+            .flatten()
+            .find(|c| c["id"] == id)?["config"]["name"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    wait_until("y named", || (name_of("y")? == "room y").then_some(()));
+    // A rename in a controller stays through the next session.
+    ctl.call("Client.SetName", json!({"id": "y", "name": "Kitchen"}));
+    y.set_state(gst::State::Null).unwrap();
+    let y = receiver("y", &session);
+    wait_until("y back on b", || {
+        let s = status();
+        let (sy, _) = group_of(&s, "y")?;
+        let connected = s["server"]["groups"]
+            .as_array()?
+            .iter()
+            .filter_map(|g| g["clients"].as_array())
+            .flatten()
+            .any(|c| c["id"] == "y" && c["connected"] == true);
+        (sy == "b" && connected).then_some(())
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(name_of("y").as_deref(), Some("Kitchen"));
 
     for p in [&y, &x, &b, &a] {
         p.set_state(gst::State::Null).unwrap();

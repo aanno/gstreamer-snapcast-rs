@@ -90,6 +90,11 @@
 //! - The action signal `set-server-volume(percent, mute)` sets this client's volume
 //!   on the server (`Client.SetVolume`). It comes back as `volume`/`mute`, and
 //!   Snapweb shows it.
+//! - `display-name` names the client on the server (`Client.SetName`) when it has
+//!   no name there yet; Snapweb shows that name instead of the host name. With
+//!   several clients on one host (DLNA rooms), give each its own `host-id` too:
+//!   its id then stays the same from session to session (each host id counts its
+//!   instances on its own), so the server's name and volume stay with it.
 //!
 //! While the session is paused, the server sends nothing and snapsrc fills silence
 //! ("Gaps"); the pipeline itself keeps playing.
@@ -186,6 +191,7 @@ struct Settings {
     mdns_name: String,
     stream: String,
     control_port: u32,
+    display_name: String,
 }
 
 impl Default for Settings {
@@ -202,6 +208,7 @@ impl Default for Settings {
             mdns_name: String::new(),
             stream: String::new(),
             control_port: 0,
+            display_name: String::new(),
         }
     }
 }
@@ -607,6 +614,16 @@ impl ObjectImpl for SnapSrc {
                     .default_value(Some(""))
                     .mutable_ready()
                     .build(),
+                glib::ParamSpecString::builder("display-name")
+                    .nick("Display name")
+                    .blurb(
+                        "With 'stream': the name controllers (Snapweb) show for this \
+                         client, set when joining if it has no name on the server yet \
+                         (a rename there stays). Empty: they show the host name",
+                    )
+                    .default_value(Some(""))
+                    .mutable_ready()
+                    .build(),
                 glib::ParamSpecString::builder("host-id")
                     .nick("Host id")
                     .blurb(
@@ -619,8 +636,9 @@ impl ObjectImpl for SnapSrc {
                 glib::ParamSpecString::builder("stream")
                     .nick("Stream")
                     .blurb(
-                        "Stream to play: joins it via the server's control API (moves this \
-                         client's group to it). Empty: the stream the server assigns",
+                        "Stream to play: joins it via the server's control API (this \
+                         client only: a client grouped with others takes a group of its \
+                         own first). Empty: the stream the server assigns",
                     )
                     .default_value(Some(""))
                     .mutable_ready()
@@ -689,6 +707,7 @@ impl ObjectImpl for SnapSrc {
             "adjust-sink" => settings.adjust_sink = value.get().expect("type checked upstream"),
             "apply-volume" => settings.apply_volume = value.get().expect("type checked upstream"),
             "host-id" => settings.host_id = string_or(""),
+            "display-name" => settings.display_name = string_or(""),
             "mdns-name" => settings.mdns_name = string_or(""),
             "stream" => settings.stream = string_or(""),
             "control-port" => settings.control_port = value.get().expect("type checked upstream"),
@@ -707,6 +726,7 @@ impl ObjectImpl for SnapSrc {
             "adjust-sink" => settings.adjust_sink.to_value(),
             "apply-volume" => settings.apply_volume.to_value(),
             "host-id" => settings.host_id.to_value(),
+            "display-name" => settings.display_name.to_value(),
             "mdns-name" => settings.mdns_name.to_value(),
             "stream" => settings.stream.to_value(),
             "control-port" => settings.control_port.to_value(),
@@ -816,6 +836,7 @@ impl BaseSrcImpl for SnapSrc {
             mdns_name: settings.mdns_name,
             stream: settings.stream.clone(),
             control_port: settings.control_port as u16,
+            display_name: settings.display_name,
             log_id: self.obj().name().to_string(),
         };
         let options_stream = settings.stream.clone();

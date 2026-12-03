@@ -90,7 +90,8 @@ pub struct ClientOptions {
     pub client_name: String,
     /// Instance number, to run several clients on one host: the server identifies
     /// a client as `<host id>#<instance>`. `0` (the default) picks the lowest number
-    /// no other engine client on this host uses (see the `instance` module); an
+    /// no other engine client on this host with the same `host_id` uses (see the
+    /// `instance` module); an
     /// explicit number is used as is, with a warning if another client holds it.
     pub instance: u32,
     /// Additional local latency in milliseconds (e.g. of the audio device).
@@ -109,6 +110,11 @@ pub struct ClientOptions {
     /// The server's JSON-RPC control port (TCP) for joining `stream`; 0: the stream
     /// port + 1 (Snapcast's default layout, 1704/1705).
     pub control_port: u16,
+    /// The name controllers show for this client (`Client.SetName`, Snapweb's row),
+    /// set when joining `stream` if the client has no name on the server yet, so
+    /// that a rename in a controller stays. Empty: none (controllers show the
+    /// host name).
+    pub display_name: String,
     /// Id for log lines of this client (e.g. the element name), as the
     /// [`crate::LOG_ID_FIELD`] of the span its work runs in. Empty: none.
     pub log_id: String,
@@ -126,6 +132,7 @@ impl Default for ClientOptions {
             mdns_name: String::new(),
             stream: String::new(),
             control_port: 0,
+            display_name: String::new(),
             log_id: String::new(),
         }
     }
@@ -239,12 +246,12 @@ fn client_config(options: &ClientOptions, instance: u32) -> ClientConfig {
 ///
 /// Lock problems (e.g. no writable runtime dir) never stop the client: it then
 /// runs without coordination, as instance 1 if automatic.
-fn claim_instance(requested: u32) -> (u32, Option<instance::InstanceLock>) {
+fn claim_instance(requested: u32, host_id: &str) -> (u32, Option<instance::InstanceLock>) {
     let dir = instance::lock_dir();
     let result = if requested == 0 {
-        instance::claim_free(&dir).map(Some)
+        instance::claim_free(&dir, host_id).map(Some)
     } else {
-        instance::claim(&dir, requested)
+        instance::claim(&dir, host_id, requested)
     };
     match result {
         Ok(Some(lock)) => {
@@ -293,7 +300,7 @@ pub fn connect(options: &ClientOptions) -> Result<ClientHandle, EngineError> {
     } else {
         options
     };
-    let (instance, instance_lock) = claim_instance(options.instance);
+    let (instance, instance_lock) = claim_instance(options.instance, &options.host_id);
     let (mut client, mut events, audio_rx) = SnapClient::new(client_config(options, instance));
     let cmd_tx = client.command_sender();
     let time_provider = Arc::clone(&client.time_provider);
@@ -328,6 +335,7 @@ pub fn connect(options: &ClientOptions) -> Result<ClientHandle, EngineError> {
                 },
                 client_id: session::client_id(&options.host_id, instance),
                 stream: options.stream.clone(),
+                display_name: options.display_name.clone(),
             })
         };
         tasks.push(task);
@@ -487,6 +495,7 @@ mod tests {
             mdns_name: String::new(),
             stream: String::new(),
             control_port: 0,
+            display_name: String::new(),
             log_id: "snapsrc0".into(),
         };
         let c = client_config(&options, options.instance);
