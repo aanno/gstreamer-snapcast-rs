@@ -879,6 +879,33 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       Both rooms use the client id `70:85:…` when they don't play at the same
       time. Together, the second one gets `#2` (`daemon-spawned.log`).
 
+23. **The daemon serves Snapweb** (2026-12-03, `docs/shared-server.md`; Snapweb for
+    DLNA, step 1). `make install`; `scripts/fetch-snapweb.sh` if
+    `~/.local/share/snapweb` is missing; stop an old daemon (`pkill -x
+    gst-snapcast-da` once nothing plays); open 1780 in the firewall for other
+    machines (`sudo firewall-cmd --add-port=1780/tcp`). Then the standard DLNA
+    test (`scripts/test-term*.sh`).
+    1. **Doctor:** `make doctor` shows `Snapweb: …/.local/share/snapweb`.
+    2. **Startup:** `daemon.log`'s first lines have `Snapweb for servers whose
+       senders ask for no HTTP port http_port=1780 dir=Some(…)`.
+    3. **Snapweb:** play an item on room 1 and open `http://<this host>:1780/`
+       (also from a phone). Expect the stream `dms-…` with the track's title, the
+       room as a client (named after the host for now: plan step 3), its volume
+       in step with the control point, and play/pause from Snapweb (the room's
+       transport follows, as in test 11). No `started with other options` warning
+       in the rooms' logs.
+    4. **Two rooms:** room 2 joins the same item; both show in Snapweb. Note what
+       Snapweb's groups look like (input for the groups decision, plan step 2).
+    5. **Moved in Snapweb (just look):** move room 2's group to another stream in
+       Snapweb. Expected today: the old session's `count` drops; the control
+       point still shows the old item (plan step 4).
+    6. **The port is taken:** stop everything, block 1780 (`python3 -m
+       http.server 1780` in another terminal), start the daemon and play an item.
+       `daemon.log`: `Snapweb's port is taken, serving without it`, and the music
+       plays.
+    7. **Off:** `gst-snapcast-daemon --http-port none …` logs `No Snapweb`, and
+       nothing answers on 1780.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

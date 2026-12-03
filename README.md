@@ -105,7 +105,7 @@ publishing: [docs/architecture.md](docs/architecture.md).
 |            | `buffer-ms`   | `1000`      | End-to-end buffer announced to clients |
 |            | `mdns-name`   | `gst-snapsink` | Announce the server via mDNS (`_snapcast._tcp`) under this name; empty: don't (never for `port=0`) |
 |            | `control-port` | `0` (off)  | Snapcast JSON-RPC control API over TCP (Snapcast uses 1705), for Snapdroid, Home Assistant, scripts. **No authentication** |
-|            | `http-port`   | `0` (off)   | The same over HTTP and WebSocket (Snapcast uses 1780), plus `snapweb-dir`. **No authentication** |
+|            | `http-port`   | `0` (off)   | The same over HTTP and WebSocket (Snapcast uses 1780), plus `snapweb-dir`. **No authentication**. With `0`, the shared server daemon serves Snapweb on 1780 if `~/.local/share/snapweb` exists (`docs/shared-server.md`) |
 |            | `controls`    | (none)      | Player commands the stream accepts (`play+pause+next+previous+seek`); Snapweb shows those buttons, and each press arrives as element message `snapcast-stream-control` (fields `stream`, `command`, `params`) for the application. Changeable while playing. (Independent of it, the sink posts `snapcast-stream-listeners` (fields `stream`, `listeners`) whenever the number of clients playing its stream changes) |
 |            | `snapweb-dir` | (empty)     | Snapweb's files, served on `http-port` (`scripts/fetch-snapweb.sh` downloads them; Debian's package has only a placeholder) |
 |            | `bound-port`  | (read-only) | Port actually listened on |

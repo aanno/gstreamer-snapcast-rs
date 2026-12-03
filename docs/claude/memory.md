@@ -500,12 +500,13 @@ alternatives, then the user's own commit message and MR.
    rooms with their volumes; play and pause from Snapweb work already; a room moved
    to another stream in Snapweb lets the old session pause after 5 s (listener
    count). To do:
-   1. **Serve it from the daemon** (first step, about half a day with a test): today
-      nobody asks for HTTP (dms starts the daemon with only `--log`, the helpers pass
-      only the control port). Plan for "no configuration": the daemon serves Snapweb
-      by default on 1780, with Snapweb's files from a standard place (e.g.
-      `~/.local/share/snapweb`) if present, daemon options to override, applied when
-      the first sender sets no HTTP port. dms and the helper unchanged.
+   1. **Serve it from the daemon: built 2026-12-03, host test 23 open.** The daemon
+      serves Snapweb on 1780 for servers whose first sender asks for no HTTP port,
+      if `snapweb/index.html` is in `$XDG_DATA_HOME` (`~/.local/share`) or
+      `$XDG_DATA_DIRS`; `--http-port`/`--snapweb-dir` (`none`) and env vars
+      override; a taken port leaves the server without HTTP (warning). `snapsink`
+      no longer warns about control settings it left open. dms and the helper
+      unchanged. `docs/shared-server.md`.
    2. **Decide what Snapweb groups mean** (the user's decision, open): `snapsrc`
       joins a session by setting its *group's* stream, so rooms grouped in Snapweb
       drag each other along. Either `snapsrc` takes a group of its own first (small),

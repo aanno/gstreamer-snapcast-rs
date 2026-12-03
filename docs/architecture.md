@@ -292,6 +292,8 @@ message `snapcast-stream-listeners` (fields `stream`, `listeners`; 2026-12-02). 
 | `GST_SNAPCAST_SESSION` | `gst-snapcast-session` next to the daemon's binary, else from `PATH` | The session helper the daemon starts for a media server's `OpenSession` (`docs/session-sender.md`) |
 | `GST_SNAPCAST_DAEMON_GRACE_SECS` | `5` | The daemon exits after this long without senders (`--grace-secs` overrides it) |
 | `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS` | `60` | The daemon removes a released stream after this long, unless a sender takes it again; `none`: never (`--stream-linger-secs` overrides it) |
+| `GST_SNAPCAST_DAEMON_HTTP_PORT` | `1780` if Snapweb's files are found, else off | Where the daemon serves Snapweb and JSON-RPC over HTTP for servers whose first sender asks for no HTTP port; `none`: off (`--http-port` overrides it; `docs/shared-server.md`) |
+| `GST_SNAPCAST_DAEMON_SNAPWEB_DIR` | the first `snapweb/index.html` in `$XDG_DATA_HOME` (`~/.local/share`), then `$XDG_DATA_DIRS` | Snapweb's files for the daemon; `none`: no Snapweb (`--snapweb-dir` overrides it) |
 | `GST_SNAPCAST_DAEMON_LOG` | `info` | Log level of `gst-snapcast-daemon` (`error` … `trace`); when autospawned it logs into `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log`, started by hand to stderr |
 | `GST_SNAPCAST_TRACING` | on | `0`, `false`, `no` or `off`: don't install the logging bridge (snapcast-rs and engine logs then go to the application's own `tracing` subscriber, or nowhere) |
 | `XDG_RUNTIME_DIR` | temp dir | Where snapsrc keeps its instance lock files (`gst-snapcast-engine/instance-<n>.lock`; until 2026-11-21 `snapcast-engine/`) |

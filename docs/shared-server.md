@@ -140,6 +140,19 @@ With the daemon, the control API runs in the daemon, not in the pipeline. So:
 - **`snapsink` feature `control`** (off by default): the control API in embedded mode, as
   today. For Android (no daemon) and for anyone who wants embedded with Snapweb.
 - **The daemon** always has `control`.
+- **The daemon serves Snapweb by default** (2026-12-03, for the DLNA sessions,
+  which ask only for TCP 1705): on 1780, for every server whose first sender asks
+  for no HTTP port, with Snapweb's files from the first `snapweb/index.html` in
+  `$XDG_DATA_HOME` (`~/.local/share`, where `scripts/fetch-snapweb.sh` puts it), then
+  in `$XDG_DATA_DIRS`. Without those files the port stays off. A sender's own
+  `http-port` wins, and a sender's HTTP port without `snapweb-dir` gets the daemon's
+  directory. `--http-port PORT|none` and `--snapweb-dir DIR|none` (or
+  `GST_SNAPCAST_DAEMON_HTTP_PORT`, `GST_SNAPCAST_DAEMON_SNAPWEB_DIR`) override it. If
+  1780 is taken (e.g. by a C++ snapserver), the server starts without HTTP and the
+  daemon logs a warning. Like 1705, the port is open to everyone in the network
+  without authentication. The daemon logs its choice at startup (`Snapweb for
+  servers …` or `No Snapweb`), and `make doctor` shows whether Snapweb's files are
+  there.
 - **snapcast-rs, an upstream PR candidate:** make authentication an optional feature of
   `snapcast-control` (`auth`), like `http` already is. That shrinks every build that
   doesn't need it, including a TCP-only control API for Android (Snapdroid).
@@ -255,7 +268,8 @@ sending, the sender connects once more (see "Lifetime").
 - **Server-wide options** (`buffer-ms`, control ports, `snapweb-dir`, `mdns-name`) are
   set by the first acquirer of a port, as today. Across processes that is less
   obvious, so `Acquired` returns the effective options and the sink logs a warning when
-  its own differ.
+  its own differ. Control settings the sink left open (e.g. the daemon's Snapweb on
+  1780 for a sink without `http-port`) are no conflict and give no warning.
 - **Errors keep their meaning:** a taken stream name, a taken port, a rejected codec
   reach the sink as the same `EngineError` kinds as in embedded mode, and become the
   same element errors.

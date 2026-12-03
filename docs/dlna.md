@@ -695,10 +695,11 @@ Snapweb (Snapcast's web UI) shows streams and clients, and moves clients between
 streams. Can it be part of the DLNA setup?
 
 **Today:**
-- **Not served.** `gst-snapcast-session` asks the daemon for JSON-RPC over TCP
-  (1705) only. The daemon's first sender decides the options, so there's no HTTP
-  port and no Snapweb. **Fix, small:** `gst-snapcast-session --http-port 1780
-  --snapweb-dir <dir>`, passed on by dms's `-snapcastFeeder`.
+- **Served by the daemon** (2026-12-03): `gst-snapcast-session` asks the daemon
+  for JSON-RPC over TCP (1705) only, and the daemon adds Snapweb on 1780 when
+  Snapweb's files are in `~/.local/share/snapweb` (`scripts/fetch-snapweb.sh`) or
+  `$XDG_DATA_DIRS` (`docs/shared-server.md`). No configuration in dms or the
+  helper. Before, there was no HTTP port and no Snapweb.
 - **What would work once served:**
   - the streams, named `dms-…`, with title and position;
   - each room's volume, in step with the control point and pavucontrol for
