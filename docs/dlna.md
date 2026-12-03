@@ -711,7 +711,8 @@ streams. Can it be part of the DLNA setup?
 
 | Problem | Solution |
 |---|---|
-| Both rooms on one machine show the same name (the host name) | gmrender sets snapsrc's `client-name` to its friendly name (`-f`). Small |
+| Both rooms on one machine show the same name (the host name) | **Solved 2026-12-03:** gmrender gives snapsrc the room's UUID as `host-id` and its friendly name (`-f`) as `display-name` (`Client.SetName` if the client has no name yet). Before, the rooms were `<MAC>` and `<MAC>#2` in connect order, and swapped |
+| Rooms grouped in Snapweb drag each other along to every new session | **Solved 2026-12-03 (the user's choice):** a session's client leaves a shared group first (`Group.SetClients` with the others), so it moves alone. Snapweb groups are no follow groups |
 | Streams come and go with every track (`dms-<hash>`, removed 60 s after the end) | By design (a session per item). Snapweb shows the title; the stream id isn't meant for people |
 | A room moved to another stream in Snapweb: gmrender reports the old session's state | The engine follows the group's stream (the follow design, "snapsrc and the engine") |
 | A volume set in Snapweb is overwritten at the next track | Solved for rooms on `pulsesink` (one volume per room, findings 6 and 12, 2026-11-29); `pipewiresink` needs a volume patch (`docs/pipewire.md`, section 2) |

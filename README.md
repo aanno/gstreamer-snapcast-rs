@@ -117,11 +117,12 @@ publishing: [docs/architecture.md](docs/architecture.md).
 |            | `client-name` | `gst-snapsrc` | Client software name reported to the server (Snapweb: "Client"); controllers show the host name until you rename the client there |
 |            | `instance`    | `0` (auto)  | Tells several clients on one host apart (the server sees `<host-id>#<instance>`); `0` picks the lowest number no other snapsrc on this host uses |
 |            | `latency-ms`  | `0`         | Extra local output latency to compensate |
-|            | `host-id`     | (MAC address) | Unique client id towards the server, like snapclient's `--hostID` |
+|            | `host-id`     | (MAC address) | Unique client id towards the server, like snapclient's `--hostID`. Each host id counts its `instance` numbers on its own |
 |            | `volume`/`mute` | (read-only) | The server's volume (0–100) and mute for this client, applied to the audio with the C++ snapclient's curve (`(10^v − 1) / 9`: 50 % ≈ −12 dB) |
 |            | `apply-volume` | `true`     | Apply `volume`/`mute` to the samples. `false`: leave them alone, the application applies them itself (like snapclient's `--mixer none`; the gmrender fork puts them on the sink's stream volume, one volume per room) |
 |            | `adjust-sink` | `true`      | Set `slave-method=resample` on the downstream audio sink (if at `skew`) |
-|            | `stream`      | (empty)     | Join this stream via the control API (moves this client's group to it); empty: the server's choice |
+|            | `stream`      | (empty)     | Join this stream via the control API: only this client (one grouped with others in Snapweb takes a group of its own first); empty: the server's choice |
+|            | `display-name` | (empty)    | With `stream`: the name Snapweb shows for this client, set when joining if it has none on the server yet (a rename there stays). Several clients on one host: give each its own `host-id` too, so its id stays the same |
 |            | `control-port` | `0` (port + 1) | The server's JSON-RPC port, used to join `stream` |
 |            | URI           |             | `snapsrc` handles `snapcast-tcp://host[:port]/stream[?control=port]`, so `playbin uri=snapcast-tcp://…` picks it (DLNA PoC, `docs/dlna-snapcast-protocol.md`) |
 |            | session       |             | With `stream`: element message `snapcast-session` (the stream's playback status, position, duration, …) and action signals `stream-control(command, params)` and `set-server-volume(percent, mute)` (module docs, "Sessions") |

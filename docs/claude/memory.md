@@ -510,14 +510,17 @@ alternatives, then the user's own commit message and MR.
       onto a paused (unheard) stream needs Play in Snapweb; gmrender shows the old
       session's state (step 4); Snapweb is there only while a session is open (the
       daemon runs a server only then; keep one up without senders? the user's
-      call); `Client.OnVolumeChanged` reaches a WebSocket controller twice.
-   2. **Decide what Snapweb groups mean** (the user's decision, open): `snapsrc`
-      joins a session by setting its *group's* stream, so rooms grouped in Snapweb
-      drag each other along. Either `snapsrc` takes a group of its own first (small),
-      or Snapweb groups become follow groups on purpose (a day or more, with the
-      follow design in gmrender). `docs/dlna.md`, "Snapweb in this scenario".
-   3. **Room names:** gmrender sets `snapsrc`'s `client-name` to its friendly name
-      (small; today it only sets the audio sink's `client-name`).
+      call: the user, 2026-12-03: **Snapweb may go away when nothing plays**);
+      `Client.OnVolumeChanged` reaches a WebSocket controller twice.
+   2. **Snapweb groups: done 2026-12-03** (the user's choice: `snapsrc` takes a group
+      of its own on purpose). A session's client leaves a shared group first
+      (`Group.SetClients` with the others), so it moves alone; no follow groups.
+   3. **Room names: done 2026-12-03.** `client-name` is the client *software* name,
+      so instead: `snapsrc` `display-name` (`Client.SetName` when joining, if the
+      client has no name yet, so a rename in Snapweb stays), and gmrender gives it
+      the room's UUID as `host-id` and its friendly name. Instance locks now count
+      per host id, so each room is instance 1 with a stable id (it was `<MAC>` and
+      `<MAC>#2` in connect order, and swapped). Host test 24 open.
    4. A room moved in Snapweb: gmrender reports the old session's state (part of
       the follow design).
    5. Done or not possible: volume across tracks (rooms on `pulsesink`;

@@ -185,8 +185,15 @@ specified when snapcast-rs implements it.)
   its own group in `Server.GetStatus` (by its client id) and calls
   `Group.SetStream { id: <group>, stream_id: <stream> }` on the control port. It
   retries for a few seconds (the stream may still be starting), and does it again
-  after every reconnect. A new client has a group of its own, so this moves only that
-  client, unless the user has grouped it with others.
+  after every reconnect. Only that client joins: if the user grouped it with others
+  (Snapweb), it first leaves its group with `Group.SetClients { id: <group>,
+  clients: <the others> }`, which gives it a group of its own (2026-12-03). A
+  client already on the stream stays in its group.
+- **The renderer as a Snapcast client** (recommended): a client id of its own (e.g.
+  from its UPnP UUID), so that several renderers on one host don't swap ids between
+  sessions, and its friendly name as the client's name (`Client.SetName`, only if it
+  has none yet, so that a rename in a controller stays). gmrender does both
+  (2026-12-03).
 - **Opening and closing:** the media server opens the session on the renderer's `GET`,
   and closes it when no client has listened to it for a while.
 

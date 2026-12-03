@@ -975,6 +975,25 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         `Client.OnVolumeChanged`, but twice (a duplicate notification, harmless).
       **Host test 23 passed** (all seven steps).
 
+24. **Rooms with their names, each in a group of its own** (2026-12-03; Snapweb for
+    DLNA, steps 2 and 3). `make install && make dlna-build` (no host test running),
+    stop an old daemon, then the standard DLNA test. The rooms' Snapcast clients
+    are new (new ids), so Snapweb shows them as new clients.
+    1. **Names and ids:** play an item on each room. Snapweb shows the rows "room
+       1" and "room 2" (not `blacksnapper`); a row's details show the room's UUID
+       as ID (`6a1c4e2f-…-1c01`, `…-1c02`). The `curl … Server.GetStatus` of test
+       23 shows the same (`config.name` is the room's name).
+    2. **Stable ids:** stop both rooms, start room 2 first, then room 1: the ids
+       stay with their rooms (before, the first one connected got the bare MAC).
+       Room 1's volume in Snapweb is still its own.
+    3. **A rename stays:** rename room 1 in Snapweb ("Küche"), play another item
+       on it: the name stays (`display-name` is set only when there is none).
+    4. **Grouped in Snapweb:** put both rooms into one group in Snapweb (a
+       group's menu, "Clients"), playing the same item. Then play another item
+       on room 2 only: room 2 leaves the group (`daemon.log`: nothing; room 2's
+       `GST_DEBUG=snapcast*:4`: `Left a shared group, to join the session
+       alone`), and room 1 plays on its item, unmoved.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).
