@@ -194,6 +194,12 @@ specified when snapcast-rs implements it.)
   sessions, and its friendly name as the client's name (`Client.SetName`, only if it
   has none yet, so that a rename in a controller stays). gmrender does both
   (2026-12-03).
+- **Moved by a controller** (2026-12-03): if a Snapcast controller (Snapweb) moves
+  the renderer's group to another stream, the client follows it. Commands then go to
+  that stream, and a reconnect rejoins it. The sender publishes its item's URL as
+  the stream's metadata `url` (a standard Snapcast field), so the renderer can show
+  its control point the item it now plays (gmrender: the transport URI; the title
+  comes from the tags).
 - **Opening and closing:** the media server opens the session on the renderer's `GET`,
   and closes it when no client has listened to it for a while.
 
@@ -222,16 +228,21 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    URI per transport its Snapcast server serves.
 2. A Snapcast server reachable by the renderers, and a way to feed the item into a
    **stream of its own** (one name per item, so that renderers of the same item meet),
-   opened on the renderer's `GET` and closed when idle. In the PoC:
-   - The Snapcast server is `gst-snapcast-daemon`, shared by all sessions; `snapsink`
-     starts it by itself.
-   - dms runs one helper process per session (`gst-snapcast-session`, GStreamer with
-     `snapsink`): `-snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705'`,
-     and the helper on `PATH` (or named in `-snapcastFeeder`).
-3. Handle `Stream.Control` (`play`, `pause`, `playPause`, `stop`, `setPosition`
+   opened on the renderer's `GET` and closed when idle. The simplest way needs no
+   GStreamer in the media server (dms, since 2026-12-02):
+   - The Snapcast server is `gst-snapcast-daemon`, shared by all sessions.
+   - The media server sends `OpenSession {stream, path, port, control_tcp_port,
+     url}` on the daemon's Unix socket (`docs/shared-server.md`, "IPC protocol") and
+     waits for `SessionOpened`. It starts the daemon if none answers. The daemon
+     runs a helper per session (`gst-snapcast-session`, GStreamer with `snapsink`),
+     which does point 3.
+   - dms: `-snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705'`;
+     `dlna/dms/README-snapcast.md`, "How dms plugs into gstreamer-snapcast-rs".
+3. With its own feeder instead: handle `Stream.Control` (`play`, `pause`, `playPause`, `stop`, `setPosition`
    `{"position": s}`, `seek` `{"offset": s}`), and publish the stream's
    `playbackStatus` (`stopped` at the end of the track), `position` (seconds, about
-   once a second) and `metadata.duration`. With `snapsink` that's
+   once a second), `metadata.duration` and, so that a moved renderer can show it,
+   `metadata.url` (the item's URL). With `snapsink` that's
    handling its `snapcast-stream-control` bus message and driving the pipeline. It
    publishes the properties itself. See `gst-snapcast-session`
    (`docs/session-sender.md`: its interface with dms, and why it isn't part of this
@@ -261,7 +272,7 @@ server. The PoC is meant for a home network, like DLNA itself.
 
 | Part | Where | What |
 |---|---|---|
-| Media server | `dlna/dms` (fork, `dlna/dms/snapcast.go`, `snapcast_feeder.go`) | Negotiation on `/res`, transport by `Accept` q; a stream per item (`{stream}`) fed by a `SessionFeeder`; flags `-snapcastStream` (repeatable, one per transport), `-snapcastFeeder` |
+| Media server | `dlna/dms` (fork, `dlna/dms/snapcast.go`, `snapcast_daemon.go`, `snapcast_feeder.go`; no GStreamer) | Negotiation on `/res`, transport by `Accept` q; a stream per item (`{stream}`) fed by a `SessionFeeder`; flags `-snapcastStream` (repeatable, one per transport), `-snapcastFeeder` |
 | Renderer | `dlna/gmrender-resurrect` (fork, `src/snapcast_session.c`) | Negotiation before `set_uri`/`set_next_uri`, `Accept` from the GStreamer registry; flag `--snapcast-sessions` |
 | Snapcast client | `snapsrc` (`crates/gst-plugin-snapsrc/src/snapsrc/uri.rs`, `imp.rs` "Sessions") | `snapcast-tcp://` URI handler; properties `stream`, `control-port`; message `snapcast-session`; signals `stream-control`, `set-server-volume` |
 | Session control | `gst-snapcast-engine` (`src/client/session.rs`) | Join (`Server.GetStatus`, `Group.SetStream`) after each (re)connect; properties in, `Stream.Control`/`Client.SetVolume` out |

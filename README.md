@@ -69,8 +69,9 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   media server for a Snapcast session on the item's ordinary URL (HTTP content
 >   negotiation, `docs/dlna-snapcast-protocol.md`), so control points such as
 >   BubbleUPnP need no changes. Rooms that play the same item join one session, and
->   pause, seek and the end of the track act on all of them. dms feeds each session
->   with a helper process, `gst-snapcast-session` (Rust, GStreamer with `snapsink`;
+>   pause, seek and the end of the track act on all of them. dms (Go) has no
+>   GStreamer in it: it opens each session on the daemon's socket, and the daemon
+>   runs a helper per session, `gst-snapcast-session` (Rust, GStreamer with `snapsink`;
 >   `docs/session-sender.md`: its line protocol with dms, and how it could be
 >   replaced). On the host, two rooms played a whole album in
 >   sync, each from its own control point (`docs/dlna-tests.md`, test 13, with

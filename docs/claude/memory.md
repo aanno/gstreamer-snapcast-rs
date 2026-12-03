@@ -521,8 +521,20 @@ alternatives, then the user's own commit message and MR.
       the room's UUID as `host-id` and its friendly name. Instance locks now count
       per host id, so each room is instance 1 with a stable id (it was `<MAC>` and
       `<MAC>#2` in connect order, and swapped). Host test 24 open.
-   4. A room moved in Snapweb: gmrender reports the old session's state (part of
-      the follow design).
+   4. **A room moved in Snapweb: done 2026-12-03.** The engine follows its group
+      to the other stream (`Group.OnStreamChanged`, or `Server.OnUpdate`). Commands
+      go there, and a reconnect rejoins it. The item's URL travels dms →
+      `OpenSession.url` → the helper's `--item-url` → a `location` tag → `snapsink`'s
+      metadata `url` → `Properties.url` → `snapsrc`'s message (`stream`, `url`).
+      gmrender (`9cff87b`) shows it as its transport URI through a new output hook
+      (`set_uri_callback`) and rewrites its session URI, so a Stop and Play rejoins
+      the new stream. Host tests 24 and 25 open. **All of step 2 is done; stop
+      before the relay** (the user, 2026-12-03).
+      Observation (the user, 2026-12-03): dms uses all this **without GStreamer in
+      it** (two frames on the daemon's socket). The daemon is the integration point
+      for media servers. Documented in `dlna/dms/README-snapcast.md` ("How dms plugs
+      into gstreamer-snapcast-rs"), `docs/dlna.md` ("How dms plugs in"), and
+      `docs/dlna-snapcast-protocol.md` section 5.
    5. Done or not possible: volume across tracks (rooms on `pulsesink`;
       `pipewiresink` waits for its volume patch); Snapweb's browser player needs
       WebSocket audio (L11), which snapcast-rs lacks.

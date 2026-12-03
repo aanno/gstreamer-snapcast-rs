@@ -35,7 +35,8 @@ two rooms, 10 tracks each run, is from that time). This page is the main documen
 
 ```sh
 gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS] \
-    [--unheard-pause SECS] [--port PORT] [--control-port PORT] <file or URI> [stream]
+    [--unheard-pause SECS] [--port PORT] [--control-port PORT] [--item-url URL] \
+    <file or URI> [stream]
 ```
 
 The defaults are what dms needs, so dms passes nothing but what it appends.
@@ -47,6 +48,7 @@ The defaults are what dms needs, so dms passes nothing but what it appends.
 | `--pause-exit SECS` | With `--idle-exit`: exit when the session has been paused for that long (at least `--idle-exit`). `0`: a pause counts as idle | 1800 (30 min, the user, 2026-11-29; a pause used to count as idle, and a resume after 2 min failed, host test 18) |
 | `--unheard-pause SECS` | When nobody has listened for that long (no connected client in a group that plays the stream), pause, and close after `--idle-exit` instead of `--pause-exit`. A listener that comes back, or a `play`, ends it. `0`: play on to nobody | 5 (the user, 2026-12-02) |
 | `--port`, `--control-port` | Snapcast stream port and JSON-RPC port; must match dms's `-snapcastStream` | 1704, port + 1 |
+| `--item-url URL` | The item's own URL (dms's `/res` URL), published as the stream's Snapcast metadata `url` (as a `location` tag into `snapsink`), so that a renderer moved onto the stream can show its control point the item (2026-12-03). May follow the arguments | none; the daemon appends it when dms sends one |
 | `<file or URI>` | What to play | dms appends the item's absolute path |
 | `stream` | The Snapcast stream's name | `default`; dms appends `dms-<hash>` |
 
@@ -70,14 +72,15 @@ either way (next section):
    item makes dms look up the item's stream, `dms-` + the first 12 hex digits of
    the SHA-1 of the item's path. dms connects to the daemon's socket
    (`$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock`), says `Hello`, and sends
-   `OpenSession {stream, path, port, control_tcp_port}` (the ports from
-   `-snapcastStream`; IPC protocol, `docs/shared-server.md`). If no daemon answers,
+   `OpenSession {stream, path, port, control_tcp_port, url}` (the ports from
+   `-snapcastStream`; `url` is the `/res` URL the renderer asked for, optional;
+   IPC protocol, `docs/shared-server.md`). If no daemon answers,
    dms starts one (`gst-snapcast-daemon` from `PATH` or `GST_SNAPCAST_DAEMON`, in a
    process group of its own, so that a Ctrl-C for dms doesn't stop it), as
    `snapsink` does.
    - `HEAD` requests only ask: they never open a session.
 2. **The daemon starts the helper** with `--paused --port P --control-port C
-   <path> <stream>`: `GST_SNAPCAST_SESSION`, else `gst-snapcast-session` next to
+   <path> <stream>` (and `--item-url <url>` last, if dms sent one): `GST_SNAPCAST_SESSION`, else `gst-snapcast-session` next to
    the daemon's binary (installed together), else from `PATH`. It reads the
    helper's line protocol, waits for `ready` (at most 8 s), and answers
    `SessionOpened {stream, pid, reused}`, or an error (`SessionFailed`: the helper

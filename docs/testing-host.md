@@ -994,6 +994,26 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        `GST_DEBUG=snapcast*:4`: `Left a shared group, to join the session
        alone`), and room 1 plays on its item, unmoved.
 
+25. **A room moved in Snapweb follows, and its control point shows it**
+    (2026-12-03; Snapweb for DLNA, step 4; dms `c917701`, gmrender `9cff87b`).
+    `make install && make dlna-build` (no host test running), stop an old
+    daemon, then the standard DLNA test with Snapweb (test 23).
+    1. **Two sessions:** play item A on room 1 and item B on room 2. Snapweb
+       shows two `dms-…` streams, each with its title.
+    2. **Move room 1 to B's stream** in Snapweb (its group's menu, stream B).
+       Room 1 now plays B, in sync with room 2. Room 1's gmrender log shows
+       `The room moved to stream dms-… (http://…/res?path=…)`, and its
+       `GST_DEBUG=snapcast*:4` shows `The group moved to another stream:
+       following it`.
+    3. **Room 1's control point** shows item B: its title (and artist), and the
+       transport's URI is B's `/res` URL. Its position is B's.
+    4. **Control from room 1** goes to B: Pause in room 1's control point
+       pauses both rooms, and Play resumes both.
+    5. **Stop and Play on room 1** rejoins B (not A): `curl … Server.GetStatus`
+       (test 23) shows room 1's group on B's stream again.
+    6. **A's session** pauses after 5 s with nobody listening (`daemon.log`:
+       `unheard`, test 22) and closes later.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

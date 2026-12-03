@@ -51,7 +51,10 @@ Snapweb and pavucontrol in step; `snapsrc` `apply-volume`). 2026-11-30: the
 `pipewiresink` tags patch is PipeWire MR 3210 (merged 2026-12-02); a volume patch for it
 is next. 2026-12-02: dms's helper is a tool of its own, `gst-snapcast-session` (a
 versioned line protocol, installed and shipped), and the daemon starts and supervises
-it (`OpenSession`; sessions outlive dms).
+it (`OpenSession`; sessions outlive dms). 2026-12-03: the daemon serves Snapweb, rooms
+show their names in groups of their own, and a room moved in Snapweb follows (gmrender
+shows the new item). dms has no GStreamer in it: the daemon's socket is the integration
+point for media servers (`dlna/dms/README-snapcast.md`). The gmrender relay is next.
 
 ## Commands
 

@@ -245,7 +245,8 @@ sits behind an interface:
 ```go
 type SessionFeeder interface {
     // Returns once the stream exists on the Snapcast server; reuses a running session.
-    Open(ctx context.Context, stream, path string) error
+    // itemURL: the item's own URL, published as the stream's metadata url.
+    Open(ctx context.Context, stream, path, itemURL string) error
 }
 ```
 
@@ -305,6 +306,25 @@ Tested in the devcontainer (SOAP, 2026-11-27):
 The helper always runs `snapsink mode=shared`: in `mode=auto`, `snapsink` would fall
 back to an embedded server when the daemon can't be reached, the first session would
 hold the port, and the next couldn't bind it. `shared` fails loudly instead.
+
+### How dms plugs in: no GStreamer in the media server
+
+dms (Go) uses all of this without GStreamer, cgo or Rust in it (2026-12-03). The
+GStreamer part is in `gst-snapcast-session`, which the daemon starts. dms only:
+
+1. answers the negotiation on `/res` with the session's URI (`snapcast.go`);
+2. names a stream per item;
+3. opens the session through the daemon's socket (`snapcast_daemon.go`, about 200
+   lines). That is two frames: `Hello`, then `OpenSession {stream, path, port,
+   control_tcp_port, url}` → `SessionOpened` or `Error`. If no daemon answers, dms
+   starts one.
+
+dms is not in the control path, and it tracks no rooms. So **the daemon is the
+integration point for media servers without GStreamer**: minidlna, Jellyfin or a
+Python server would do the same three things. What has to be done, for users and for
+other media servers: `dlna/dms/README-snapcast.md`, "How dms plugs into
+gstreamer-snapcast-rs". The next step in that direction is the ffmpeg feeder
+(next section), which would also take GStreamer out of the session's feed.
 
 ### Feeding the session, later: ffmpeg and the daemon socket
 
@@ -714,7 +734,7 @@ streams. Can it be part of the DLNA setup?
 | Both rooms on one machine show the same name (the host name) | **Solved 2026-12-03:** gmrender gives snapsrc the room's UUID as `host-id` and its friendly name (`-f`) as `display-name` (`Client.SetName` if the client has no name yet). Before, the rooms were `<MAC>` and `<MAC>#2` in connect order, and swapped |
 | Rooms grouped in Snapweb drag each other along to every new session | **Solved 2026-12-03 (the user's choice):** a session's client leaves a shared group first (`Group.SetClients` with the others), so it moves alone. Snapweb groups are no follow groups |
 | Streams come and go with every track (`dms-<hash>`, removed 60 s after the end) | By design (a session per item). Snapweb shows the title; the stream id isn't meant for people |
-| A room moved to another stream in Snapweb: gmrender reports the old session's state | The engine follows the group's stream (the follow design, "snapsrc and the engine") |
+| A room moved to another stream in Snapweb: gmrender reports the old session's state | **Solved 2026-12-03:** the engine follows its group to the other stream (commands then go there, a reconnect rejoins it), and `snapsrc`'s `snapcast-session` message names the stream and its item's URL (Snapcast metadata `url`, from dms through the daemon and the helper). gmrender then shows that URL as its transport URI, the title follows from the tags, and a Stop and Play rejoins the new stream |
 | A volume set in Snapweb is overwritten at the next track | Solved for rooms on `pulsesink` (one volume per room, findings 6 and 12, 2026-11-29); `pipewiresink` needs a volume patch (`docs/pipewire.md`, section 2) |
 | Snapweb's in-browser player plays nothing | Needs WebSocket audio (L11, `snapcast-ws`), not in snapcast-rs |
 | **Hidden today: Snapweb groups and per-item sessions clash.** snapsrc joins a session by setting its *group's* stream (`Group.SetStream` in `client/session.rs`). If Snapweb put two rooms into one group, a room playing another item moves the whole group, and the other room with it | Either snapsrc leaves the group first (a group of its own, `Group.SetClients`), or the group is treated as a follow group on purpose (next row). Decide before Snapweb is offered |
