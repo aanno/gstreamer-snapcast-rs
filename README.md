@@ -125,13 +125,16 @@ publishing: [docs/architecture.md](docs/architecture.md).
 |            | `display-name` | (empty)    | With `stream`: the name Snapweb shows for this client, set when joining if it has none on the server yet (a rename there stays). Several clients on one host: give each its own `host-id` too, so its id stays the same |
 |            | `control-port` | `0` (port + 1) | The server's JSON-RPC port, used to join `stream` |
 |            | URI           |             | `snapsrc` handles `snapcast-tcp://host[:port]/stream[?control=port]`, so `playbin uri=snapcast-tcp://…` picks it (DLNA PoC, `docs/dlna-snapcast-protocol.md`) |
-|            | session       |             | With `stream`: element message `snapcast-session` (the stream's playback status, position, duration, …) and action signals `stream-control(command, params)` and `set-server-volume(percent, mute)` (module docs, "Sessions") |
+|            | session       |             | With `stream`: element message `snapcast-session` (the stream followed, also after a controller moved the client's group to another one; its playback status, position, duration, `url`, …) and action signals `stream-control(command, params)` and `set-server-volume(percent, mute)` (module docs, "Sessions") |
 
 `port`, `buffer-ms`, `mdns-name` and the control properties belong to the server, which
 all snapsinks on one port share: the first snapsink to start sets them. With
 `mdns-name`, the control ports are announced too (`_snapcast-ctrl._tcp`,
-`_snapcast-http._tcp`). Track tags (title, artist, album, duration) become the stream's
-metadata, which Snapweb and other controllers show.
+`_snapcast-http._tcp`). Track tags (title, artist, album, duration; a location tag as
+`url`) become the stream's metadata, which Snapweb and other controllers show. The
+number of the stream's listeners is posted as element message
+`snapcast-stream-listeners` whenever it changes (dms's sessions pause when nobody
+listens).
 
 **`snapsink async=false`** is needed in one case: a sender and a receiver of the same
 server in **one** pipeline (a demo or test; normally they run in separate processes,

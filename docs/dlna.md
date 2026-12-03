@@ -843,11 +843,10 @@ move into a repo of its own.
 1. How does `snapsink` (or the daemon) publish the session URIs per transport, so
    that dms needs no `-snapcastStream`? A read-only property, a line from the helper,
    or the daemon's status?
-2. **Pause a session nobody listens to?** When the last room leaves, the helper
-   plays on to the end of the track. Proposed: the helper watches its stream's
-   clients over JSON-RPC and pauses after a few seconds without listeners. Or
-   `snapsink` reports "no listeners" for every feeder. (`dlna-tests.md`,
-   "Findings" 5.)
+2. *(Answered 2026-12-02: `snapsink` counts the listeners for every application,
+   element message `snapcast-stream-listeners`; the helper pauses a session nobody
+   has heard for 5 s, then closes it after the idle time. Host test 22 passed
+   2026-12-03. `docs/session-sender.md`; `dlna-tests.md`, "Findings" 5.)*
 3. *(Answered, below: one volume per room.)*
 4. **Grouping rooms from one control point.** BubbleUPnP drives one renderer at a
    time. Today rooms join by playing the same item, each from its own control

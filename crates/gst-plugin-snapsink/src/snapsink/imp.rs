@@ -32,12 +32,23 @@
 //! `control-port` / `http-port` make the (shared) server offer the Snapcast
 //! JSON-RPC control API, `snapweb-dir` serves Snapweb with it; all are set by the
 //! first snapsink of a server. Tag events become the stream's metadata (title,
-//! artist, album, duration), shown by controllers. `controls` announces which player
+//! artist, album, duration, and a location tag as `url`), shown by controllers. `controls` announces which player
 //! commands the stream accepts (Snapweb shows those buttons); each command arrives as
 //! an element message `snapcast-stream-control` (fields `stream`, `command`,
 //! `params`) on the bus, and the application acts on it. The playback status follows
 //! the element's state. These stream properties are republished only when they
 //! change, not for every tag event (decoders send bitrate updates).
+//!
+//! # Listeners
+//!
+//! Whenever the number of the stream's listeners changes (connected clients in a
+//! group that plays it; also through the daemon), the sink posts an element
+//! message `snapcast-stream-listeners` (fields `stream`, `listeners`: u32), once
+//! at the start too. The application decides what to do with it: dms's session
+//! helper pauses a session nobody has heard for 5 s (`gst-snapcast-session
+//! --unheard-pause`, `docs/session-sender.md`). The engine counts on every
+//! change of clients and groups, and every 2 s besides
+//! (`server::LISTENER_POLL`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
