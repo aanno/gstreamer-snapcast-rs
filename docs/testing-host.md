@@ -1051,6 +1051,9 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       `PLAYING`). Step 5: room 1 stopped at 13:19:21, but then its control point
       sent a new URI (`03 Visioni`, 13:19:50), not a plain Play, so the rejoin of
       B isn't in the log. The stale title showed again (old gmrender, 1 s).
+      **Deferred (the user, 2026-12-04):** step 5 (Stop, then a plain Play on the
+      moved room rejoins B), and the moved room's title with the rebuilt gmrender
+      (`3717c64`), in a later host run.
 
 ## Gotchas
 

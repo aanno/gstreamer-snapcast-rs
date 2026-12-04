@@ -28,8 +28,9 @@ plain recap.**
    "room 2" (`Server.GetStatus`) and Snapweb shows only `config.name` or `host.name`
    (`blacksnapper`). Unexplained; next: reload Snapweb, look at the row's details.
    A rerun of 25 passed steps 1–4 and 6, and Snapweb showed both names right (a
-   fresh server). Open: step 5 (after Stop, a plain Play must rejoin B; the
-   control point sent a new URI instead), and room 2's "gmediarender" in test 24
+   fresh server). Deferred to a later host run (the user, 2026-12-04): step 5 (after Stop, a
+   plain Play must rejoin B; the control point sent a new URI instead) and the
+   moved room's title with the rebuilt gmrender, and room 2's "gmediarender" in test 24
    didn't come back. Fixed from it: a moved room's stale title (gmrender
    `3717c64`), the stream in the daemon's listener log. Before a host run:
    `make install && make dlna-build`, and stop an old daemon. **Never build into
