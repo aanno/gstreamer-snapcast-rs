@@ -9,9 +9,8 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-04 (memory tidied; docs: unheard sessions referenced from the
-daemon and the helper, `dlna/gmrender-resurrect/README-snapcast.md` new, both fork
-READMEs say what has to be done before an upstream PR).
+Last updated: 2026-12-04 (the gmrender relay built on `aanno/relay`, tested in the
+devcontainer; host test 26 written).
 
 ## Resume here (2026-12-04)
 
@@ -35,7 +34,13 @@ plain recap.**
    `3717c64`), the stream in the daemon's listener log. Before a host run:
    `make install && make dlna-build`, and stop an old daemon. **Never build into
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
-3. **Then the gmrender relay** (Plan step 1), **only when the user says so.**
+3. **The gmrender relay is built (2026-12-04)** on the gmrender branch `aanno/relay`
+   (upstream master plus 6 commits, no Snapcast code; `docs/dlna.md`, "Built").
+   **The submodule is checked out on `aanno/relay` now**, and this repo's pointer
+   shows as modified: don't commit it, and switch back to `aanno/fixes` before any
+   Snapcast host test (`make dlna-build` builds whatever is checked out). Next: host
+   test 26 (the user), then merge into `aanno/fixes` with `controls_are_shared()` in
+   `output_gstreamer` (Plan step 1).
 4. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
    on `aanno/fixes`), then this repo.
 
@@ -136,6 +141,7 @@ What works, with the tests that cover it (details in the archives and in
 ### Host tests not run yet (`docs/testing-host.md`)
 
 - 25 step 5, and with the rebuilt gmrender the moved room's title (above);
+- 26, the relay without Snapcast (gmrender `aanno/relay`);
 - 1–10, the daemon plan (crash recovery, grace exit, log, option mismatch, port
   conflict, second machine, mixed clients, Bluetooth, tarball, overnight). Two
   streams in one server with Snapweb switching passed 2026-11-24;
@@ -275,12 +281,20 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
 
 ## Plan
 
-1. **The relay in gmrender** (`docs/dlna.md`, "Alternative: a relay in gmrender"), only
-   when the user says so: first without Snapcast (to offer upstream), then the
-   Snapcast variant (following a room). **Relaying is a flag only the master has**
-   (user): `--relay` on one gmrender relays to all other renderers by default
-   (`--relay-except`, `--relay-to`); followers are plain renderers, so no loops; only
-   idle rooms, or rooms still playing the master's last URI, are relayed to.
+1. **The relay in gmrender** (`docs/dlna.md`, "Alternative: a relay in gmrender",
+   "Built"). Done without Snapcast on `aanno/relay` (2026-12-04, 13 unit tests,
+   devcontainer e2e). The user's decisions (2026-12-04): `--relay` alone relays to all
+   discovered renderers; a late joiner joins right away (Seek to the master's
+   position); Stop on the master stops everybody; two-master detection in the same PR,
+   its own commit; separate the relay from its renderers by an interface (`struct
+   relay_target`). Left:
+   1. host test 26 (the user);
+   2. merge `aanno/relay` into `aanno/fixes`; `output_gstreamer` answers
+      `controls_are_shared()` during a session (Pause and Seek reach every room
+      through the session); update `README-snapcast.md` (its "Before a pull request
+      upstream" item 4); bump the pointer here;
+   3. a host test with Snapcast sessions: two rooms in sync through the relay;
+   4. the upstream PR from `aanno/relay` (after the user's go).
 2. **Upstream:**
    - **snapcast-rs:** PRs for the fork commits to `metaneutrons/snapcast-rs`, one per
      change (14 commits; 5 accepted by 2026-12-02).

@@ -1055,6 +1055,51 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       moved room rejoins B), and the moved room's title with the rebuilt gmrender
       (`3717c64`), in a later host run.
 
+26. **The relay, without Snapcast** (2026-12-04; gmrender branch `aanno/relay`,
+    `docs/dlna.md` "Alternative: a relay in gmrender", "Built"; usage: gmrender's
+    `INSTALL.md`). The branch is upstream master plus the relay, without the Snapcast
+    code: there is no `--snapcast-sessions`, and the rooms play the plain files, in
+    step but not in sync.
+    - **Setup:**
+      1. `cd dlna/gmrender-resurrect && git checkout aanno/relay && cd ../..`, then
+         `make dlna-build` (no host test running).
+      2. dms as in the standard setup, but without `-snapcastStream`.
+      3. The rooms without `--snapcast-sessions`:
+         - room 1 is the master: add `--relay --relay-to "room 2"`, so that other
+           renderers on the LAN stay out (step 8 tries without it);
+         - room 2 is plain.
+         - Logs: `target/dlna-logs/relay-room1.log` and `relay-room2.log`.
+      4. **Afterwards:** `git checkout aanno/fixes` in `dlna/gmrender-resurrect`
+         and `make dlna-build`, before any Snapcast test.
+    1. **Follow:** BubbleUPnP on room 1 plays an album. Room 2 plays the same track
+       (by ear: within a second or so). Room 1's log: `Relaying to room 2`, `room 2
+       joins`.
+    2. **Controls:** Pause, Play and Seek (the slider) on room 1; room 2 follows each.
+       At the end of a track (or with BubbleUPnP's "next"), both play the next one.
+    3. **Volume per room:** room 1's volume in BubbleUPnP leaves room 2's alone.
+    4. **Room 2's own Stop sticks:** stop room 2 from a second control point. It stays
+       stopped while room 1 plays on (room 1's log: `room 2 leaves the group: stopped
+       by its own control point`). At room 1's next track, room 2 joins again.
+    5. **A busy room is left alone:** the second control point plays another item
+       on room 2. At room 1's next track, room 2 keeps its own (`room 2 is busy
+       (PLAYING), left alone`). Then stop room 2 from its control point. It is
+       idle now, and not in the group, so it **joins right away**, at room 1's
+       position (`room 2 is idle while the master plays: it joins now`, `to the
+       master's position …`).
+    6. **A late joiner:** quit room 2's gmrender (Ctrl-C) while room 1 plays, and
+       start it again. Within a few seconds it plays room 1's track, at room 1's
+       position.
+    7. **Stop on room 1 stops both.**
+    8. **Two masters, and `--relay` alone:**
+       - Restart room 2 with `--relay` added. Both logs show `… relays too. Two
+         masters would pass every command back and forth, so it is left out`, and
+         neither room follows the other.
+       - Then restart room 1 with `--relay` alone (no `--relay-to`, room 2 plain
+         again). Room 1's log lists every renderer it found (`Relaying to …` or
+         `Not relaying to …`). An idle renderer on the LAN (a TV, a speaker) would
+         join too: note which ones, and leave them out with `--relay-except` if
+         needed.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

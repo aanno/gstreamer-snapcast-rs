@@ -43,7 +43,7 @@ API, crash reconnect, metadata and `Stream.Control`, `make test-aloop-shared`. O
 snapsrc wander (±1.5…3 ms). DLNA PoC (2026-11-27, `docs/dlna.md`,
 `docs/dlna-snapcast-protocol.md`): steps 1–4 done, step 5 under way (2026-11-28: two
 rooms in sync on the host, a released stream lingers 60 s, findings in
-`docs/dlna-tests.md`; following a room and a gmrender relay designed, not built). A renderer (gmrender fork) negotiates a
+`docs/dlna-tests.md`; following a room designed, not built). A renderer (gmrender fork) negotiates a
 Snapcast session with the media server (dms fork) on the ordinary resource URL, `snapsrc`
 plays `snapcast-tcp://` URIs as shared sessions, and dms feeds one per item.
 2026-11-29 (`docs/pipewire.md`): `pulsesink` recommended again; `snapsrc` sends the
@@ -58,7 +58,10 @@ shows the new item). dms has no GStreamer in it: the daemon's socket is the inte
 point for media servers (`dlna/dms/README-snapcast.md`; gmrender's side:
 `dlna/gmrender-resurrect/README-snapcast.md`). 2026-12-04: upstream PRs to dms and
 gmrender go through an extension interface in each (both READMEs, "Before a pull
-request upstream"). Next: the user's host tests 24 and 25, then the gmrender relay.
+request upstream"). 2026-12-04: host tests 24 and 25 done (25 step 5 deferred); the
+gmrender relay (`--relay`: the same music on other renderers) is built on the gmrender
+branch `aanno/relay`, without Snapcast, as an upstream candidate (`docs/dlna.md`,
+"Built"). Next: host test 26, then the merge into `aanno/fixes`.
 
 ## Commands
 

@@ -587,6 +587,55 @@ session) and in testing.
 Proposed by the user (2026-11-28). It fits the idea of DLNA: a home audio and video
 setup made of plain devices that work together.
 
+**Built (2026-12-04)** on the gmrender branch `aanno/relay`, from upstream master
+and without any Snapcast code, as an upstream PR candidate. It is not merged into
+`aanno/fixes` yet. Usage: gmrender's `INSTALL.md`, "--relay, --relay-to and
+--relay-except". What was built, where it differs from the design below:
+
+- **Commits:**
+  1. observers of the AVTransport actions (`struct transport_observer`);
+  2. `controls_are_shared()` in the output module;
+  3. Seek accepts fractions of a second;
+  4. the relay;
+  5. two masters leave each other out;
+  6. `INSTALL.md`.
+- **Separation:**
+  - The rules (`upnp_relay.c`) talk to renderers only through `struct
+    relay_target`, a struct of function pointers, C's version of a trait.
+  - `upnp_relay_target.c` implements it with SSDP discovery and SOAP.
+  - `test_relay` (`make check`, 13 tests) implements it with fake renderers.
+- **Followers:** discovery from the start (`UpnpSearchAsync` every 60 s, ALIVE and
+  BYEBYE). `--relay-to` and `--relay-except` take friendly names or UDNs; there are
+  no description URLs.
+- **Calls are synchronous**, on one thread and one queue per follower, so a slow
+  follower holds up only itself. After 3 failed calls in a row a follower is
+  dropped, and discovery finds it again later.
+- **Late joiners join right away** (the user, 2026-12-04), not at the master's
+  next track: the item, Play, then a Seek to the master's position. The Seek waits
+  until the follower really plays (it knows the duration or its position moved),
+  because renderers say `PLAYING` as soon as they accept Play. It is checked after
+  a second and sent once more if it was lost.
+- **Stop on the master stops every room** (the user, 2026-12-04). A room stopped by
+  its own control point stays stopped until the master's next item. It counts as
+  stopped by its own after two idle checks in a row (5 s apart), so the end of a
+  track doesn't count.
+- **Two masters:** a relay says so in its description
+  (`<gmr:relay xmlns:gmr="urn:schemas-gmrender-resurrect:relay-1-0">1</gmr:relay>`,
+  with a prefix because libupnp's parser ignores a default namespace declared on the
+  element itself). Another relay leaves it out, with an error in the log.
+- **Tested in the devcontainer** with two gmrenders, `fakesink sync=true` and a
+  file served with Range support:
+  - play, pause, seek and stop mirrored;
+  - a late joiner ended within 13 ms of the master;
+  - a busy follower was left alone, and joined right away when its own item ended
+    (its first Seek was lost and the retry fixed it);
+  - a follower's own Stop stuck until the next item;
+  - two masters left each other out.
+- **Next:**
+  - merge into `aanno/fixes`, where `output_gstreamer` answers
+    `controls_are_shared()` during a session;
+  - a host test with BubbleUPnP (`dlna-tests.md`, test 26).
+
 **The idea:** gmrender A (the leader) forwards the UPnP commands it gets to other
 renderers B, C, … (the followers). Each follower is an ordinary DLNA renderer. A
 sends them actions as a control point would.
@@ -684,7 +733,8 @@ case, the relay comes first.
 ### Keeping the relay separate
 
 The relay can be a change of its own, independent of the Snapcast changes, so
-far and later:
+far and later. (The design, 2026-11-28. As built: observers instead of calls in the
+handlers, and `struct relay_target`; see "Built" above.)
 
 - **Its own module:** `src/upnp_relay.{c,h}`. It parses the followers, resolves
   them, keeps their AVTransport control URLs, and sends actions asynchronously.
@@ -773,7 +823,7 @@ its README, "Why there is more code here than in dms"):
 
 | Change | Useful without Snapcast? | How to offer |
 |---|---|---|
-| **The relay** (`--relay-to`) | yes: the same music in several rooms (above) | the first PR, separate from everything else; not built yet |
+| **The relay** (`--relay`) | yes: the same music in several rooms (above) | the first PR, separate from everything else; built on `aanno/relay` (2026-12-04) |
 | Hooks from the output to the UPnP layer (paused or resumed elsewhere, volume, URI) | yes: any output whose state changes from outside | a small PR |
 | The extension interface with the negotiation (`Accept`, HEAD/GET) | yes, as "ask the server for a better representation" | a PR if upstream is interested; off by default, needs only GIO |
 | The Snapcast extension (Pause, Seek, position and volume through a session; room names; a moved room) | no | only if upstream wants Snapcast support; smaller if parts move into `snapsrc` (position queries, one volume per room) |
