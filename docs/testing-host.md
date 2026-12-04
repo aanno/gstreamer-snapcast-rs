@@ -1091,9 +1091,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        position.
     7. **Stop on room 1 stops both.**
     8. **Two masters, and `--relay` alone:**
-       - Restart room 2 with `--relay` added. Both logs show `… relays too. Two
-         masters would pass every command back and forth, so it is left out`, and
-         neither room follows the other.
+       - Restart room 2 with `--relay` added. Both logs show an error: room 1
+         `room 2 … relays too, but started later: it stops relaying, and follows
+         this renderer`, room 2 `room 1 … relays too, and started first`. Room 2
+         still plays along with room 1. Quit room 1: room 2's log shows `… said
+         goodbye: this renderer relays again`. (Changed 2026-12-04, gmrender
+         `430ba4b`; before, the two left each other out.)
        - Then restart room 1 with `--relay` alone (no `--relay-to`, room 2 plain
          again). Room 1's log lists every renderer it found (`Relaying to …` or
          `Not relaying to …`). An idle renderer on the LAN (a TV, a speaker) would
@@ -1117,6 +1120,16 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         Playing something of its own now clears it, and a unit test covers the
         sequence. To be confirmed in the rerun.
       - Left for a rerun: 5's last part with the fix, 6, 8.
+    - **Rerun, 2026-12-04 (15:52–15:54 UTC; gmrender `2e33613`): 5, 6 and 8
+      passed, and 8 found a design flaw.**
+      - 5 and 6: room 2, plain, joined room 1's current track at once (15:53:40,
+        at 0:00:33.7).
+      - 8: room 2 restarted with `--relay` (15:54:03), and the two left each other
+        out, as built, so room 2 didn't play along. The user expected the second
+        relay to act as if it had no `--relay`. **Changed (gmrender
+        `430ba4b`):** the relay that started later steps down and follows, and
+        relays again when the first one says goodbye. Tested in the devcontainer;
+        8's first part to be rerun on the host.
 
 ## Gotchas
 

@@ -597,19 +597,23 @@ and without any Snapcast code, as an upstream PR candidate. It is not merged int
   2. `controls_are_shared()` in the output module;
   3. Seek accepts fractions of a second;
   4. the relay;
-  5. two masters leave each other out;
+  5. two masters: the later one steps down and follows (first: they left each other
+     out; changed after host test 26);
   6. `INSTALL.md`.
 - **Separation:**
   - The rules (`upnp_relay.c`) talk to renderers only through `struct
     relay_target`, a struct of function pointers, C's version of a trait.
   - `upnp_relay_target.c` implements it with SSDP discovery and SOAP.
-  - `test_relay` (`make check`, 13 tests) implements it with fake renderers.
+  - `test_relay` (`make check`, 16 tests) implements it with fake renderers.
 - **Followers:** discovery from the start (`UpnpSearchAsync` every 60 s, ALIVE and
   BYEBYE). `--relay-to` and `--relay-except` take friendly names or UDNs; there are
   no description URLs.
 - **Calls are synchronous**, on one thread and one queue per follower, so a slow
   follower holds up only itself. After 3 failed calls in a row a follower is
   dropped, and discovery finds it again later.
+- **A room stopped by its own control point** waits for the master's next item;
+  a Play on the master doesn't bring it back (the user, 2026-12-04: that would undo
+  a deliberate Stop elsewhere). Playing its own music clears that.
 - **Late joiners join right away** (the user, 2026-12-04), not at the master's
   next track: the item, Play, then a Seek to the master's position. The Seek waits
   until the follower really plays (it knows the duration or its position moved),
@@ -619,10 +623,13 @@ and without any Snapcast code, as an upstream PR candidate. It is not merged int
   its own control point stays stopped until the master's next item. It counts as
   stopped by its own after two idle checks in a row (5 s apart), so the end of a
   track doesn't count.
-- **Two masters:** a relay says so in its description
-  (`<gmr:relay xmlns:gmr="urn:schemas-gmrender-resurrect:relay-1-0">1</gmr:relay>`,
+- **Two masters:** a relay says so in its description, with its start time
+  (`<gmr:relay xmlns:gmr="urn:schemas-gmrender-resurrect:relay-1-0">SINCE</gmr:relay>`,
   with a prefix because libupnp's parser ignores a default namespace declared on the
-  element itself). Another relay leaves it out, with an error in the log.
+  element itself). The one that started first stays the master; the other stops
+  relaying and plays along as a follower, as if without `--relay`, until the first
+  says goodbye (the user, 2026-12-04, host test 26: leaving each other out helped
+  nobody). Both log an error.
 - **Tested in the devcontainer** with two gmrenders, `fakesink sync=true` and a
   file served with Range support:
   - play, pause, seek and stop mirrored;
@@ -630,7 +637,8 @@ and without any Snapcast code, as an upstream PR candidate. It is not merged int
   - a busy follower was left alone, and joined right away when its own item ended
     (its first Seek was lost and the retry fixed it);
   - a follower's own Stop stuck until the next item;
-  - two masters left each other out.
+  - two masters: the later one stepped down and followed, and relayed again when
+    the first one quit.
 - **Next:**
   - merge into `aanno/fixes`, where `output_gstreamer` answers
     `controls_are_shared()` during a session;
