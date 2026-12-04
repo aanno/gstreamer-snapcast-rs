@@ -1,11 +1,14 @@
-# Project memory: state, decisions, limitations, plan
+# Project memory, archive 2026-11-22 to 2026-12-04
 
-Working memory for agents and humans continuing this project. Keep it current: update
-**Resume here**, **State** and **Plan** when a step is finished, and add decisions with a
-date. This file holds only what is current, open or planned. The history up to the end of
-the prototype (P1–P4 in detail, every decision with its reasons, the fixed limitations
-L2–L13, all measurements) is in [memory-old-2026-11-22.md](memory-old-2026-11-22.md),
-frozen; the evaluation in [../evaluation.md](../evaluation.md).
+**Archive, frozen.** This is `memory.md` as it stood on 2026-12-04, after Snapweb for
+DLNA (Plan step 2) was done. It keeps the history of that period: the shared server
+daemon, the DLNA PoC steps 1–5, the PipeWire work, the session helper and the daemon's
+sessions, unheard sessions, Snapweb for DLNA. What was still current or open on
+2026-12-04 (the state, the open items, the decisions in force, the limitations, the
+plan) moved to [memory.md](memory.md); where the two disagree, `memory.md` wins. The
+history before: [memory-old-2026-11-22.md](memory-old-2026-11-22.md).
+
+---
 
 Last updated: 2026-12-03 (Snapweb for DLNA done, all of Plan step 2: Snapweb from the
 daemon, rooms with names in groups of their own, a moved room followed; dms has no
@@ -160,17 +163,10 @@ the dms maintainer is interested; decision: Snapcast without configuration;
      - **Docs:** `docs/dlna.md` (design and history), `docs/dlna-snapcast-protocol.md`
        (for implementers), `docs/dlna-tests.md` (tests 0–14), gotchas in
        `docs/testing-host.md`.
-     - **Open:** how `snapsink` (or the daemon) publishes the session URIs per
-       transport, so that dms needs no `-snapcastStream`; an ffmpeg `SessionFeeder`
-       (maybe); gapless `SetNextAVTransportURI` into a session.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
        gmrender `455b52a`, both on `aanno/fixes`), then this repo.
-     - The user found long back-and-forth days confusing: start each session with a
-       short, plain recap.
    - the snapsrc wander experiment (Open items), measured as usual;
    - upstream PRs for the 14 fork commits (2026-12-02: 5 accepted upstream).
-   Known, older: `snapcast-control`'s crate doctest calls `serve_http` and fails with
-   `--no-default-features` (a small fork fix).
 4. **Done on 2026-11-24:** `listen.sh` rejects a file path in `STREAM` (it's the
    name; the audio is `SRC=file:…`); README table of the listening-test variables; the
    numbered host test plan (`docs/testing-host.md`); DLNA design `docs/dlna.md` and
@@ -178,190 +174,8 @@ the dms maintainer is interested; decision: Snapcast without configuration;
    `make dlna-build`. **Pushed** by the user up to `df00590` (this repo, including the
    devcontainer with Go and libupnp). **Not pushed yet:** this repo's session-end
    commit; check the forks `5e97329` (dms) and `f5997b3` (gmrender) are pushed too.
-5. **Housekeeping:** the xerj index (`ax-docs`, `ax-snapcast-rs-docs`) is a snapshot from
-   before 2026-11-21; reindex on the host before relying on it (`docs/claude/mcp-xerj.md`).
-6. **Offer, not done:** start the C++ client in `listen.sh pair` with `--instance 2`, if the
-   user wants `pair` to show Snapweb's instance mechanism (both clients have the same MAC;
-   their ids differ already).
-
-## State
-
-What works, with the tests that cover it (all details in the archive and in
-`docs/testing.md`):
-
-- **Workspace:** `gst-snapcast-engine` (no GStreamer), `gst-snapcast-common` (logging
-  bridge), `gst-plugin-snapsink`, `gst-plugin-snapsrc`. snapcast-rs is a submodule (fork
-  `aanno/snapcast-rs`, branch `aanno/fixes`). Crates, rules, threads and logging:
-  `docs/architecture.md`.
-- **Sender** `snapsink`: one server per port, in the user's shared daemon
-  `gst-snapcast-daemon` (`mode=auto`, the default, autospawned; `shared`) or embedded in
-  the process (`mode=embedded`, the fallback, and always for `port=0`, read
-  `bound-port`); each sink feeds its own stream, further names join the running server.
-  `active-mode` tells which. Paces non-live sources. mDNS announce. Control plane: JSON-RPC (TCP,
-  HTTP/WebSocket) and Snapweb (`control-port`, `http-port`, `snapweb-dir`; opt-in), tags as
-  stream metadata, `controls` with `Stream.Control` as the bus message
-  `snapcast-stream-control`. PCM and FLAC (default `pcm`).
-- **Receiver** `snapsrc`: embedded client, PTS from server time; adjusts the downstream
-  audio sink to `slave-method=resample` (`adjust-sink`); provides no clock; fills gaps with
-  silence flagged GAP; reconnects; client id with automatic `instance`; server volume/mute;
-  mDNS discovery.
-- **DLNA PoC** (`docs/dlna.md`): Snapcast sessions negotiated on a media server's
-  ordinary resource URL, `snapsrc` as `snapcast-tcp://` URI handler that follows and
-  controls a session, dms feeding a session per item, gmrender mapping its actions to
-  the session. Host tests 10–12 passed with BubbleUPnP.
-- **Logging:** `tracing`/`log` bridged into the GStreamer debug log (`snapcast-*`
-  categories); `GST_SNAPCAST_TRACING=0` turns it off.
-- **Tests:** `make check` (unit, loopback, lifecycle, control, logging, reconnect),
-  `make test-interop` (C++ peers both ways), `make test-aloop` (timing on the snd-aloop
-  card), `make test-endurance` (F3, an hour), `make test-mdns`. Green in the devcontainer;
-  on the host last checked fully on 2026-11-19.
-- **Timing design** (details in the module docs of `snapsink/imp.rs`, `snapsrc/imp.rs`,
-  `snapsrc/align.rs` and `gst-snapcast-engine/src/client.rs`). Engine times are µs of
-  `CLOCK_MONOTONIC` (`gst_snapcast_engine::now_usec`).
-  - **Sink:** server timestamp = `now_usec() + (base_time + running_time + latency − clock.time())`;
-    without a clock it counts samples.
-  - **Source:** play-out = `server_ts − diff_to_server + (buffer − server_latency − client_latency)`,
-    ideal PTS = `clock.time() + (playout − now_usec()) − base_time − pipeline latency`.
-    `align.rs` keeps the PTS contiguous and steers towards the ideal by inserting/dropping
-    single frames (deadband; resync with DISCONT beyond `RESYNC_NS` or on a latency change).
-    Network arrival time is never used.
-  - **Gaps:** when nothing arrives, silence (GAP) up to 50 ms before render; a hole up to
-    returning audio is bridged with silence, an overlap is trimmed (jumps > 5 ms).
-  - **Clock:** in live pipelines the monotonic system clock; the audio sink resamples its
-    card to it.
-  - **Late frames:** dropped when `playout + latency < now`; the next buffer is DISCONT.
-- **Measured (2026-11-19…22):** receivers about 1 ms or less from the server timeline;
-  snapsrc + snapsrc usually < 0.1 ms apart, snapsrc + C++ within 1 ms; under −300 ppm card
-  drift snapsrc follows the server (−17…+4 ppm). An hour: all ticks, no gaps, no growth in
-  latency or memory. Numbers: `docs/evaluation.md`.
-
-## Open items (timing and evaluation)
-
-- **snapsrc wander** (the main timing item): in about one run in four or five, snapsrc
-  wanders by ±1.5…3 ms against the server within a run; the C++ client does not. Not the
-  aligner (0 corrections in those runs) but the audio sink's `resample` slaving, whose rate
-  estimate is sometimes restless. Happened as often before the gap filling (2 of 10 runs).
-  Makes the 1 ms aloop tests flaky (rerun). **Experiment** (user's idea: "the price for
-  GStreamer instead of ALSA directly? RT tricks?"), measured before changing anything:
-  real-time priority for the sink's streaming thread; smoother slaving via the sink clock's
-  `window-size`/`timeout`; the card clock as pipeline clock with snapsrc's aligner
-  correcting (no sink slaving); direct/DMA (mmap) buffers and lock-free paths (user's
-  questions); on the host, PipeWire's quantum (default 1024 frames ≈ 21 ms;
-  `PIPEWIRE_QUANTUM=256/48000` or `pw-metadata -n settings 0 clock.force-quantum 256`,
-  `docs/testing-host.md`). My view: the rate estimate, not the buffer transfer, so RT
-  priority and the slaving method first.
-- **Run-to-run offset snapsrc ↔ C++ client** (0…+0.8 ms, constant within a run; the C++
-  client moves against the server). Inside 1 ms; look at it with the wander.
-- **C++ client under drift and after gaps:** +1.7…+2.0 ms off the server on a −300 ppm card
-  (so the drift tests allow 2.5 ms), +2…+3.5 ms for ~3 s after a stream gap. The reference's
-  behaviour, not ours.
-- **Endurance capture jitter:** median 10.5 ms, max 19.3 ms in the second hour-long run,
-  close to the 20 ms gate (`ENDURANCE_MAX_JITTER_MS`); raise it if long runs start
-  skipping windows.
-- **F1:** only short listening sessions so far; a longer one with desktop music is open.
-- **Test setup:** both aloop receivers share one card, so "two cards drifting against each
-  other" is not covered.
-
-## Decisions in force
-
-Short form; dates and reasons in the archive. CLAUDE.md has the coding rules.
-
-- 2026-11-07: **snapcast-rs changes go upstream** to `metaneutrons/snapcast-rs`: small,
-  self-contained PR candidates in the fork, its conventions, no project-specific hacks.
-- 2026-11-07: **Android is a near-term target for the sender** (snapsink, engine `server`):
-  no Linux-only APIs, no system C libraries beyond GStreamer for Android. **No Android
-  receiver** (a websocket-based app exists); snapsrc may stay desktop-only.
-- 2026-11-10: **F4 (controller) is optional**; the Android app (WebSocket audio plus
-  control) is not needed now, so L11 stays open.
-- 2026-11-19: **snapsrc adjusts the downstream audio sink** (`adjust-sink`, opt-out) and
-  provides no clock. Why: `docs/architecture.md`, "Audio sink slaving".
-- 2026-11-19 (user): **the MAC must not be the only client id**: automatic `instance`,
-  coordinated host-wide by lock files; C++ clients need `--instance` above the snapsrc numbers.
-- 2026-11-19: **mDNS via `mdns-sd`** (pure Rust), not Avahi. Tests on fixed ports set
-  `mdns-name=""`.
-- 2026-11-19 (user): **nothing is copied from `snapserver-rs`**; shared code becomes library
-  crates in snapcast-rs (done for control: `snapcast-control`).
-- 2026-11-21: **the engine stays GStreamer-free** (upstream path, one timing boundary,
-  tests without GStreamer, gstreamer-rs churn in the plugins); shared GStreamer code goes
-  into `gst-snapcast-common`. **Two plugin crates stay.**
-- 2026-11-21: **logging bridge**: global subscriber only if none is set, opt-out
-  `GST_SNAPCAST_TRACING=0`, element names via `log_id` spans.
-- 2026-11-21: **licence GPL-3.0-only**; **not ready for crates.io** (fork commits
-  unreleased; `docs/architecture.md`, "Publishing").
-- 2026-11-21: **control direction**: Snapweb is the UI (served from `snapweb-dir`, never
-  vendored); JSON-RPC is the only inter-process control interface (no D-Bus, except an
-  optional MPRIS add-on); the contract is the trait `SnapControl` in `snapcast-control`.
-  Reference submodules are read-only.
-- 2026-11-22 (user): **Conventional Commits** here too, enforced by `.githooks/` (`make setup`).
-- 2026-11-22 (user): **P4 ends with go**; `docs/evaluation.md` agreed.
-- 2026-11-22 (with the user): **shared server across processes**, done the same day
-  (`docs/shared-server.md`, its "Decisions" section has the details). The first
-  pipeline with `snapsink` starts one server instance (with control and Snapweb, if
-  enabled); each further pipeline adds a *stream*; the instance ends with the last
-  pipeline. Outline (details in a design doc first):
-  - a separate **daemon executable** (engine + IPC server, no GStreamer) owns server,
-    control, Snapweb and mDNS; `snapsink` becomes a thin IPC client; no leader election;
-  - **per user**: Unix socket in `$XDG_RUNTIME_DIR`; **autospawn only** (exits after the
-    last sink plus a grace period); no systemd;
-  - IPC carries PCM with `CLOCK_MONOTONIC` timestamps, so the timing work survives;
-  - **default mode is shared** (user's wish); embedded stays available and is the default
-    where no daemon can be spawned (Android). Settled: `mode=auto` falls back to
-    embedded with a warning;
-  - prerequisite: **L1**.
-- 2026-11-22 (user): **`snapsink` is lean by default** (features `shared` on, `control`
-  off; the daemon serves the control API), and **`snapcast-control`'s JWT
-  authentication is an optional feature `auth`, off by default** (fork `60cb098`).
-- 2026-11-27 (user): **DLNA: content negotiation, not a second resource.** A renderer
-  asks for the item's ordinary URL with `Accept: audio/x-snapcast-tcp` and gets the
-  session URI; control points stay unchanged. BubbleUPnP passes on neither a
-  `snapcast:` protocol nor an unknown MIME type (tests 1–9). Transports are chosen
-  by `Accept` q values, and each side's list comes from what it can serve or play
-  (gmrender: the GStreamer registry's URI handlers).
-- 2026-11-27 (user): **naming `snapcast-tcp`** (URI scheme `snapcast-tcp://`, MIME
-  `audio/x-snapcast-tcp`); `snapcast-ws` reserved for WebSocket audio.
-- 2026-11-27 (user): **dms feeds sessions through a `SessionFeeder`**, scoped to the
-  session feed, not a configurable media backend. The PoC implementation is one
-  `session-sender` helper process per session (GStreamer, `snapsink mode=shared`),
-  not `go-gst` (only v0.0.x, days old). dms stays pure Go.
-- 2026-11-27 (user): **`mode=auto` falling back to embedded posts a bus WARNING**; a
-  daemon socket path too long for a Unix socket is a configuration error in every
-  mode.
-- 2026-11-27 (user): **snapsrc applies the server volume with the C++ snapclient's
-  curve** `(10^v − 1) / 9` (default software mixer), not linearly like snapclient-rs:
-  even dB steps, and the same loudness as C++ rooms at the same percent (DLNA test 11d).
-- 2026-11-28 (user): **a released stream is removed after a linger time** (default
-  60 s, `ServerOptions::stream_linger`; the daemon decides with
-  `--stream-linger-secs`, `none` keeps the old behaviour). Before, it stayed until
-  the server stopped (L1), and dms's one stream per item piled up dead streams on
-  the long-lived daemon (DLNA test 12, third host run).
-- 2026-11-29 (user): **`pulsesink` is the recommended sink on PipeWire desktops**
-  again, `pipewiresink` an option with caveats (tags ignored, link loss on a
-  refused renegotiation, no rate matching from `adjust-sink`). Replaces the
-  recommendation of 2026-11-28. `docs/pipewire.md`, section 2.
-- 2026-11-29 (user): **`snapsrc` names what plays with tags**, never with the
-  sink's properties (the sink belongs to the application). First for sessions;
-  without metadata no tag (way a). Next candidates: our servers send metadata to
-  clients as a `custom-protocol` message (way d, optional, C++ clients only log a
-  warning), and a watch-only control connection for C++ servers (way c).
-  `docs/pipewire.md`, section 1.
-- 2026-11-22 (user): **the audio between `snapsink` and the daemon stays on our socket
-  protocol** with absolute `CLOCK_MONOTONIC` timestamps; GStreamer as the transport and
-  timestamps made in the daemon were discussed and rejected (`docs/shared-server.md`,
-  "Alternatives considered").
-- 2026-12-02 (user): **make Snapcast much simpler, without any configuration.** The
-  PoC shows that this is possible. Details to be worked out with the user.
-
-## Known limitations (open)
-
-Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
-
-| # | Limitation | Where | Current workaround | Fix |
-|---|---|---|---|---|
-| L1 | ~~Streams are fixed once `SnapServer::serve()` runs~~ | snapcast-rs server | — | **Fixed 2026-11-22** (fork `1b5b3b5`, upstream PR candidate): `ServerCommand::AddAudioStream` for embedder-fed streams; URI-based `Stream.AddStream` stays rejected (upstream's "application-owned" stance). Engine and snapsink use it. Left: streams are shared only within one process (the daemon) |
-| L6 | Sink input is only S16LE/S32LE; no S24_32LE | `snapsink` | `audioconvert` upstream | When finishing snapsink |
-| L11 | snapcast-rs cannot serve **audio** over WebSocket (C++ snapserver: `/stream` on port 1780, used by Snapweb's in-browser player). Its WebSocket endpoint carries only JSON-RPC (upstream README: "No WebSocket audio transport") | snapcast-rs server | — | Only if a WebSocket audio client must work with `snapsink`; a separate snapcast-rs change |
-| L14 | `snapsink` and `snapsrc` **in one pipeline** never reach PLAYING: snapsink prerolls and waits for PLAYING, the receiver's sink waits for its first buffer | both elements, GStreamer preroll | `async=false` on one sink (e.g. `snapsink async=false`); documented in `docs/pipelines.md` 5.4 | Won't fix (2026-11-21): a rare setup |
-| — | No authentication on the control API in `snapsink` (snapcast-control has auth, off) | `snapsink` | opt-in ports, local network | Later, if needed |
+(State, Open items, Decisions in force and Known limitations moved to
+[memory.md](memory.md) on 2026-12-04.)
 
 ## Plan
 
@@ -372,20 +186,6 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
 4. **Next candidates** (the user's choice): the wander experiment (Open items); upstream
    PRs for the fork commits (now 15, including runtime streams and the `auth` feature).
 
-5. **Upstream plan** (2026-11-28, with the user):
-   - **snapcast-rs:** PRs for the fork commits (15, including runtime streams and the
-     `auth` feature) to `metaneutrons/snapcast-rs`, one per change.
-   - **gmrender-resurrect and dms:** `docs/dlna.md`, "Offering the changes upstream".
-     Both contacted by the user (by 2026-12-02): the dms maintainer is interested;
-     no answer from gmrender-resurrect yet. Ask the maintainers first (an issue), then small PRs, one idea each, off by
-     default, without Snapcast in the general parts. Order:
-     1. the gmrender **relay** (useful for classic DLNA; not built yet);
-     2. small fixes: the locale fix in gmrender, dms's non-Snapcast fixes;
-     3. dms's negotiation plus feeder in a general form ("a configured type gets a
-        URL from a configured command");
-     4. the session-aware gmrender output only if upstream wants Snapcast support.
-        Otherwise it stays in the fork.
-   - Before any PR: the forks pushed, and the PoC state tested on the host.
 6. **PipeWire** (2026-11-28, `docs/pipewire.md`):
    - **What the desktop shows** (section 1, rewritten 2026-11-29): `snapsrc` sends
      title, artist and album as tags (one tag path). Host test 14 (2026-11-29):
@@ -441,34 +241,6 @@ Fixed ones (L2–L5, L7–L10, L12, L13) are in the archive.
      came with MR 3210): a second `pipewiresink` patch, `volume`/`mute`
      properties (`docs/pipewire.md` section 2, "A patch for `pipewiresink`:
      volume"), so that rooms on `pipewiresink` get one volume too. MPRIS for gmrender: an idea, not planned;
-   - the link losses: the journal shows a refused format renegotiation
-     (`port_set_param(Format) failed`) at 18:52:20; nothing for 18:58:33. A room
-     node error at 18:00:48 lines up with the daemon's RSS jump (hypothesis: a
-     stalled client). To decide: gmrender restarts its pipeline after a sink
-     error during a session;
-   - **capturing desktop audio** (section 3, rewritten 2026-11-29, not urgent;
-     the user: move a playback in pavucontrol onto a named "Snapcast" output).
-     Promising: A (a null sink plus `pipewiresrc ! snapsink`, no code) and C
-     (PipeWire's own `module-snapcast-discover`, since 1.1.82: it creates the
-     sink and asks the server with `Stream.AddStream tcp://…?mode=client`; needs
-     a snapcast-rs hook for URI requests and a TCP reader in the daemon). D (our
-     own PipeWire node) only if C's delay matters; B probably never. First step
-     when it's picked up: try A, and C's PipeWire side against the C++
-     snapserver.
-
-**First (2026-11-30): PipeWire's rules for AI agents** (`pipewire/CLAUDE.md`,
-`docs/pipewire.md` section 2): no AI-written commit messages or MR texts, no
-Co-authored-by trailer, no agent writes to GitLab, and the agent guides instead of
-writing the code. MR 3210's commit breaks this; the user keeps it as it is
-(2026-11-30). A review comment questioned the en dash: branch
-`pipewiresink-tags-v2` (pulsesink's `'%s' by '%s'`, a second commit translates
-it). **Merged 2026-12-02** to PipeWire master as `bf6897fb7`, without the
-translation; the tags-v2 gettext commit `09b645de7` is obsolete. The **`pipewiresink` volume patch**: the user answered the six
-questions and asked the agent for the code; **written 2026-11-30** (branches
-`pipewiresink-volume`, `pipewiresink-volume-1.6.12` in `pipewire/`, placeholder
-commit subject); next: host test 19, the user's review and questions about the
-alternatives, then the user's own commit message and MR.
-
 **Next session** (the user, 2026-11-29; to be carved out then):
 1. **`session-sender`:** `docs/session-sender.md`, "Ways forward", point 1 **done
    2026-12-02**: `gst-snapcast-session` (`crates/gst-snapcast-session`; the user
@@ -542,9 +314,3 @@ alternatives, then the user's own commit message and MR.
    5. Done or not possible: volume across tracks (rooms on `pulsesink`;
       `pipewiresink` waits for its volume patch); Snapweb's browser player needs
       WebSocket audio (L11), which snapcast-rs lacks.
-3. **The relay in gmrender** (`docs/dlna.md`): first without Snapcast (to offer
-   upstream), then the Snapcast variant (open question 5, following a room).
-
-**After that** (not scheduled): upstream PRs for the fork commits; finishing `snapsink`
-(L6, Android build and CI); infrastructure (CI, packaging); L11 if a WebSocket audio client
-must work; a longer F1 listening session.

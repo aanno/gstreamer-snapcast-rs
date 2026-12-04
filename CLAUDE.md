@@ -26,9 +26,10 @@ The original design rationale is in `docs/gstreamer-plugins/dlna-rs-gstreamer-2.
 
 **Read `docs/claude/memory.md` first.** It holds the current state, the decisions in force,
 the open limitations and the plan. Keep it up to date: update State and Plan when a step
-is done, and record new decisions with a date. History up to the end of the prototype
-(P1–P4, fixed limitations, all measurements): `docs/claude/memory-old-2026-11-22.md`,
-frozen; read it only when needed.
+is done, and record new decisions with a date. History, frozen, read only when needed:
+`docs/claude/memory-old-2026-11-22.md` (the prototype P1–P4, fixed limitations, all
+measurements) and `docs/claude/memory-old-2026-12-04.md` (the daemon, the DLNA PoC,
+PipeWire, the session helper, Snapweb for DLNA).
 
 Short version (2026-11-22): the **feasibility prototype is done, with a go** (P4,
 `docs/evaluation.md`, agreed by the user). Loopback, C++ interop both ways, timing within
@@ -54,7 +55,10 @@ versioned line protocol, installed and shipped), and the daemon starts and super
 it (`OpenSession`; sessions outlive dms). 2026-12-03: the daemon serves Snapweb, rooms
 show their names in groups of their own, and a room moved in Snapweb follows (gmrender
 shows the new item). dms has no GStreamer in it: the daemon's socket is the integration
-point for media servers (`dlna/dms/README-snapcast.md`). The gmrender relay is next.
+point for media servers (`dlna/dms/README-snapcast.md`; gmrender's side:
+`dlna/gmrender-resurrect/README-snapcast.md`). 2026-12-04: upstream PRs to dms and
+gmrender go through an extension interface in each (both READMEs, "Before a pull
+request upstream"). Next: the user's host tests 24 and 25, then the gmrender relay.
 
 ## Commands
 
