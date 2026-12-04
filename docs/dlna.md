@@ -370,6 +370,10 @@ beyond turning sessions on.
 
 ## Renderer side (gmrender + snapsrc)
 
+How to run it, how gmrender plugs into `snapsrc` (only GStreamer's own interfaces:
+a URI scheme, properties, action signals, a bus message), its code, and why it has
+more code than dms: `dlna/gmrender-resurrect/README-snapcast.md`.
+
 ### Built (PoC step 2)
 
 - **`snapsrc`:**
@@ -756,31 +760,44 @@ The goal: changes that are useful without Snapcast, small, and easy to
 understand. Where that isn't possible, they stay in the forks. Ask the maintainers
 first (an issue describing the idea), then open small PRs, one idea each.
 
-**gmrender-resurrect** (the fork changes so far: about 550 lines):
+**The user's direction (2026-12-04): an extension interface in each project**, a
+"trait" through which a transport or representation like Snapcast plugs in, so
+that the core of dms and gmrender knows no Snapcast word and another protocol is
+easy to add. Snapcast is then one implementation in files of its own. What has to
+be done before a PR, for each fork, with a sketch of the interface:
+`dlna/dms/README-snapcast.md` and `dlna/gmrender-resurrect/README-snapcast.md`,
+"Before a pull request upstream".
+
+**gmrender-resurrect** (about 1,240 lines of C, 2026-12-04; why more than dms:
+its README, "Why there is more code here than in dms"):
 
 | Change | Useful without Snapcast? | How to offer |
 |---|---|---|
-| **The relay** (`--relay-to`) | yes: the same music in several rooms (above) | the first PR, separate from everything else |
-| Locale-independent number formatting (`g_ascii_formatd`) | yes, wherever gmrender writes numbers for others | a tiny fix PR, if the upstream code has the same pattern |
-| Content negotiation before playing (`Accept`, HEAD/GET) | partly: a general "ask the server for a better representation" hook. Today it only knows Snapcast transports | a PR only if upstream is interested. Off by default, and needs only GIO |
-| The session-aware output (Pause, Seek, position and volume through a session) | no | stays in the fork, unless upstream wants Snapcast support. It's the largest part (about 270 lines in `output_gstreamer.c`) |
-| `client-name` from the friendly name | no (Snapcast only) | with the session part |
+| **The relay** (`--relay-to`) | yes: the same music in several rooms (above) | the first PR, separate from everything else; not built yet |
+| Hooks from the output to the UPnP layer (paused or resumed elsewhere, volume, URI) | yes: any output whose state changes from outside | a small PR |
+| The extension interface with the negotiation (`Accept`, HEAD/GET) | yes, as "ask the server for a better representation" | a PR if upstream is interested; off by default, needs only GIO |
+| The Snapcast extension (Pause, Seek, position and volume through a session; room names; a moved room) | no | only if upstream wants Snapcast support; smaller if parts move into `snapsrc` (position queries, one volume per room) |
+| `--gstout-pipewire-titles` | no (a stopgap) | never; dropped once PipeWire's tags patch is released |
 
-**dms:**
+**dms** (about 600 lines of Go plus 220 of tests; upstream code touched in two
+places):
 
 | Change | Useful without Snapcast? | How to offer |
 |---|---|---|
-| The fork's non-Snapcast fixes (e.g. `ssdp/ssdp.go`) | yes | separate PRs, one per fix |
-| Content negotiation on `/res` (`Accept`, `Vary`, a URI as the answer) | could be, if generalized: "a renderer that asks for type X gets a URL to another representation". Snapcast is one use; others would be a live transcode or a stream URL from an external tool | offer the general form: a configured MIME type → a command that prints a URI. `SessionFeeder` is close to that already |
-| The session feeder (`ProcessFeeder`, one helper per item, idle close) | the general part: "run an external process per item and wait for its ready line" | together with the negotiation, as one small feature with a clear switch |
+| A `Representation` interface with the negotiation on `/res` (`Accept`, `Vary`, `HEAD`) | yes: a renderer that asks for type X gets another form of the item (a session URI, a live transcode, a stream URL) | the first PR, with a test representation |
+| The Snapcast representation (URI templates, a stream per item, the daemon client) | no | a second PR, in a package of its own |
+| `-snapcastFeeder` (`ProcessFeeder`) | the general part: "run a command per item and offer what it prints" | decide: leave out, or offer in that general form |
+
+The fork's earlier non-Snapcast fixes (e.g. `ssdp/ssdp.go`) are no longer in its
+diff against upstream (2026-12-04).
 
 **How to present it:**
 - One idea per PR, off by default, with a short README section and tests (dms has Go
   tests; gmrender needs a manual test description).
-- No Snapcast words in the general parts: the negotiation and the feeder are about
-  "alternative representations", and Snapcast is one example in the docs.
+- No Snapcast words in the general parts.
 - The Snapcast-specific parts point at `dlna-snapcast-protocol.md` and this
-  project.
+  project. Upstream will ask where users get `snapsrc` and the daemon: packages of
+  gstreamer-snapcast-rs would help.
 
 ## Video with the audio split off (later)
 
