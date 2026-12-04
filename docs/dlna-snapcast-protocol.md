@@ -9,6 +9,16 @@ decisions and history: [dlna.md](dlna.md). Tests: [dlna-tests.md](dlna-tests.md)
 This document is for anyone who wants to add the feature to another media server or
 renderer.
 
+**An open specification.** This document is **not** covered by the project's
+GPL-3.0: the specification is dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (the user,
+2026-12-04). Anyone may implement it, in open or closed source software, free or
+commercial, without asking and without conditions, and may copy, quote or adapt
+this text. Other implementations are welcome and encouraged: the more media
+servers and renderers speak it, the more useful it is. Only the code of this
+project (`snapsrc`, `snapsink`, the daemon, the helper) and of the forks stays
+under its own licence; an implementation of the protocol needs none of it.
+
 ## In short
 
 A media server can offer **synchronized multiroom playback** of an item: instead of

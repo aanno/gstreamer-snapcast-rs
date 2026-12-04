@@ -527,5 +527,9 @@ GST_DEBUG=snapsrc:5,snapcast*:5 gst-launch-1.0 snapsrc ! autoaudiosink
 ## License
 
 GPL-3.0-only, the same license as snapcast-rs. See [LICENSE](LICENSE).
+The protocol specification [docs/dlna-snapcast-protocol.md](docs/dlna-snapcast-protocol.md)
+is the exception: it is public domain (CC0 1.0), so that anyone may implement it,
+also in closed-source software.
+
 GStreamer reports the plugins' license as `GPL`, because it only accepts a
 fixed set of license names.

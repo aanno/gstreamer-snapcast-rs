@@ -249,6 +249,9 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   interface** in each project, so that Snapcast is one implementation and other
   transports are easy to add (both `README-snapcast.md`, "Before a pull request
   upstream"; `docs/dlna.md`, "Offering the changes upstream").
+- 2026-12-04 (user): **the DLNA protocol specification is public**
+  (`docs/dlna-snapcast-protocol.md`, CC0 1.0, not GPL-3.0): anyone may implement it,
+  also closed source; other implementations are encouraged.
 
 ## Known limitations (open)
 
