@@ -386,8 +386,9 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
     // pauses a session nobody hears ("unheard", `docs/session-sender.md`).
     if wants_listeners {
         let listeners = outgoing.clone();
+        let stream = handle.name().to_owned();
         handle.on_listeners(move |count| {
-            tracing::info!(count, "Stream listeners");
+            tracing::info!(stream, count, "Stream listeners");
             let _ = listeners.send(Message::Listeners(ipc::Listeners { count }));
         });
     }

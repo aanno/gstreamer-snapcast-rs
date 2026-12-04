@@ -247,7 +247,7 @@ It was built to get the PoC running, and that worked. Its weak points:
      makes a pause a pause again (`--pause-exit`); a `play` resumes. A room's
      `play` for the same item within the idle time resumes where nobody heard it
      any more.
-   - The daemon logs the counts (`Stream listeners count=…`) and the helper's
+   - The daemon logs the counts (`Stream listeners stream=… count=…`; the stream since 2026-12-04) and the helper's
      `unheard` (`Session … event=unheard`).
 
 ## Could it be part of `gst-snapcast-daemon`?
