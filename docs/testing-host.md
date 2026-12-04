@@ -1099,6 +1099,24 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          `Not relaying to …`). An idle renderer on the LAN (a TV, a speaker) would
          join too: note which ones, and leave them out with `--relay-except` if
          needed.
+    - **Result, 2026-12-04 (15:34–15:43 UTC, logs `room1.log`, `room2.log`):
+      steps 1–4 and 7 passed, 5 passed after a fix, 6 and 8 not run yet.**
+      - Room 1 ran with `--relay` alone and found only room 2 (15:34:55); no
+        other renderer on the LAN showed up.
+      - 1: room 2 joined at room 1's first item (15:36:10).
+      - 2 and 3: Pause, Play and the next track followed; the volume stayed per
+        room.
+      - 4: room 2's own Stop (15:39:51) stuck (`leaves the group: stopped by
+        its own control point`, 15:39:57). Room 2 joined again at room 1's next
+        item.
+      - 5: room 2's own item was left alone (`room 2 is busy (PLAYING), left
+        alone`, 15:41:34). But after room 2 was stopped (15:42:34), it waited for
+        room 1's next track (15:42:55) instead of joining right away.
+        **Bug, fixed in gmrender `2e33613`:** the mark "stopped by its own
+        control point" from step 4 stayed while room 2 played its own items.
+        Playing something of its own now clears it, and a unit test covers the
+        sequence. To be confirmed in the rerun.
+      - Left for a rerun: 5's last part with the fix, 6, 8.
 
 ## Gotchas
 

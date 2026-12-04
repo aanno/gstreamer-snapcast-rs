@@ -38,9 +38,12 @@ plain recap.**
    (upstream master plus 6 commits, no Snapcast code; `docs/dlna.md`, "Built").
    **The submodule is checked out on `aanno/relay` now**, and this repo's pointer
    shows as modified: don't commit it, and switch back to `aanno/fixes` before any
-   Snapcast host test (`make dlna-build` builds whatever is checked out). Next: host
-   test 26 (the user), then merge into `aanno/fixes` with `controls_are_shared()` in
-   `output_gstreamer` (Plan step 1).
+   Snapcast host test (`make dlna-build` builds whatever is checked out). Host test
+   26 (2026-12-04): steps 1–4 and 7 passed; 5 found a bug, fixed (gmrender
+   `2e33613`); 6, 8 and 5's last part still to run. Then merge into `aanno/fixes`
+   with `controls_are_shared()` in `output_gstreamer` (Plan step 1). Ways to offer
+   the relay, and a standalone relay for any master (C or Rust):
+   `dlna/gmrender-resurrect/README-relay.md`.
 4. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
    on `aanno/fixes`), then this repo.
 
@@ -288,7 +291,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    position); Stop on the master stops everybody; two-master detection in the same PR,
    its own commit; separate the relay from its renderers by an interface (`struct
    relay_target`). Left:
-   1. host test 26 (the user);
+   1. host test 26 (the user): rerun 5's last part, 6 and 8;
    2. merge `aanno/relay` into `aanno/fixes`; `output_gstreamer` answers
       `controls_are_shared()` during a session (Pause and Seek reach every room
       through the session); update `README-snapcast.md` (its "Before a pull request
