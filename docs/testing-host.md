@@ -1040,6 +1040,17 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       didn't, which made this run hard to read). Room 2's name: the server has
       `config.name` 'room 2' (`curl`), yet Snapweb showed "gmediarender" (test
       24, open).
+    - **Rerun, 2026-12-04 (13:15–13:23 UTC; gmrender and the daemon not yet
+      rebuilt): steps 1–4 and 6 passed, 5 to be confirmed.** Snapweb showed
+      "room 1" and "room 2" (a new server: it had stopped with the last session,
+      so test 24's "Küche" was gone too; renames don't survive a server restart).
+      Room 1 on `dms-1beb…`, room 2 on `dms-b96b…`; room 1 moved at 13:17:34;
+      `dms-1beb…` `unheard` 5.3 s later, closed after 120 s, removed 60 s after
+      that. Pause and Play from room 1's control point (13:17:48, 13:17:51)
+      reached the helper of `dms-b96b…`, and room 2 followed (`PAUSED_PLAYBACK`,
+      `PLAYING`). Step 5: room 1 stopped at 13:19:21, but then its control point
+      sent a new URI (`03 Visioni`, 13:19:50), not a plain Play, so the rejoin of
+      B isn't in the log. The stale title showed again (old gmrender, 1 s).
 
 ## Gotchas
 

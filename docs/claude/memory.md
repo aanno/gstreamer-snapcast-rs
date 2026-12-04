@@ -27,8 +27,10 @@ plain recap.**
    (on `pipewiresink`) as "gmediarender", although the server's `config.name` is
    "room 2" (`Server.GetStatus`) and Snapweb shows only `config.name` or `host.name`
    (`blacksnapper`). Unexplained; next: reload Snapweb, look at the row's details.
-   25: steps 1–3 and 6 passed; 4 and 5 (control from a moved room, Stop and Play
-   rejoins B) still need a run. Fixed from it: a moved room's stale title (gmrender
+   A rerun of 25 passed steps 1–4 and 6, and Snapweb showed both names right (a
+   fresh server). Open: step 5 (after Stop, a plain Play must rejoin B; the
+   control point sent a new URI instead), and room 2's "gmediarender" in test 24
+   didn't come back. Fixed from it: a moved room's stale title (gmrender
    `3717c64`), the stream in the daemon's listener log. Before a host run:
    `make install && make dlna-build`, and stop an old daemon. **Never build into
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
@@ -132,7 +134,7 @@ What works, with the tests that cover it (details in the archives and in
 
 ### Host tests not run yet (`docs/testing-host.md`)
 
-- 24 step 1 and 25 steps 4–5 (above);
+- 25 step 5, and with the rebuilt gmrender the moved room's title (above);
 - 1–10, the daemon plan (crash recovery, grace exit, log, option mismatch, port
   conflict, second machine, mixed clients, Bluetooth, tarball, overnight). Two
   streams in one server with Snapweb switching passed 2026-11-24;
