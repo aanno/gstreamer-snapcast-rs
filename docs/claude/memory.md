@@ -23,9 +23,14 @@ plain recap.**
    rooms: dms offers a session per item, gmrender plays it through `snapsrc`, and
    Snapweb (served by the daemon) shows and moves the rooms. dms has no GStreamer in
    it: the daemon's socket is the integration point for media servers.
-2. **Next: the user's host tests 24 and 25** (`docs/testing-host.md`: rooms with their
-   names in groups of their own; a room moved in Snapweb follows). Before them on the
-   host: `make install && make dlna-build`, and stop an old daemon. **Never build into
+2. **Host tests 24 and 25 (2026-12-04):** 24 passed except step 1: Snapweb shows room 2
+   (on `pipewiresink`) as "gmediarender", although the server's `config.name` is
+   "room 2" (`Server.GetStatus`) and Snapweb shows only `config.name` or `host.name`
+   (`blacksnapper`). Unexplained; next: reload Snapweb, look at the row's details.
+   25: steps 1–3 and 6 passed; 4 and 5 (control from a moved room, Stop and Play
+   rejoins B) still need a run. Fixed from it: a moved room's stale title (gmrender
+   `3717c64`), the stream in the daemon's listener log. Before a host run:
+   `make install && make dlna-build`, and stop an old daemon. **Never build into
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
 3. **Then the gmrender relay** (Plan step 1), **only when the user says so.**
 4. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
@@ -127,7 +132,7 @@ What works, with the tests that cover it (details in the archives and in
 
 ### Host tests not run yet (`docs/testing-host.md`)
 
-- 24 and 25 (next, above);
+- 24 step 1 and 25 steps 4–5 (above);
 - 1–10, the daemon plan (crash recovery, grace exit, log, option mismatch, port
   conflict, second machine, mixed clients, Bluetooth, tarball, overnight). Two
   streams in one server with Snapweb switching passed 2026-11-24;
