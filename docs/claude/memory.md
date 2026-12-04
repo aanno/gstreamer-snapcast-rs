@@ -45,7 +45,35 @@ plain recap.**
    with `controls_are_shared()` in `output_gstreamer` (Plan step 1). Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
-4. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
+4. **Open (2026-12-04, the user's last run, 16:06–16:08 UTC, `target/dlna-logs/room1.log`,
+   `room2.log`): after a Pause, Play doesn't resume.** Room 1 had plain `--relay`, room
+   2 was plain.
+   - What the logs show:
+     - 16:08:04: item 08 plays on both;
+     - 16:08:09: Pause, followed by both;
+     - 16:08:18: a Seek while paused (BubbleUPnP's slider), followed by both
+       (both at 0:03:25);
+     - then nothing: no Play and no error in room 1's log (a paused gmrender logs
+       nothing more).
+   - So either BubbleUPnP never sent Play, or room 1's Play handler hung. The log
+     can't tell which.
+   - Suspects, to check first:
+     1. a deadlock in room 1: the transport calls the relay's observer and its
+        variable listener with its own lock held, and the relay takes its mutex
+        there. Look for a path where the relay holds its mutex and calls back into
+        the transport or output, or a Seek while paused that blocks
+        `output_gstreamer`;
+     2. upstream gmrender without `--relay`: does Pause, Seek, Play resume? That
+        tells whether the relay is to blame at all.
+   - How:
+     - reproduce in the devcontainer with SOAP (Pause, Seek while paused, Play;
+       `relay-e2e/soap.sh` in the scratchpad is gone after a reboot: it posts to
+       `http://192.168.10.139:PORT/upnp/control/rendertransport1`);
+     - with and without `--relay`;
+     - if it hangs, `gdb -p` or `eu-stack` for the threads.
+   - Also in that log: 16:07:13 `Transition to PAUSE not allowed` (BubbleUPnP sent a
+     Pause before any item; harmless).
+5. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
    on `aanno/fixes`), then this repo.
 
 ## State
