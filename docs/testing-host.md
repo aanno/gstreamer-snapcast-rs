@@ -831,7 +831,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     `make install && make dlna-build`, stop an old daemon (`pkill -x gst-snapcast-da`
     once nothing plays: an old one sends no listener counts), then the standard DLNA
     test (`scripts/test-term*.sh`).
-    1. **Counts:** play an item on room 1. `daemon.log`: `Stream listeners count=1`
+    1. **Counts:** play an item on room 1. `daemon.log`: `Stream listeners stream="dms-…" count=1`
        for its stream (the helper's stderr: `Session … helper="listeners: 1"`).
        Room 2 joins the same item: `count=2`.
     2. **One room leaves:** Stop on room 2. `count=1`; room 1 plays on, nothing
@@ -1025,6 +1025,21 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        (test 23) shows room 1's group on B's stream again.
     6. **A's session** pauses after 5 s with nobody listening (`daemon.log`:
        `unheard`, test 22) and closes later.
+    - **Result, 2026-12-04: steps 1, 2, 3 and 6 passed (from the logs); 4 and 5
+      not in the logs.** Room 1 on A (`dms-b96b…`), room 2 on B (`dms-1beb…`),
+      room 1 moved to B in Snapweb at 14:07:33: room 1's log `The room moved to
+      stream dms-1beb… (…02+Cieli+del+nord.flac)`, its transport URI B's `/res`
+      URL, its position B's (1:22 at 14:08:11, B had played 24 s before), and A
+      `unheard` 5.6 s later. After the move, room 1's log has no Pause, Play or
+      Stop until 14:08:11 (the end of the run), so steps 4 and 5 still need a
+      run. **Found:** for 0.9 s after the move, room 1's control point showed
+      **A's title** with B's URL (gmrender re-sent its last tags, which were A's;
+      B's tags came 0.9 s later through the pipeline). Fixed in gmrender: on a
+      move it takes the title, artist and album from `snapsrc`'s message. Also
+      changed: `daemon.log`'s `Stream listeners` lines name the stream (they
+      didn't, which made this run hard to read). Room 2's name: the server has
+      `config.name` 'room 2' (`curl`), yet Snapweb showed "gmediarender" (test
+      24, open).
 
 ## Gotchas
 
