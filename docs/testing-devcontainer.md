@@ -73,6 +73,7 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 
 | Symptom | Cause | Solution |
 |---|---|---|
+| `curl http://<host-ip>:1780/…` (or `localhost`, `host.containers.internal`) from the container: `Could not connect to server` at once, while the host's daemon answers there (2026-12-04, host test 24) | The container's network can't reach ports on the host (rootless Podman) | Run such checks on the host (the user); the agent reads the logs in `target/dlna-logs/` instead |
 | `snapclient`: `Can't open default, error: Host is down` (and `listen-all` stops) | ALSA's `default` points to PipeWire (Debian's `/etc/alsa/conf.d/99-pipewire-default.conf`), and no PipeWire runs | `install -m 0644 .devcontainer/asoundrc ~/.asoundrc` (done by `postCreateCommand` on a rebuild) |
 | `autoaudiosink`: `pulsesink … Failed to connect: Connection refused` (warning) | No PulseAudio server; it falls back to `alsasink` | Harmless with `~/.asoundrc` in place |
 | `make listen-*` plays nothing audible | There are no speakers in the container | Expected. Record from `hw:Loopback,1,2` (above), or listen on the host |
