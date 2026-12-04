@@ -5,7 +5,10 @@
 //! file into the stream, waits for the helper's `ready` line, and answers. A
 //! session for a stream whose helper still runs is reused, so a media server that
 //! restarts finds its sessions again. A session ends when its helper exits (its
-//! idle times, an error); then it is forgotten. The daemon holds each helper's
+//! idle times, an error); then it is forgotten. The helper runs with its defaults:
+//! it also pauses a session nobody has listened to for 5 s and lets it idle
+//! (`--unheard-pause`; its listener counts come from this daemon, IPC
+//! `Listeners`). The daemon only logs the helper's lines (`event=unheard`). The daemon holds each helper's
 //! stdin and never writes to it: if the daemon goes, its helpers go too.
 //!
 //! The daemon stays GStreamer-free: the helpers bring GStreamer, in their own

@@ -1,8 +1,11 @@
 //! `gst-snapcast-session`: a media file as a Snapcast session. It plays the file
 //! into a stream of the user's shared Snapcast server (`gst-snapcast-daemon`,
 //! through a built-in `snapsink mode=shared`) and obeys the stream's player
-//! commands (`Stream.Control`: play, pause, seek, stop). dms runs one per session
-//! (`-snapcastFeeder`). Documentation: `docs/session-sender.md`.
+//! commands (`Stream.Control`: play, pause, seek, stop). The daemon runs one per
+//! session for dms (`OpenSession`; or dms itself, with `-snapcastFeeder`). When
+//! nobody listens (`snapsink`'s `snapcast-stream-listeners`), it pauses the
+//! session after `--unheard-pause` and lets it idle. Documentation:
+//! `docs/session-sender.md`.
 //!
 //! ```text
 //! gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS]

@@ -381,6 +381,9 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
         tracing::debug!(command = %command.command, "Stream command for the sender");
         let _ = commands.send(Message::Command((&command).into()));
     });
+    // The stream's listener counts, for a sender that asked (`Acquire.listeners`):
+    // `snapsink` posts them as `snapcast-stream-listeners`, and the session helper
+    // pauses a session nobody hears ("unheard", `docs/session-sender.md`).
     if wants_listeners {
         let listeners = outgoing.clone();
         handle.on_listeners(move |count| {

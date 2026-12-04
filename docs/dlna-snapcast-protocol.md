@@ -228,7 +228,8 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    URI per transport its Snapcast server serves.
 2. A Snapcast server reachable by the renderers, and a way to feed the item into a
    **stream of its own** (one name per item, so that renderers of the same item meet),
-   opened on the renderer's `GET` and closed when idle. The simplest way needs no
+   opened on the renderer's `GET` and closed when idle (and best paused when
+   nobody listens any more, below). The simplest way needs no
    GStreamer in the media server (dms, since 2026-12-02):
    - The Snapcast server is `gst-snapcast-daemon`, shared by all sessions.
    - The media server sends `OpenSession {stream, path, port, control_tcp_port,
@@ -246,7 +247,10 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    handling its `snapcast-stream-control` bus message and driving the pipeline. It
    publishes the properties itself. See `gst-snapcast-session`
    (`docs/session-sender.md`: its interface with dms, and why it isn't part of this
-   protocol).
+   protocol). Recommended: pause the session when no renderer listens any more
+   (all rooms left or moved on), so that it doesn't play on to nobody. A sender
+   with `snapsink` gets the count as the bus message `snapcast-stream-listeners`;
+   `gst-snapcast-session` pauses after 5 s and then idles ("unheard").
 
 ## 6. What a renderer needs
 
@@ -262,6 +266,9 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    volume applies the room's volume instead of `snapsrc`. The track's title, artist and album
    also go downstream as tags (since 2026-11-29), so a player that handles tag
    messages (gmrender does) shows them without knowing about sessions.
+
+The gmrender fork does all three: `dlna/gmrender-resurrect/README-snapcast.md`, "How
+gmrender plugs into gstreamer-snapcast-rs".
 
 ## 7. Security
 

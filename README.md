@@ -107,9 +107,10 @@ publishing: [docs/architecture.md](docs/architecture.md).
 |            | `mdns-name`   | `gst-snapsink` | Announce the server via mDNS (`_snapcast._tcp`) under this name; empty: don't (never for `port=0`) |
 |            | `control-port` | `0` (off)  | Snapcast JSON-RPC control API over TCP (Snapcast uses 1705), for Snapdroid, Home Assistant, scripts. **No authentication** |
 |            | `http-port`   | `0` (off)   | The same over HTTP and WebSocket (Snapcast uses 1780), plus `snapweb-dir`. **No authentication**. With `0`, the shared server daemon serves Snapweb on 1780 if `~/.local/share/snapweb` exists (`docs/shared-server.md`) |
-|            | `controls`    | (none)      | Player commands the stream accepts (`play+pause+next+previous+seek`); Snapweb shows those buttons, and each press arrives as element message `snapcast-stream-control` (fields `stream`, `command`, `params`) for the application. Changeable while playing. (Independent of it, the sink posts `snapcast-stream-listeners` (fields `stream`, `listeners`) whenever the number of clients playing its stream changes) |
+|            | `controls`    | (none)      | Player commands the stream accepts (`play+pause+next+previous+seek`); Snapweb shows those buttons, and each press arrives as element message `snapcast-stream-control` (fields `stream`, `command`, `params`) for the application. Changeable while playing |
 |            | `snapweb-dir` | (empty)     | Snapweb's files, served on `http-port` (`scripts/fetch-snapweb.sh` downloads them; Debian's package has only a placeholder) |
 |            | `bound-port`  | (read-only) | Port actually listened on |
+|            | listeners     |             | Element message `snapcast-stream-listeners` (fields `stream`, `listeners`): the number of connected clients in a group that plays the stream, at the start and whenever it changes. The application decides what to do with it: `gst-snapcast-session` pauses a session nobody has heard for 5 s (`--unheard-pause`, [docs/session-sender.md](docs/session-sender.md)) |
 |            | `active-mode` | (read-only) | `shared` or `embedded` while a stream runs (what `auto` chose), else `auto` |
 |            | `async`       | `true`      | (from GstBaseSink) Wait for the first buffer ("preroll") before the pipeline counts as PAUSED. Set `false` when the same pipeline also contains a `snapsrc` (see below) |
 |            | `sync`        | `true`      | (from GstBaseSink) Render on the pipeline clock. With `false`, `snapsink` still paces non-live sources (files) to real time itself |
@@ -135,7 +136,7 @@ all snapsinks on one port share: the first snapsink to start sets them. With
 `url`) become the stream's metadata, which Snapweb and other controllers show. The
 number of the stream's listeners is posted as element message
 `snapcast-stream-listeners` whenever it changes (dms's sessions pause when nobody
-listens).
+listens: "unheard sessions", [docs/session-sender.md](docs/session-sender.md)).
 
 **`snapsink async=false`** is needed in one case: a sender and a receiver of the same
 server in **one** pipeline (a demo or test; normally they run in separate processes,

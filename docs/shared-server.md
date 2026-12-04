@@ -222,6 +222,13 @@ in the Android build.
   `ServerOptions::stream_linger`. Found in the DLNA PoC's long run: dms gives every
   item a stream of its own, and the daemon collected one dead stream (and a thread)
   per track played.
+- **Sessions** (`OpenSession`, 2026-12-02) end with their helper
+  (`gst-snapcast-session`, `docs/session-sender.md`): it closes a session that
+  hasn't played for 120 s, or has been paused for 30 min, and it pauses a session
+  nobody has listened to for 5 s ("unheard", 2026-12-02), which then idles. The
+  listener counts come from the daemon: a sender that sets `Acquire.listeners`
+  gets a `Listeners` frame whenever its stream's count changes (connected clients
+  in a group that plays it; the engine's `StreamHandle::on_listeners`).
 
 ## IPC protocol
 
