@@ -10,11 +10,14 @@ This document is for anyone who wants to add the feature to another media server
 renderer.
 
 **An open specification.** This document is **not** covered by the project's
-GPL-3.0: the specification is dedicated to the public domain under
-[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (the user,
-2026-12-04). Anyone may implement it, in open or closed source software, free or
-commercial, without asking and without conditions, and may copy, quote or adapt
-this text. Other implementations are welcome and encouraged: the more media
+GPL-3.0: the specification is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (the user, 2026-12-04).
+Anyone may implement it, in open or closed source software, free or commercial,
+without asking. Copying, quoting or adapting this text requires attribution:
+name the source ("Snapcast sessions in DLNA/UPnP AV", gstreamer-snapcast-rs,
+https://github.com/aanno/gstreamer-snapcast-rs) and say whether you changed it.
+Implementing the protocol alone needs no attribution, though a mention is
+appreciated. Other implementations are welcome and encouraged: the more media
 servers and renderers speak it, the more useful it is. Only the code of this
 project (`snapsrc`, `snapsink`, the daemon, the helper) and of the forks stays
 under its own licence; an implementation of the protocol needs none of it.
