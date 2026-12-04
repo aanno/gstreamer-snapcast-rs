@@ -993,6 +993,18 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        on room 2 only: room 2 leaves the group (`daemon.log`: nothing; room 2's
        `GST_DEBUG=snapcast*:4`: `Left a shared group, to join the session
        alone`), and room 1 plays on its item, unmoved.
+    - **Result, 2026-12-04: steps 2–4 passed; step 1 open.** `daemon.log`: each
+      room says hello with its own id (`…1c01`, `…1c02`) on every connect, no
+      warnings or errors in any log. Snapweb showed "room 1", but **"gmediarender"
+      for room 2** (on `pipewiresink`, with `--gstout-pipewire-titles`). Not
+      explained yet: Snapweb shows `config.name` (or the host name,
+      `blacksnapper`), PipeWire can't reach it, and the only `Client.SetName` comes
+      from `snapsrc`'s `display-name`, which gmrender sets to `-f` ("room 2",
+      its startup line). "gmediarender" is gmrender's default `-f`, and the name
+      pavucontrol shows in bold for every gmrender (test 16). To check in test
+      25: the `curl … Server.GetStatus` of test 23 while both rooms play (room
+      2's `config.name`), and room 2 with `GST_DEBUG=snapcast*:4` (`Named the
+      client … name=…`).
 
 25. **A room moved in Snapweb follows, and its control point shows it**
     (2026-12-03; Snapweb for DLNA, step 4; dms `c917701`, gmrender `9cff87b`).
