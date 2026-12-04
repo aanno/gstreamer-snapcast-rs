@@ -41,7 +41,7 @@ plain recap.**
    Snapcast host test (`make dlna-build` builds whatever is checked out). Host test
    26 (2026-12-04): all steps passed; 5 found a bug (fixed, `2e33613`), and 8 a
    design flaw: two relays left each other out. Now the later one steps down and
-   follows (`430ba4b`, the user's expectation); rerun 8's first part. Then merge into `aanno/fixes`
+   follows (`e58cd1d`, the user's expectation); its rerun passed. Test 26 is done. Then merge into `aanno/fixes`
    with `controls_are_shared()` in `output_gstreamer` (Plan step 1). Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
@@ -292,7 +292,8 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    position); Stop on the master stops everybody; two-master detection in the same PR,
    its own commit; separate the relay from its renderers by an interface (`struct
    relay_target`). Left:
-   1. host test 26 (the user): rerun 8's first part (two relays);
+   1. host test 26: passed (2026-12-04). The user worries about the size (about
+      2,140 lines in a PR); a smaller first PR, or the standalone relay, is open;
    2. merge `aanno/relay` into `aanno/fixes`; `output_gstreamer` answers
       `controls_are_shared()` during a session (Pause and Seek reach every room
       through the session); update `README-snapcast.md` (its "Before a pull request
