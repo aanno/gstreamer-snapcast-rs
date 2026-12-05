@@ -1222,6 +1222,23 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     - **Afterwards:** `make dlna-build` without `GMR_CPPFLAGS` builds gmrender
       without request logging again. Copy the logs (and `gmr-stacks.txt`) aside
       first.
+    - **Run, 2026-12-05 (11:08–11:16 local, logs `room1.log`, `room2.log`, with
+      request logging; a `state` loop for both rooms): no hang, but no Seek
+      either, so the original sequence is still to be tried.** Every request got
+      an answer within 40 ms, and every Pause and Play from BubbleUPnP reached room 1.
+      What the user saw instead (BubbleUPnP's Pause paused room 1 only, from the
+      first Pause on):
+      - 11:10:43: BubbleUPnP plays track 01 on room 1. Its URL has dms's **IPv6**
+        address (`http://[fd0d:…]:1338/res?path=…01…`). Room 2 joins.
+      - 11:11:02: a second control point (by its URL most likely YAACC, to be
+        confirmed) sends room 2 `SetAVTransportURI` with the same track at dms's
+        **IPv4** address, and Play. Room 2 restarts track 01 from 0:00.
+      - 11:11:03: room 1's relay: `room 2 leaves the group: it plays something of
+        its own`, as designed (the URL differs from the one it sent). From then on,
+        room 1's Pause and Play no longer reach room 2 (11:11:16, 11:11:31, 11:12:03,
+        11:12:11).
+      - 11:11:40 and 11:11:51: YAACC pauses and resumes room 2. Because room 2 had
+        left the group, it stayed independent of BubbleUPnP.
 
 ## Gotchas
 

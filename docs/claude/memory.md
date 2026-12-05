@@ -75,6 +75,11 @@ plain recap.**
      `--relay`, and `gdb` stack traces if a renderer hangs.
    - If it is a lock problem in the transport: call the observers after
      `service_unlock()` (copy the arguments first).
+   - Test 27, first run (2026-12-05): no hang, but no Seek while paused was done, so
+     still open. It found something else (to be decided with the user): a second
+     control point that sets the *same* item on a follower takes the follower out of
+     the group, because the URL is compared literally (BubbleUPnP used dms's IPv6
+     address, YAACC probably IPv4). Then the master's Pause no longer reaches it.
    - Also in that log: 16:07:13 `Transition to PAUSE not allowed` (BubbleUPnP sent a
      Pause before any item; harmless).
 5. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
