@@ -1369,6 +1369,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       - The gmrender checkout stays on `aanno/fixes-and-relay` until the merge
         decision. For a Snapcast test without the relay, take `--relay` out of
         room 1's script.
+    - **Run, 2026-12-05 (13:38–13:44 local, logs `room1.log`, `room2.log`,
+      `dms.log`, with request logging; room 1 `pulsesink`, room 2 `pipewiresink`):
+      steps 1–5 passed. 6–8 are open.**
+      - 1: room 1 relays to all renderers (`--relay` alone) and found only room 2.
+        At 13:40:56 both rooms played track 01 in the **same session**
+        (`dms-b96b71cf9e0b`; dms: one helper, the second request `reused=true`).
+        Room 1 logged `room 2 joins`; room 2 got `SetAVTransportURI` and `Play`.
+      - 2: Pause at 13:41:13.847. Room 2 was paused by the session 2 ms later
+        (`Session playing -> paused`) and got **no `Pause`** request. Play at
+        13:41:20.057 was forwarded (room 2: `Session command play`, harmless). The
+        same at 13:42:17/18.
+      - 3: Seeks to 0:03:52 (13:41:24.53) and 0:04:43 (13:41:44.96). Room 2 got **no
+        `Seek`**, and its position followed through the session (0:03:51 at
+        13:41:24.59; 0:04:42 at 13:41:45.09). No realignment (`… s off`) in room
+        1's log.
+      - 4: the track ended in both rooms at 13:42:06.9 (`Session ended`).
+        BubbleUPnP then sent Stop, `SetAVTransportURI` (track 02) and Play to room
+        1 (13:42:08; no `SetNextAVTransportURI`, so a gap of about 1.5 s); the relay
+        forwarded all three. Both rooms joined the new session `dms-1beb47250b8a`.
+      - 5: 36 `SetVolume` requests on room 1, none on room 2: the volume stays per
+        room. Room 2 (`pipewiresink` without the volume patch) logs `Session
+        volume: applied by snapsrc`, as expected.
 
 ## Gotchas
 
