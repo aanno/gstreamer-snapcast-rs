@@ -8,8 +8,9 @@ agrees on the shape. Post the text below the line as a new issue.
 
 ---
 
-In #82 you suggested discussing the control crate separately. This issue covers
-it, plus making authentication optional, which builds on it.
+In #82 you suggested discussing the control crate separately (runtime streams have
+an issue of their own, and the player queue is #97). This issue covers the control
+crate, plus making authentication optional, which builds on it.
 
 ## The use case
 

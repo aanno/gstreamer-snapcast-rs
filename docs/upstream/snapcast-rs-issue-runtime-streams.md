@@ -7,9 +7,9 @@ the line as a new issue.
 
 ---
 
-In #82 you suggested discussing runtime stream management separately. Here is what
-I need, what I built in my fork, and the open questions. Before a PR, I'd like to
-know which shape you'd accept.
+In #82 you suggested discussing runtime stream management separately (the player
+queue from that list is #97). Here is what I need, what I built in my fork, and the
+open questions. Before a PR, I'd like to know which shape you'd accept.
 
 ## The use case
 
