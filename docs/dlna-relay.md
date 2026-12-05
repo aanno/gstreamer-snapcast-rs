@@ -107,6 +107,11 @@ listener). lexinda's fork solved 1 by subnet, and only 1.
   all six fail on the old code.
 - Added (2026-12-05, `be7c97b`): `subscribe_events`, an `Event` with `sid`, `seq`
   (gaps show lost events) and `variables`; `subscribe` maps to the variables.
+- 5 done (2026-12-05, `4d4565e`): `subscribe_events` renews by itself while polled, at
+  half the granted timeout (`TIMEOUT` header, at least 1 s, bounded by 10 s, beside
+  the connections); a failed renewal is an error in the stream and ends renewing.
+  `subscribe` unchanged. Tests against a fake device (initial event end to end, two
+  renewals in 2.5 s for a granted 2 s, 412, `TIMEOUT` forms); five runs green.
 - Candidate 6 (from the user's rule below): `action` with name/value arguments,
   escaped by a library, instead of a caller-written XML string. Today the caller must
   escape, e.g. the DIDL-Lite in `SetAVTransportURI`.
