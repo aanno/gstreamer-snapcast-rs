@@ -1434,6 +1434,13 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       the items it sends (a `<desc>` with its UDN in the DIDL-Lite metadata). A
       restarted master recognizes a follower that plays a marked item as its own;
       as a fallback, also one that plays the master's current item. Step 9 tests it.
+    - **Step 9, 2026-12-05 (14:28–14:29 local, gmrender `fb11dba`): passed.** Both
+      rooms played track 03 in one session (14:28:05). Room 1 restarted at 14:29:05;
+      room 2 played on. At 14:29:07 BubbleUPnP sent room 1 Stop and **track 04**
+      (it moved on in its queue by itself, as at 14:00:39 before). Room 1's relay:
+      `room 2 plays what this relay sent it: it stays in the group`; both rooms
+      played track 04 in one session, and Seek (14:29:18) and Pause (14:29:23)
+      reached both through it. Steps 1–7 and 9 passed; 8 is open.
 
 ## Gotchas
 
