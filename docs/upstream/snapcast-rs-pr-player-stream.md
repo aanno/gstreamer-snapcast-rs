@@ -1,34 +1,39 @@
 # Draft: PR to metaneutrons/snapcast-rs, "feat(client): let embedders turn off the player stream"
 
-Branch `aanno/player-stream` in the snapcast-rs submodule (one commit on upstream
-`main` at 0.18.2, `f5420d2`). Not pushed. Before opening the PR:
+**Posted as PR #97 on 2026-12-05** (https://github.com/metaneutrons/snapcast-rs/pull/97),
+from the branch `aanno/player-stream` (one commit on upstream `main` at 0.18.2,
+`f5420d2`), now `6d3c44e`, signed off. The licence declaration is posted, and all
+checks pass. State and outcome: `docs/upstream-prs.md`. The text below is the draft
+as it was written; the posted version may differ.
 
-1. Review the commit, then sign it off yourself (the sign-off is your certification;
-   the CLA check needs it):
+How it went, for the next PR to snapcast-rs:
 
-   The branch is checked out in a worktree, so that the submodule itself stays on
-   `aanno/fixes` (our build uses it). If the worktree is gone (it was in the
-   scratchpad), `git worktree prune` and add a new one:
+1. The branch was made in a worktree, so the submodule stayed on `aanno/fixes` (our
+   build uses it). Sign the commit off yourself (the sign-off is your
+   certification), then push:
 
    ```sh
    cd snapcast-rs
-   git worktree prune
    git worktree add /tmp/snr-pr aanno/player-stream
    cd /tmp/snr-pr
    git commit --amend -s --no-edit
-   git push -u origin aanno/player-stream
+   git push --force-with-lease origin aanno/player-stream
    cd - && git worktree remove /tmp/snr-pr
    ```
 
-2. Open the PR from `aanno:aanno/player-stream` into `metaneutrons:main`, with the
-   text below (upstream's template: Summary, Verification, Contribution licence).
-3. Post the declaration as a separate top-level comment, unedited:
+2. Open the PR from `aanno:<branch>` into `metaneutrons:main` (upstream's template:
+   Summary, Verification, Contribution licence).
+3. Post the declaration as a separate top-level comment, unedited (an edited
+   comment doesn't count; post a new one instead):
 
    `I accept CONTRIBUTION-LICENSE v2 and license my contribution to this pull request under Apache-2.0.`
 
-The commit has no `Co-Authored-By: Claude` trailer on purpose: upstream's CLA check
-wants a `Signed-off-by` for every named co-author. It names the AI assistance in the
-body instead, as upstream's PR #91 did.
+   The licence check runs on each push and each comment. A run started by the push
+   before the comment fails; the comment starts one that passes.
+
+The commit has no `Co-Authored-By: Claude` trailer on purpose: upstream's licence
+check wants a `Signed-off-by` for every named co-author. It names the AI assistance
+in the body instead, as upstream's PR #91 did.
 
 ---
 

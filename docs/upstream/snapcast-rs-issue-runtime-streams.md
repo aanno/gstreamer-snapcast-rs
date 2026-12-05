@@ -2,8 +2,9 @@
 
 For the design discussion the maintainer asked for in #82. Our implementation:
 aanno/snapcast-rs@1b5b3b5 (on `aanno/fixes`, based on 0.18.0; about 670 lines, 190
-of them tests). No PR before the maintainer agrees on the shape. Post the text below
-the line as a new issue.
+of them tests). No PR before the maintainer agrees on the shape. **Posted as issue #99
+on 2026-12-05** (https://github.com/metaneutrons/snapcast-rs/issues/99); the text
+below is the draft.
 
 ---
 

@@ -13,6 +13,8 @@ commits).
 |---|---|---|---|
 | snapcast-rs | issue #82, the fork's patches | closed 2026-11-25 | 5 of 14 commits merged (PRs #84–#88, release 0.18.1) |
 | snapcast-rs | PR #97, no player stream (`c141e5c`) | open since 2026-12-05 | all checks green, awaiting review |
+| snapcast-rs | issue #98, design: the control API as a library crate | open since 2026-12-05 | no answer yet |
+| snapcast-rs | issue #99, design: streams added and removed at runtime | open since 2026-12-05 | no answer yet |
 | PipeWire | MR 3210, `pipewiresink` tags | merged 2026-12-02 | in `master`, not in a release yet |
 | PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | no comments yet |
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
@@ -60,6 +62,27 @@ version (#81)", 0.18.0).
   check runs on each push and each comment. A push before the comment fails; the
   comment then starts a run that passes (here: failed 14:42:09, passed 14:42:31).
 
+### Issue #98: "Design: the JSON-RPC control API as a library crate" (2026-12-05, open)
+
+<https://github.com/metaneutrons/snapcast-rs/issues/98>; draft:
+`docs/upstream/snapcast-rs-issue-control-crate.md`.
+
+- **About:** `9a4c2b4` (a `snapcast-control` crate) and `60cb098` (authentication as
+  a feature `auth`). Five questions: a crate or a feature, the `SnapControl` trait,
+  events (`forward_events` or a `Clone`/broadcast `ServerEvent`), `auth` off by
+  default, and a split into three PRs.
+- **State:** open, no answer yet.
+
+### Issue #99: "Design: add and remove embedder-fed streams while the server runs" (2026-12-05, open)
+
+<https://github.com/metaneutrons/snapcast-rs/issues/99>; draft:
+`docs/upstream/snapcast-rs-issue-runtime-streams.md`.
+
+- **About:** `1b5b3b5` (`AddAudioStream`; `RemoveStream` stops the encoder). Five
+  questions: a command or a handle, the name, groups on a removed stream, a
+  `StreamRemoved` event, and a split into two PRs.
+- **State:** open, no answer yet.
+
 ### Fork commits and their state upstream
 
 Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
@@ -73,17 +96,17 @@ Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
 | `7377493` | fix(server): tell client instances on one host apart, like the C++ server | **merged**, adapted: `9378874` (PR #85) |
 | `facdf4d` | fix(server): run spawned tasks and the encoder thread in the caller's tracing context | **merged**, adapted: `a57c4fa` (PR #88), also carries the current span |
 | `abc373a` | docs(server): link SnapServer::serve instead of the removed run | **merged**: `ae65dec` (PR #84) |
-| `9a4c2b4` | feat(control): extract the JSON-RPC control API into a snapcast-control crate | **needs a design discussion** (a larger API change) |
+| `9a4c2b4` | feat(control): extract the JSON-RPC control API into a snapcast-control crate | **design discussion: issue #98** |
 | `152dce6` | fix(proto): serialize stream properties with the C++ field names | **merged**, with `7aede14` as `4ecd180` (PR #87); also still reads the old snake_case names |
 | `7aede14` | fix(server): report stream properties in the status | **merged** (see `152dce6`) |
 | `5b77ff7` | fix(server): report what clients tell about themselves in the status | not offered |
 | `4f8cb71` | feat(client): report the distribution name as OS, like the C++ snapclient | not offered |
 | `da298e3` | docs(readme): build features overview for all crates | not offered |
-| `1b5b3b5` | feat(server): add and remove embedder-fed streams while the server runs | **needs a design discussion** (a larger API change); L1 depends on it |
-| `60cb098` | feat(control): make JWT authentication an optional feature `auth` | not offered; builds on `9a4c2b4` |
+| `1b5b3b5` | feat(server): add and remove embedder-fed streams while the server runs | **design discussion: issue #99**; L1 depends on it |
+| `60cb098` | feat(control): make JWT authentication an optional feature `auth` | **in issue #98**; builds on `9a4c2b4` |
 
-So: 6 of the 14 commits are in upstream, as 5 adapted commits. 2 need a design
-discussion first, 1 is wanted with a change, and 5 have not been offered yet.
+So: 6 of the 14 commits are in upstream, as 5 adapted commits. 1 is in PR #97, 3
+are in design issues (#98, #99), and 4 have not been offered yet.
 
 **What follows for the fork:** `aanno/fixes` still holds our original versions of the
 six merged commits. When it is rebased on upstream 0.18.2 (fork `main` is at 0.18.1,
@@ -111,16 +134,13 @@ other details), so expect conflicts in these files rather than clean drops.
 
 ### Next candidates
 
-From the maintainer's answer, prepared on 2026-12-05 (nothing posted yet):
-- **PR: `c141e5c` without a `ClientConfig` field** (opened as #97 on 2026-12-05). Branch `aanno/player-stream` in
-  the submodule, one commit on upstream 0.18.2: `SnapClient::set_player_stream(false)`
-  instead of a config field, so `ClientConfig` literals keep compiling. upstream's
-  `make check` passes, with three new tests. The PR text and the steps (your
-  sign-off, the CLA declaration): `docs/upstream/snapcast-rs-pr-player-stream.md`.
-  After the merge, our engine switches from the fork's field to the setter.
-- **Issue: runtime streams** (`1b5b3b5`): `docs/upstream/snapcast-rs-issue-runtime-streams.md`.
-- **Issue: the control crate and `auth`** (`9a4c2b4`, `60cb098`):
-  `docs/upstream/snapcast-rs-issue-control-crate.md`.
+All three from the maintainer's answer are posted (2026-12-05): PR #97 and issues
+#98, #99 (above). Next:
+- After #97 is merged and released, our engine switches from the fork's
+  `ClientConfig::player_stream` field to `SnapClient::set_player_stream(false)`.
+- PRs for #98 and #99 once the maintainer has answered, rebased on `main`.
+- Not offered yet: `ca0fb89` (TimeSyncUsable), `5b77ff7` (client info in the
+  status), `4f8cb71` (the distribution as OS), `da298e3` (README features).
 
 ## PipeWire (`gitlab.freedesktop.org/pipewire/pipewire`)
 

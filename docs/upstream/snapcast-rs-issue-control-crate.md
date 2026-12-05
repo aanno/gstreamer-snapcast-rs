@@ -4,7 +4,8 @@ For the design discussion the maintainer asked for in #82. Our implementation:
 aanno/snapcast-rs@9a4c2b4 (a `snapcast-control` crate, about 1,100 lines, half of
 them moved from snapserver-rs) and aanno/snapcast-rs@60cb098 (authentication as a
 feature `auth`), on `aanno/fixes`, based on 0.18.0. No PR before the maintainer
-agrees on the shape. Post the text below the line as a new issue.
+agrees on the shape. **Posted as issue #98 on 2026-12-05**
+(https://github.com/metaneutrons/snapcast-rs/issues/98); the text below is the draft.
 
 ---
 
