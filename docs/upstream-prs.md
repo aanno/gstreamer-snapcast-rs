@@ -12,6 +12,7 @@ commits).
 | Project | Contribution | State | Outcome |
 |---|---|---|---|
 | snapcast-rs | issue #82, the fork's patches | closed 2026-11-25 | 5 of 14 commits merged (PRs #84–#88, release 0.18.1) |
+| snapcast-rs | PR #97, no player stream (`c141e5c`) | open since 2026-12-05 | CI green but the licence check (no sign-off, no declaration yet) |
 | PipeWire | MR 3210, `pipewiresink` tags | merged 2026-12-02 | in `master`, not in a release yet |
 | PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | no comments yet |
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
@@ -42,6 +43,19 @@ version (#81)", 0.18.0).
   - "The control crate and runtime stream management are larger API changes and would
     benefit from separate design discussions." These are `9a4c2b4` and `1b5b3b5`.
 
+### PR #97: "feat(client): let embedders turn off the player stream" (2026-12-05, open)
+
+<https://github.com/metaneutrons/snapcast-rs/pull/97>, branch `aanno/player-stream`
+(`3b608cc`, on upstream 0.18.2). The text is from
+`docs/upstream/snapcast-rs-pr-player-stream.md`.
+
+- **What:** `c141e5c` as the maintainer wanted it. `SnapClient::set_player_stream(false)`
+  instead of a `ClientConfig` field, so struct literals keep compiling.
+- **State (2026-12-05, 13:20 UTC):** build (Linux, macOS, Windows), tests, clippy,
+  format, MSRV 1.94.1, coverage, Conventional Commits and Codacy pass.
+  **`contribution-licence/v2` fails:** the commit has no `Signed-off-by`, and the
+  declaration comment isn't posted yet.
+
 ### Fork commits and their state upstream
 
 Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
@@ -51,7 +65,7 @@ Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
 |---|---|---|
 | `f4a3f97` | fix(server): stamp encoded chunks with the time of their first sample | **merged**, adapted: `424ff83` (PR #86), "timestamp FLAC chunks from their first sample", with a regression test |
 | `ca0fb89` | feat(client): emit TimeSyncUsable once enough time-sync replies arrived | not offered |
-| `c141e5c` | feat(client): option to not fill the player stream | **wanted**, if `ClientConfig` struct literals keep working (see above) |
+| `c141e5c` | feat(client): option to not fill the player stream | **PR #97** (open), as a setter instead of a `ClientConfig` field |
 | `7377493` | fix(server): tell client instances on one host apart, like the C++ server | **merged**, adapted: `9378874` (PR #85) |
 | `facdf4d` | fix(server): run spawned tasks and the encoder thread in the caller's tracing context | **merged**, adapted: `a57c4fa` (PR #88), also carries the current span |
 | `abc373a` | docs(server): link SnapServer::serve instead of the removed run | **merged**: `ae65dec` (PR #84) |
@@ -94,7 +108,7 @@ other details), so expect conflicts in these files rather than clean drops.
 ### Next candidates
 
 From the maintainer's answer, prepared on 2026-12-05 (nothing posted yet):
-- **PR: `c141e5c` without a `ClientConfig` field.** Branch `aanno/player-stream` in
+- **PR: `c141e5c` without a `ClientConfig` field** (opened as #97 on 2026-12-05). Branch `aanno/player-stream` in
   the submodule, one commit on upstream 0.18.2: `SnapClient::set_player_stream(false)`
   instead of a config field, so `ClientConfig` literals keep compiling. upstream's
   `make check` passes, with three new tests. The PR text and the steps (your
