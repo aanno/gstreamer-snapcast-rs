@@ -49,8 +49,9 @@ plays `snapcast-tcp://` URIs as shared sessions, and dms feeds one per item.
 2026-11-29 (`docs/pipewire.md`): `pulsesink` recommended again; `snapsrc` sends the
 session's title/artist/album as tags; one volume per room with `pulsesink` (BubbleUPnP,
 Snapweb and pavucontrol in step; `snapsrc` `apply-volume`). 2026-11-30: the
-`pipewiresink` tags patch is PipeWire MR 3210 (merged 2026-12-02); a volume patch for it
-is next. 2026-12-02: dms's helper is a tool of its own, `gst-snapcast-session` (a
+`pipewiresink` tags patch is PipeWire MR 3210 (merged 2026-12-02); the volume patch is
+MR 3224 (opened 2026-12-05). Upstream contributions and their state:
+`docs/upstream-prs.md`. 2026-12-02: dms's helper is a tool of its own, `gst-snapcast-session` (a
 versioned line protocol, installed and shipped), and the daemon starts and supervises
 it (`OpenSession`; sessions outlive dms). 2026-12-03: the daemon serves Snapweb, rooms
 show their names in groups of their own, and a room moved in Snapweb follows (gmrender

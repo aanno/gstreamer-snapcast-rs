@@ -2,7 +2,8 @@
 
 Status: **ideas and tests** (2026-11-28); section 1 has decisions (2026-11-29),
 section 2 a recommendation (`pulsesink`, 2026-11-29) and the `pipewiresink`
-patches (tags: MR 3210, 2026-11-30; volume: next), section 3 options for
+patches (tags: MR 3210, merged 2026-12-02; volume: MR 3224, opened 2026-12-05;
+state: `docs/upstream-prs.md`), section 3 options for
 capturing desktop audio (rewritten 2026-11-29, not urgent). Three topics the user
 raised during the DLNA tests. On the user's Fedora host, PipeWire is the sound
 server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-pulse.

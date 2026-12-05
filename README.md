@@ -86,7 +86,8 @@ publishing: [docs/architecture.md](docs/architecture.md).
 > Android is not built yet; in the DLNA PoC a joined room doesn't follow to the next
 > track by itself (designed, not built). On PipeWire desktops `pulsesink` is the
 > recommended output (through pipewire-pulse; `pipewiresink` works too, with caveats: no titles and no volume of its own yet;
-> a tags patch is proposed upstream as PipeWire MR 3210);
+> the tags patch is merged upstream as PipeWire MR 3210, not yet released, and the volume
+> patch is MR 3224; all upstream work: [docs/upstream-prs.md](docs/upstream-prs.md));
 > PipeWire ideas:
 > [docs/pipewire.md](docs/pipewire.md). State, decisions, known limitations
 > and the plan:
@@ -191,7 +192,8 @@ first).
 dependencies declared once in the root `Cargo.toml`. Changes to snapcast-rs
 are committed in the submodule, never mixed into commits of this repository,
 and are meant to be upstreamed to
-[metaneutrons/snapcast-rs](https://github.com/metaneutrons/snapcast-rs).
+[metaneutrons/snapcast-rs](https://github.com/metaneutrons/snapcast-rs). What upstream has taken so far:
+[docs/upstream-prs.md](docs/upstream-prs.md).
 
 ## Getting started
 

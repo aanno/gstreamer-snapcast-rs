@@ -1,0 +1,193 @@
+# Upstream contributions
+
+What this project offered to other projects (pull requests, merge requests, issues),
+with each one's state and outcome. One section per project, one subsection per
+contribution. Update it when something is opened, answered, merged or closed. The
+plan for what comes next is in `docs/claude/memory.md` (Plan, "Upstream"). This file
+records what happened.
+
+Last checked: 2026-12-05 (GitHub's and GitLab's public APIs; snapcast-rs by comparing
+commits).
+
+| Project | Contribution | State | Outcome |
+|---|---|---|---|
+| snapcast-rs | issue #82, the fork's patches | closed 2026-11-25 | 5 of 14 commits merged (PRs #84–#88, release 0.18.1) |
+| PipeWire | MR 3210, `pipewiresink` tags | merged 2026-12-02 | in `master`, not in a release yet |
+| PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | no comments yet |
+| dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
+| gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
+| gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
+| pwvucontrol | issue #125, the wrong output shown | open since 2026-11-30 | no answer yet |
+
+## snapcast-rs (`metaneutrons/snapcast-rs`)
+
+Our fork: `aanno/snapcast-rs`, branch `aanno/fixes` (the submodule `snapcast-rs/`).
+The fork branched off upstream at the tag `root` (`c4333fe`, "ci: pin Ubuntu runner
+version (#81)", 0.18.0).
+
+### Issue #82: "I've got some patches" (2026-11-19, closed 2026-11-25)
+
+<https://github.com/metaneutrons/snapcast-rs/issues/82>
+
+- **Asked:** whether PRs for the fork's commits are welcome, given that parts were
+  written with Claude Code.
+- **Outcome:** the maintainer reviewed the series himself and opened five focused PRs.
+  They keep our authorship and name the original commits ("Adapted from
+  aanno/snapcast-rs@…"). All five were merged on 2026-11-26 and released in **0.18.1**
+  (2026-11-26). We don't need to open these PRs again.
+- **His answer on the rest:**
+  - "The unbounded player queue for consumers that only read audio frames is worth
+    addressing. I'd like to keep existing `ClientConfig` struct literals working."
+    This is `c141e5c`.
+  - "The control crate and runtime stream management are larger API changes and would
+    benefit from separate design discussions." These are `9a4c2b4` and `1b5b3b5`.
+
+### Fork commits and their state upstream
+
+Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
+`metaneutrons/snapcast-rs` (`f5420d2`, release 0.18.2).
+
+| Fork commit | Subject | Upstream |
+|---|---|---|
+| `f4a3f97` | fix(server): stamp encoded chunks with the time of their first sample | **merged**, adapted: `424ff83` (PR #86), "timestamp FLAC chunks from their first sample", with a regression test |
+| `ca0fb89` | feat(client): emit TimeSyncUsable once enough time-sync replies arrived | not offered |
+| `c141e5c` | feat(client): option to not fill the player stream | **wanted**, if `ClientConfig` struct literals keep working (see above) |
+| `7377493` | fix(server): tell client instances on one host apart, like the C++ server | **merged**, adapted: `9378874` (PR #85) |
+| `facdf4d` | fix(server): run spawned tasks and the encoder thread in the caller's tracing context | **merged**, adapted: `a57c4fa` (PR #88), also carries the current span |
+| `abc373a` | docs(server): link SnapServer::serve instead of the removed run | **merged**: `ae65dec` (PR #84) |
+| `9a4c2b4` | feat(control): extract the JSON-RPC control API into a snapcast-control crate | **needs a design discussion** (a larger API change) |
+| `152dce6` | fix(proto): serialize stream properties with the C++ field names | **merged**, with `7aede14` as `4ecd180` (PR #87); also still reads the old snake_case names |
+| `7aede14` | fix(server): report stream properties in the status | **merged** (see `152dce6`) |
+| `5b77ff7` | fix(server): report what clients tell about themselves in the status | not offered |
+| `4f8cb71` | feat(client): report the distribution name as OS, like the C++ snapclient | not offered |
+| `da298e3` | docs(readme): build features overview for all crates | not offered |
+| `1b5b3b5` | feat(server): add and remove embedder-fed streams while the server runs | **needs a design discussion** (a larger API change); L1 depends on it |
+| `60cb098` | feat(control): make JWT authentication an optional feature `auth` | not offered; builds on `9a4c2b4` |
+
+So: 6 of the 14 commits are in upstream, as 5 adapted commits. 2 need a design
+discussion first, 1 is wanted with a change, and 5 have not been offered yet.
+
+**What follows for the fork:** `aanno/fixes` still holds our original versions of the
+six merged commits. When it is rebased on upstream 0.18.2 (fork `main` is at 0.18.1,
+`ad3019c`), drop them in favour of upstream's. Upstream's versions differ (more tests,
+other details), so expect conflicts in these files rather than clean drops.
+
+### Upstream changes that affect us (seen 2026-12-05)
+
+- **A contribution licence (PRs #92–#96, 2026-12-03, CLA v2).** New contributions are
+  licensed under Apache-2.0, while the project as a whole stays GPL-3.0-only. Every PR
+  needs:
+  - the declaration as a top-level comment, posted from the contributor's own account;
+  - `git commit -s` sign-offs, with an email address GitHub links to the account;
+  - AI-assisted material identified.
+
+  A `contribution-licence/v2` status check enforces it. This applies to our next PRs.
+  It also applies to Claude's `Co-Authored-By` trailer: every named co-author needs a
+  matching `Signed-off-by`, so drop that trailer from commits meant for upstream, or
+  ask the maintainer how to name the AI assistance. (The five merged PRs predate it.)
+- **MSRV 1.96.0 proposed** (PR #90, open since 2026-11-26). Our MSRV of 1.94.1 is
+  dictated by snapcast-rs, so it would follow.
+- **0.18.2** (2026-12-04): `TcpConnection::recv` is cancel-safe now (PR #91, by
+  someone else). This touches the client, which `snapsrc` uses; take it in with the
+  next rebase.
+
+### Next candidates
+
+From the maintainer's answer:
+- `c141e5c` (no player queue) as a PR that keeps `ClientConfig` literals working,
+  e.g. with a default field or a builder;
+- a design issue for runtime streams (`1b5b3b5`) and the control crate (`9a4c2b4`,
+  then `60cb098`).
+
+## PipeWire (`gitlab.freedesktop.org/pipewire/pipewire`)
+
+Our checkout: `pipewire/`. Background: `docs/pipewire.md`. **PipeWire's rules for AI
+agents apply:**
+- the user writes every commit message, MR text and reply to reviewers;
+- commits carry no trailer;
+- agents don't write to GitLab.
+
+### MR 3210: "gst: pipewiresink: show the title from tags" (2026-11-30, merged 2026-12-02)
+
+<https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3210>, branch
+`pipewiresink-tags`.
+
+- **What:** `pipewiresink` puts the title and artist from GStreamer tags into the
+  stream's `media.name`, so pavucontrol shows what plays.
+- **Outcome:** merged into `master` as `bf6897fb7` (2 comments). It names the stream
+  "title – artist" (en dash). A reviewer asked why the en dash; `pipewiresink-tags-v2`
+  (`'%s' by '%s'`, translated, as `pulsesink` does) was prepared but is not part of the
+  merge.
+- **Not in a release yet:** the latest release is 1.6.12 (2026-11-26). Asked in the
+  MR: whether a second MR for the 1.6 branch is wanted (`pipewiresink-tags-1.6.12`).
+- **What it unblocks:** once it is in a release, gmrender's
+  `--gstout-pipewire-titles` stopgap can go.
+
+### MR 3224: "Implement GstStreamVolume with the properties volume and mute for pipewiresink" (2026-12-05, open)
+
+<https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3224>, branch
+`pipewiresink-volume`, into `master`.
+
+- **What:** `volume` and `mute` properties and `GstStreamVolume`, as `pulsesink` has.
+  `playbin` then uses the sink's volume, and gmrender gets one volume per room with
+  `pipewiresink` too.
+- **Open point, raised in the description:** the detection of the sink's own changes
+  coming back through `control_info` (the echo). The user would fall back to no
+  detection if reviewers object.
+- **State:** open, no comments yet.
+
+## dms (`anacrolix/dms`)
+
+Our fork: `aanno/dms`, branch `aanno/fixes` (the submodule `dlna/dms`).
+
+### Issue #199: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
+
+<https://github.com/anacrolix/dms/issues/199>
+
+- **Asked:** would dms take Snapcast sessions (the protocol in
+  `docs/dlna-snapcast-protocol.md`), or a plugin system for them, once ready?
+- **Answer (anacrolix, 2026-11-29):** open to Snapcast: "Given it appears open-source I
+  think it's fine to provide direct integration here." He also likes a pluggable
+  backend for choosing between GStreamer, ffmpeg and others.
+- **Next:** the `Representation` interface with the negotiation first, then small PRs
+  (dms's `README-snapcast.md`, "Before a pull request upstream").
+
+## gmrender-resurrect (`hzeller/gmrender-resurrect`)
+
+Our fork: `aanno/gmrender-resurrect` (the submodule `dlna/gmrender-resurrect`). It has
+these branches:
+- `aanno/fixes`: Snapcast sessions;
+- `aanno/relay`: the relay, without Snapcast;
+- `aanno/fixes-and-relay`: a test merge of the two;
+- `aanno/issue-296`.
+
+### Issue #301: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
+
+<https://github.com/hzeller/gmrender-resurrect/issues/301>
+
+- **Asked:** the same question as for dms.
+- **State:** open, no answer yet.
+- **Next:** the relay (`README-relay.md`, "Ways to offer it") and the output → UPnP
+  hooks as the first PRs; Snapcast behind an extension interface
+  (`README-snapcast.md`, "Before a pull request upstream").
+
+### PR #297: "Fix for #296" (2026-10-22, closed 2026-11-04, not merged)
+
+<https://github.com/hzeller/gmrender-resurrect/pull/297>, branch `aanno/issue-296`.
+
+- **What:** gmrender didn't compile on Fedora 45 (GCC 16, a newer libupnp: issue
+  #296). The PR adds an autoconf test for the `const`-ness of libupnp's event
+  argument, and updates autoconf.
+- **Outcome:** hzeller fixed it in #298 with a narrower `#if UPNP_VERSION …` instead.
+  The user confirmed that #298 works ("a matter of taste"), and the PR was closed.
+  Issue #296 is still open, although #298 fixed it.
+
+## pwvucontrol (`saivert/pwvucontrol`)
+
+### Issue #125: the Playback tab shows "Default" for a stream on another output (2026-11-30, open)
+
+<https://github.com/saivert/pwvucontrol/issues/125>
+
+- **What:** a stream that asked for a specific sink is listed as "Default (…)",
+  although it plays there. Found in DLNA test 13 (`docs/dlna-tests.md`).
+- **State:** open, no answer yet.
