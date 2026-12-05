@@ -93,11 +93,16 @@ other details), so expect conflicts in these files rather than clean drops.
 
 ### Next candidates
 
-From the maintainer's answer:
-- `c141e5c` (no player queue) as a PR that keeps `ClientConfig` literals working,
-  e.g. with a default field or a builder;
-- a design issue for runtime streams (`1b5b3b5`) and the control crate (`9a4c2b4`,
-  then `60cb098`).
+From the maintainer's answer, prepared on 2026-12-05 (nothing posted yet):
+- **PR: `c141e5c` without a `ClientConfig` field.** Branch `aanno/player-stream` in
+  the submodule, one commit on upstream 0.18.2: `SnapClient::set_player_stream(false)`
+  instead of a config field, so `ClientConfig` literals keep compiling. upstream's
+  `make check` passes, with three new tests. The PR text and the steps (your
+  sign-off, the CLA declaration): `docs/upstream/snapcast-rs-pr-player-stream.md`.
+  After the merge, our engine switches from the fork's field to the setter.
+- **Issue: runtime streams** (`1b5b3b5`): `docs/upstream/snapcast-rs-issue-runtime-streams.md`.
+- **Issue: the control crate and `auth`** (`9a4c2b4`, `60cb098`):
+  `docs/upstream/snapcast-rs-issue-control-crate.md`.
 
 ## PipeWire (`gitlab.freedesktop.org/pipewire/pipewire`)
 
