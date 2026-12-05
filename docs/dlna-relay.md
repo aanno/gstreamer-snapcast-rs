@@ -125,6 +125,47 @@ from WSDL, which UPnP doesn't have), and UPnP's SOAP is one fixed envelope that
 `rupnp` already builds and parses with roxmltree; its weak spot is the unescaped
 argument string (candidate 6 above).
 
+### Generators tried (2026-12-05)
+
+The user prefers a parser generator to hand parsing, so both Rust XSD generators were
+tried on the UPnP Forum's schemas (`avt-event-v2.xsd` for `LastChange`,
+`didl-lite-v2.xsd`; www.upnp.org/schemas/av/, imports fetched and made local):
+
+- **[zeep](https://github.com/mibes404/zeep)** (XSD/WSDL → `yaserde` structs and a
+  `reqwest` SOAP client; MIT; not on crates.io): **unusable here.** Its SOAP client
+  needs a WSDL, which UPnP doesn't have. From the XSDs it drops what matters: the event
+  root and `InstanceID` come out empty (an unbounded `xsd:choice` and `xsd:group` are
+  lost); DIDL-Lite's `ItemType` gets the same field twice (doesn't compile), groups
+  become elements, and the Dublin Core prefix becomes `11`.
+- **[xsd-parser](https://github.com/Bergmann89/xsd-parser) 1.8** (quick-xml
+  code, groups, choices, unions; active): **works, with workarounds.** For
+  `avt-event-v2.xsd` it needs:
+  - the whitespace in multi-line `memberTypes` normalised (an xsd-parser bug: XSD lists
+    may be separated by any whitespace; an upstream report candidate);
+  - one module per namespace (`USE_MODULES`) and a naming that keeps separators and
+    spells `+` (`string.len.0` vs `string.len.0_`, `DVD-R` vs `DVD+R`).
+  Then about 8,500 lines are generated and compile, and they read gmrender's events:
+  `TransportState` (including a vendor value outside the enumeration),
+  `AVTransportURI`, `CurrentTrackDuration`; a vendor element is skipped.
+  **But three findings speak against it for events:**
+  1. **The official schema is incomplete:** `avt-event-v2.xsd` has a type for
+     `AVTransportURIMetaData` but no element in `InstanceID`'s group, so the parser
+     drops the item's metadata silently, the field the relay needs most (the item
+     mark). We'd maintain patched copies of the schemas.
+  2. **Silent loss:** with unknown elements skipped (needed for real renderers), a
+     renderer that uses another namespace (`…/AVT_RCS`, seen in the wild) yields an
+     empty event, without an error.
+  3. **Round trips:** the relay passes the master's DIDL-Lite on and only adds its
+     mark; typed structs would drop whatever the schema doesn't know.
+
+**Recommendation:** read `LastChange` with **roxmltree** (the XML parser, a library):
+every child of `InstanceID` becomes name → `val`, whatever the namespace and whether a
+schema knows it. That is a tree walk of a few lines, not a parser of our own, and it
+is the tolerance real renderers need. DIDL-Lite likewise: read the few fields needed
+(title, `res`, the mark) with roxmltree, and insert the mark with `quick-xml`'s
+reader/writer, which keeps everything else as it is. xsd-parser stays an option for a
+strictly defined format of our own later.
+
 ## Plan
 
 1. **Observe and measure** (`dlna-relay observe <master>`): discover, subscribe, poll,
