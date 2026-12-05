@@ -17,3 +17,6 @@
 [submodule "dlna/dms"]
 	path = dlna/dms
 	url = git@github.com:aanno/dms.git
+[submodule "rupnp"]
+	path = rupnp
+	url = git@github.com:aanno/rupnp.git
