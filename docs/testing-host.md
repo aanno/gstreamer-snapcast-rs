@@ -1284,6 +1284,92 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       and 11:41:03). No hang. The 2026-12-04 hang is not reproducible; it remains
       unknown what sent that Seek while paused and why no Play arrived.
 
+28. **The relay with Snapcast sessions** (2026-12-05; gmrender branch
+    `aanno/fixes-and-relay`, a test merge of `aanno/relay` into `aanno/fixes`;
+    gmrender's `README-snapcast.md`, "With the relay"). Room 1 relays; both rooms
+    play Snapcast sessions. So the rooms are **in sync** (one session, one clock), not
+    only in step as in test 26. While room 1 plays a session, its Pause and Seek
+    reach room 2 through the session. The relay then forwards neither, so that room 2
+    doesn't pause or jump twice (`controls_are_shared()`). Play, Stop and the items
+    are still forwarded.
+    - **Setup:**
+      1. gmrender on the test branch, built with request logging, so that room 2's log
+         shows which requests the relay sends it (no host test running):
+
+         ```sh
+         git -C dlna/gmrender-resurrect checkout aanno/fixes-and-relay
+         make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING
+         ```
+
+      2. The standard DLNA setup (above), with the daemon in terminal 0, and:
+         - dms **with** `-snapcastStream` (in `scripts/test-term1-dms.sh`, put the
+           commented-out `-snapcastStream …` line back before the `2>&1` line);
+         - room 1 with `--relay --snapcast-sessions` (in
+           `scripts/test-term2-room1-pa.sh`, add `--snapcast-sessions` next to
+           `--relay`);
+         - room 2 with `--snapcast-sessions` only, no `--relay` (in
+           `scripts/test-term3-room2-pw.sh`, add it next to `--logfile stdout`).
+      3. **Checks at startup:** both rooms log `Asking servers for Snapcast sessions`;
+         room 1 logs `Relaying to room 2`.
+      4. A fifth terminal for the checks (`state`, `pos` as in test 27):
+
+         ```sh
+         ROOM1=$(grep -o 'Registered IPv4 [0-9.:]*' target/dlna-logs/room1.log | tail -1 | cut -d' ' -f3)
+         ROOM2=$(grep -o 'Registered IPv4 [0-9.:]*' target/dlna-logs/room2.log | tail -1 | cut -d' ' -f3)
+         C=scripts/upnp-ctl.sh
+         # what the relay sent room 2 (only the actions, not BubbleUPnP's position polling)
+         r2() { grep -E "Action '(SetAVTransportURI|SetNextAVTransportURI|Play|Pause|Stop|Seek)';" target/dlna-logs/room2.log | cut -c1-80 | tail -${1:-5}; }
+         ```
+
+    1. **One session, in sync:** BubbleUPnP plays an album on room 1. Room 2 joins.
+       - Both logs: `Session snapcast-tcp://… for http://…`, with **the same stream**
+         in both URLs (`…/dms-…?…`).
+       - Room 1: `room 2 joins`. `r2` shows `SetAVTransportURI` and `Play`.
+       - By ear: no echo between the rooms (test 26 had up to a second).
+    2. **Pause and Play:** Pause on room 1 in BubbleUPnP, wait a few seconds, then Play.
+       - Both rooms pause and resume together. Room 2's log: `Session playing ->
+         paused` and back, without a request of its own.
+       - `r2`: **no `Pause`** since step 1. A `Play` is there (forwarded; harmless,
+         the session plays already).
+       - `$C "$ROOM2" state` while paused: `PAUSED_PLAYBACK` (room 2 shows the
+         session's state).
+    3. **Seek:** move the slider on room 1.
+       - Both rooms jump **once** to the new position (listen for a second jump about
+         a second later: that would be a forwarded Seek).
+       - `r2`: **no `Seek`**. `$C "$ROOM1" pos; $C "$ROOM2" pos`: the same position,
+         within a second.
+       - Room 1's log has no `room 2 plays the master's item, but … s off`: no
+         realignment in a session.
+    4. **The next track:** at the end of a track (or BubbleUPnP's "next"), both rooms
+       play the next one, again in one session (the same stream in both `Session …`
+       lines). `r2`: `SetNextAVTransportURI` or `SetAVTransportURI`, as BubbleUPnP
+       sent room 1.
+    5. **Volume per room:** room 1's volume in BubbleUPnP leaves room 2 alone (and
+       Snapweb shows each room's own volume).
+    6. **A late joiner:** quit room 2's gmrender (Ctrl-C) while room 1 plays; start it
+       again.
+       - Within a few seconds it plays along, in sync, at room 1's position.
+       - Room 1: `room 2 is idle while the master plays: it joins now`, and **no**
+         `to the master's position` (the session gives the position; a Seek would
+         move room 1 too). `r2`: `SetAVTransportURI`, `Play`, no `Seek`.
+    7. **Stop on room 1 stops both.** `r2`: `Stop`. `$C "$ROOM2" state`: `STOPPED`.
+    8. **A room without sessions (a known limit, to confirm):** restart room 2
+       without `--snapcast-sessions` while room 1 plays.
+       - Expected: room 2 joins and plays the **file** from the start of the track,
+         out of step. Room 1's Pause and Seek don't reach it (`r2`: no `Pause`, no
+         `Seek`). Room 1's Stop does.
+       - That is why every room needs `--snapcast-sessions` with the relay
+         (gmrender's `README-snapcast.md`, "With the relay", "Limit"). Note if it
+         behaves otherwise.
+    - **Afterwards:**
+      - Copy the logs aside (`room1.log`, `room2.log`, `dms.log`, and `daemon.log`
+        as in the standard setup).
+      - `make dlna-build` without `GMR_CPPFLAGS` builds gmrender without request
+        logging again.
+      - The gmrender checkout stays on `aanno/fixes-and-relay` until the merge
+        decision. For a Snapcast test without the relay, take `--relay` out of
+        room 1's script.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).
