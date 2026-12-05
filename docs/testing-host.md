@@ -1361,6 +1361,20 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        - That is why every room needs `--snapcast-sessions` with the relay
          (gmrender's `README-snapcast.md`, "With the relay", "Limit"). Note if it
          behaves otherwise.
+    9. **Room 1 (the master) restarts** (added 2026-12-05, gmrender `fb11dba`; build
+       the test branch again first). Both rooms play in one session; quit room 1
+       (Ctrl-C) and start it again. Room 2 plays on meanwhile.
+       - In BubbleUPnP, play a track on room 1 (another one than before, or the
+         same). Room 1's log: `room 2 plays what this relay sent it: it stays in
+         the group`, not `room 2 is busy (PLAYING), left alone`. Both rooms play
+         the new track in one session; Pause on room 1 pauses both.
+       - If room 1 plays already when room 2 is checked (within 5 s): `room 2
+         plays what this relay sent it before: it joins now`.
+       - The same track again: either line above, or `room 2 plays the master's
+         item: in the group again`.
+       - In room 2's log, the `SetAVTransportURI` request now carries the mark:
+         `<desc id="relay" nameSpace="urn:gmrender-resurrect:relay">uuid:…01</desc>`
+         (escaped, as `&lt;desc …`).
     - **Afterwards:**
       - Copy the logs aside (`room1.log`, `room2.log`, `dms.log`, and `daemon.log`
         as in the standard setup).
@@ -1411,8 +1425,15 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       Stop about 2 s after each Play, then the same track again 2 s later, five
       times, until a Pause at 14:00:02. URIs and states were as sent. Each Stop took
       the rooms out of the session, but the session played on, so each Play rejoined
-      it further on (0:00:01, 0:00:04, 0:00:09, 0:00:13, 0:00:17). Cause open:
-      BubbleUPnP's Pause button turned into Stop, or something else.
+      it further on (0:00:01, 0:00:04, 0:00:09, 0:00:13, 0:00:17). **The user pressed
+      Pause (and Play) there: BubbleUPnP sent Stop instead of Pause**, five times,
+      then Pause from the sixth press on. Why is open. It came after two Stops
+      (13:59:38/39) and a new track; the other Pauses in the run went out as Pause.
+      With a session, Stop and Play doesn't pause: the session plays on meanwhile.
+    - **Fixed (gmrender `fb11dba`, on `aanno/relay` as `ae77ba8`):** the relay marks
+      the items it sends (a `<desc>` with its UDN in the DIDL-Lite metadata). A
+      restarted master recognizes a follower that plays a marked item as its own;
+      as a fallback, also one that plays the master's current item. Step 9 tests it.
 
 ## Gotchas
 

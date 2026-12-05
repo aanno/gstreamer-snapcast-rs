@@ -315,7 +315,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       `aanno/fixes-and-relay` (2026-12-05, squashed; `output_gstreamer` answers
       `controls_are_shared()` during a session; `README-snapcast.md` updated; builds,
       `make check` passes; pushed by the user). Left: host test 28
-      (`docs/testing-host.md`), then the real merge and the pointer. Known limit: a
+      (`docs/testing-host.md`; steps 1–7 passed, 8 and 9 open), then the real merge
+      and the pointer. 2026-12-05: a restarted master took its followers for busy
+      (rooms on different tracks); fixed by marking the items the relay sends
+      (`<desc>` with its UDN; fallback: the same item), the user's choice. On
+      `aanno/relay` (`ae77ba8`) and the test branch (`fb11dba`), 24 unit tests. Known limit: a
       follower without `--snapcast-sessions` gets no Pause/Seek while the master
       plays a session (`README-snapcast.md`, "With the relay");
    3. a host test with Snapcast sessions: two rooms in sync through the relay;
