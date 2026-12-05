@@ -99,10 +99,31 @@ listener). lexinda's fork solved 1 by subnet, and only 1.
 
 **Fork state** (submodule `rupnp/`, branch `aanno/fixes` on upstream `main` 3.0.0,
 `98204f1`; MSRV 1.75, edition 2018, conventional commits; excluded from our workspace):
+- 3 and 4 done (2026-12-05, `f120a51`): every connection served by hyper's HTTP/1
+  server, all at once inside the stream (no spawned tasks); NOTIFY checked as UDA 1.1
+  4.3.2 (405/400/412, no event); 1 MiB body limit; `subscribe`'s item type unchanged.
+  Six tests with raw requests (one-line XML without a line break, chunked, two events
+  on one connection, an idle connection beside another, refused requests, broken XML);
+  all six fail on the old code.
+- Added (2026-12-05, `be7c97b`): `subscribe_events`, an `Event` with `sid`, `seq`
+  (gaps show lost events) and `variables`; `subscribe` maps to the variables.
+- Candidate 6 (from the user's rule below): `action` with name/value arguments,
+  escaped by a library, instead of a caller-written XML string. Today the caller must
+  escape, e.g. the DIDL-Lite in `SetAVTransportURI`.
 - 1 done (2026-12-05, `8cfe603`): `utils::local_addr_for(url)`, the source address of
   the route (a connected UDP socket, no packet sent); IPv6 too; falls back to the old
   choice. Three loopback tests. clippy warnings unchanged (upstream's own). The relay's own code doesn't wait for upstream: it uses the fork, like the
 engine uses the snapcast-rs fork.
+
+## Libraries before parsers of our own (the user, 2026-12-05)
+
+Hand-written parsers are error-prone: use a library wherever one fits. HTTP: hyper
+(the fork's NOTIFY fix replaced a line reader). XML (`LastChange`, DIDL-Lite, SOAP
+responses): roxmltree, already in `rupnp`; escaping: a library (e.g. `quick-xml`).
+**No SOAP library:** none is alive in Rust (`savon` 0.2, 2020, generates clients
+from WSDL, which UPnP doesn't have), and UPnP's SOAP is one fixed envelope that
+`rupnp` already builds and parses with roxmltree; its weak spot is the unescaped
+argument string (candidate 6 above).
 
 ## Plan
 
