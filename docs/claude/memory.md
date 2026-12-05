@@ -296,6 +296,13 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   attribution over CC0): anyone may implement it, also closed source; other
   implementations are encouraged.
 
+- 2026-12-05 (user): **a standalone DLNA relay in Rust, as a PoC** (`docs/dlna-relay.md`):
+  any renderer as the master, a GStreamer-free crate `crates/dlna-relay`. Measure the
+  inference first (Seek, Stop and Play at the same time are the delicate items); if it
+  isn't good enough, an interface to the master renderer. **Not** inside the Snapcast
+  daemon (it would help only with sessions). Library: `rupnp`; **fixes go into a fork
+  (`aanno/rupnp`, submodule) and are offered upstream**, as with snapcast-rs.
+
 ## Known limitations (open)
 
 Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
@@ -353,7 +360,12 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      gmrender into `snapsrc` (smaller renderer code, for every GStreamer player):
      position and duration queries, one volume per room. Not decided.
    - Before any PR: the forks pushed, and the PoC state tested on the host.
-3. **PipeWire** (`docs/pipewire.md`). **PipeWire's rules for AI agents first**
+3. **The standalone DLNA relay (PoC, `docs/dlna-relay.md`, started 2026-12-05):**
+   1. observe and measure (`dlna-relay observe`, the inference unit-tested);
+   2. follow simply; 3. the gmrender rules ported; 4. decide.
+   Waiting for: the fork `aanno/rupnp` (the user creates it on GitHub), then the
+   submodule `rupnp/` on `aanno/fixes`.
+4. **PipeWire** (`docs/pipewire.md`). **PipeWire's rules for AI agents first**
    (`pipewire/CLAUDE.md`): no AI-written commit messages or MR texts, no
    Co-authored-by trailer, no agent writes to GitLab; placeholder commit subjects only.
    The user still wants the agent's code after answering the design questions.
@@ -371,7 +383,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      own PipeWire node) only if C's delay matters. First step: try A, and C's PipeWire
      side against the C++ snapserver.
    - MPRIS for gmrender: an idea, not planned.
-4. **Not scheduled:** the wander experiment (Open items); finishing `snapsink` (L6,
+5. **Not scheduled:** the wander experiment (Open items); finishing `snapsink` (L6,
    Android build and CI); infrastructure (CI, packaging: distribution packages would
    help the upstream PRs); L11 if a WebSocket audio client must work; a longer F1
    listening session.

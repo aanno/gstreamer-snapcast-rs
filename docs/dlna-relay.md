@@ -1,0 +1,118 @@
+# A standalone DLNA relay in Rust (PoC, started 2026-12-05)
+
+A UPnP control point, not a renderer: it watches one renderer (the **master**) and
+drives others (the **followers**) to play the same thing. Any renderer can be the master:
+a TV, a DLNA speaker, BubbleUPnP's local renderer, an unchanged gmrender. This is option 4
+of `dlna/gmrender-resurrect/README-relay.md` (branch `aanno/relay`), "A standalone relay".
+
+**Status:** a proof of concept, to decide later whether this is the way to go (the user,
+2026-12-05). The gmrender relay (`--relay`, exact, because it sees the commands) stays;
+the two don't exclude each other.
+
+## Why
+
+A relay for every renderer, not only for gmrender. Nothing to upstream into a renderer, no
+renderer changes. We already know what the rules have to do: the gmrender relay has them,
+with 24 unit tests and host tests 26 and 28 behind it.
+
+## The biggest risk: inference
+
+The relay doesn't see the commands a control point sends the master, only what the master
+reports afterwards:
+- **Events** (GENA, `LastChange` of AVTransport): `TransportState`, `AVTransportURI` and
+  its metadata, `NextAVTransportURI`, `CurrentTrackURI`. Every UPnP AV renderer must event
+  these, at most one `LastChange` per 0.2 s.
+- **Polling:** the position isn't evented (by the spec), so `GetPositionInfo`, e.g. once a
+  second while the master plays.
+
+Seen versus deduced:
+
+| What the master did | How the relay learns it | Certainty |
+|---|---|---|
+| a new item | `AVTransportURI` changes | seen |
+| a next item (gapless) | `NextAVTransportURI`, then `CurrentTrackURI` | seen |
+| Play, Pause | `TransportState` | seen, but after the fact |
+| **Stop** | `STOPPED`, and the position wasn't near the end | deduced (the end of a track also shows `STOPPED`) |
+| **Seek** | the position jumped further than the time that passed | deduced, up to one poll interval late; a short seek looks like jitter |
+| **Play on the same item after Stop** | only `PLAYING` | deduced from the relay's memory |
+
+**The delicate items are Seek, Stop and Play at the same time** (the user, 2026-12-05):
+where the master's report is late, ambiguous or merged (Stop then Play of the same item in
+one event window). So the PoC measures before it relays (step 1).
+
+**Fallback if inference isn't good enough** (the user, 2026-12-05): an interface to the
+master renderer, so that a master that knows the relay tells it what it was told. For
+example, the master events the command it carried out (a vendor state variable in
+`LastChange`), or the relay subscribes to a hook in the renderer. gmrender's relay hook
+(`output.h`) is where that would start. Not built; only if step 1 shows the need.
+
+## Not a goal: the relay inside the Snapcast daemon
+
+`README-relay.md` (language section) lists "a path into the daemon" as an advantage of
+Rust: groups from Snapweb, and no inference with a session as the master. **The user
+disagrees (2026-12-05):** that helps only with Snapcast sessions, and the relay is meant for
+all renderers. With a Snapcast session, Pause and Seek go through the session anyway. The
+relay stays a standalone program. Whether it shares code with the daemon later is open.
+
+## Library: `rupnp`, forked where needed
+
+A search (2026-12-05) of crates.io and the web:
+
+| Crate | What | Verdict |
+|---|---|---|
+| [`rupnp`](https://github.com/jakobhellermann/rupnp) 3.0.0 | SSDP discovery (`ssdp-client`), device descriptions, SOAP actions, GENA subscriptions (feature `subscribe`); hyper 1, roxmltree, tokio; MIT/Apache-2.0; about 90,000 recent downloads | **the base** |
+| [`switchy_upnp`](https://docs.rs/switchy_upnp) 0.5 (MoosicBox) | AVTransport and RenderingControl on top of `rupnp`; MPL-2.0 | brings MoosicBox's framework (`switchy_async`, `moosicbox_assert`); read for ideas, don't depend on it |
+| [`upnp-rs`](https://docs.rs/upnp-rs) 0.2 | GENA eventing, control not done; last release 2022 | no |
+| `upnp-client` 0.1 | a client on hyper 0.14, surf, xml-rs | old stack, no |
+| `upnpav2`, `cotton-ssdp`, `igd*` | device side, SSDP only, router port mapping | not a control point |
+
+So there's no real alternative to `rupnp`, as expected. Our workspace already has its
+stack (hyper 1, if-addrs 0.13). Upstream is small but takes outside pull requests (#10,
+#12–#15 merged; last commit 2025-06-30); its `master` equals 3.0.0 in `service.rs`.
+
+**`rupnp`'s subscriptions don't hold up for a relay** (read in 3.0.0's `service.rs`):
+1. **The callback address:** `get_local_addr()` takes the first private IPv4 address of
+   any interface. On a host with Podman, Docker, libvirt or a VPN that is often an address
+   the renderer can't reach, so no event ever arrives. The right one is the local address
+   of the route to the device.
+2. **One listener per subscription,** on a new port each. Fine for one master; a relay with
+   several groups needs one listener, routed by callback path or `SID`.
+3. **The NOTIFY parsing reads lines** until `</e:propertyset>`, skips the HTTP headers and
+   ignores `Content-Length`. XML that doesn't start at the beginning of a line, or ends
+   without a line break, is lost or hangs the connection. `SID` and `SEQ` aren't checked,
+   so a lost event goes unnoticed.
+4. **Connections are served one after another,** and a renderer that keeps one open blocks
+   all later events.
+5. **No renewal of its own:** the example renews after each event, so a quiet master's
+   subscription expires (typically after 300 s or 1800 s).
+6. **No `LastChange` parsing:** the event value is escaped XML of its own, left to the
+   user (that is fine for a general library; the relay parses it).
+
+**The approach (the user, 2026-12-05): fork `rupnp`, fix it there, offer the fixes
+upstream**, as with snapcast-rs: a submodule `rupnp/` (fork `aanno/rupnp`, branch
+`aanno/fixes`), each fix a small PR candidate with tests, its own commits, then a pointer
+bump here. Candidates, in order: 1 (callback address from the route), 3 (parse NOTIFY as
+HTTP, with `SID`/`SEQ`), 4 (concurrent connections), 5 (a renewal helper), 2 (one shared
+listener). The relay's own code doesn't wait for upstream: it uses the fork, like the
+engine uses the snapcast-rs fork.
+
+## Plan
+
+1. **Observe and measure** (`dlna-relay observe <master>`): discover, subscribe, poll,
+   print every event and every deduced command with timestamps; no followers yet. A pure,
+   unit-tested inference module (events and position samples in, commands out). On the
+   host, against several masters, driven by `scripts/upnp-ctl.sh` (so we know what was
+   sent): gmrender, BubbleUPnP's local renderer, a TV or speaker if there is one.
+   Measures: event delay after the command; Seek found or not, by jump size; Stop versus
+   end of track; Stop and Play in quick succession.
+2. **Follow, simply:** `dlna-relay run --master A --follower B …`: the deduced commands to
+   the followers (SetAVTransportURI, Play, Pause, Stop, Seek). Host test with two rooms.
+3. **The rules from gmrender:** port `upnp_relay.c`'s rules and its 24 tests (late join,
+   adopt, realign when more than 2 s off, the item mark, the same item under another host,
+   two relays).
+4. **Decide** with the numbers from step 1 and the host tests: this relay, the gmrender
+   relay, or both; and whether a master interface (above) is needed.
+
+**Where:** a GStreamer-free crate `crates/dlna-relay` in this workspace (a library and a
+binary), without `gst-snapcast-engine`: it needs no Snapcast at all. Its tests run in
+`make check` (the inference and parsing without a network).
