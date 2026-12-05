@@ -9,8 +9,8 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-04 (the gmrender relay built on `aanno/relay`, tested in the
-devcontainer; host test 26 written).
+Last updated: 2026-12-05 (test merge of the relay and the Snapcast PoC on the gmrender
+branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
 
@@ -41,8 +41,12 @@ plain recap.**
    Snapcast host test (`make dlna-build` builds whatever is checked out). Host test
    26 (2026-12-04): all steps passed; 5 found a bug (fixed, `2e33613`), and 8 a
    design flaw: two relays left each other out. Now the later one steps down and
-   follows (`e58cd1d`, the user's expectation); its rerun passed. Test 26 is done. Then merge into `aanno/fixes`
-   with `controls_are_shared()` in `output_gstreamer` (Plan step 1). Ways to offer
+   follows (`e58cd1d`, the user's expectation); its rerun passed. Test 26 is done.
+   **Test merge (2026-12-05, the user's choice):** `aanno/relay` squashed onto
+   `aanno/fixes` as the new branch `aanno/fixes-and-relay` (`c9135ab`), with
+   `controls_are_shared()` in `output_gstreamer` and `README-snapcast.md` "With the
+   relay". `aanno/fixes` itself is unchanged until the host test says go. The
+   submodule is still checked out on `aanno/relay` (pointer uncommitted). Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
 4. **Closed (2026-12-05): "after a Pause, Play doesn't resume"** (the user's run of
@@ -307,10 +311,10 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    relay_target`). Left:
    1. host test 26: passed (2026-12-04). The user worries about the size (about
       2,140 lines in a PR); a smaller first PR, or the standalone relay, is open;
-   2. merge `aanno/relay` into `aanno/fixes`; `output_gstreamer` answers
-      `controls_are_shared()` during a session (Pause and Seek reach every room
-      through the session); update `README-snapcast.md` (its "Before a pull request
-      upstream" item 4); bump the pointer here;
+   2. merge `aanno/relay` into `aanno/fixes`: done as a test merge on
+      `aanno/fixes-and-relay` (2026-12-05, squashed; `output_gstreamer` answers
+      `controls_are_shared()` during a session; `README-snapcast.md` updated; builds,
+      `make check` passes). Left: the host test, then the real merge and the pointer;
    3. a host test with Snapcast sessions: two rooms in sync through the relay;
    4. the upstream PR from `aanno/relay` (after the user's go).
 2. **Upstream:**
