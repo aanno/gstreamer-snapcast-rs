@@ -36,7 +36,7 @@ plain recap.**
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
 3. **The gmrender relay is built (2026-12-04)** on the gmrender branch `aanno/relay`
    (upstream master plus 6 commits, no Snapcast code; `docs/dlna.md`, "Built").
-   **The submodule is checked out on `aanno/relay` now**, and this repo's pointer
+   **The submodule was on `aanno/relay` until 2026-12-05 (now `aanno/fixes-and-relay`, below)**, and this repo's pointer
    shows as modified: don't commit it, and switch back to `aanno/fixes` before any
    Snapcast host test (`make dlna-build` builds whatever is checked out). Host test
    26 (2026-12-04): all steps passed; 5 found a bug (fixed, `2e33613`), and 8 a
@@ -314,12 +314,18 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    2. merge `aanno/relay` into `aanno/fixes`: done as a test merge on
       `aanno/fixes-and-relay` (2026-12-05, squashed; `output_gstreamer` answers
       `controls_are_shared()` during a session; `README-snapcast.md` updated; builds,
-      `make check` passes). Left: the host test, then the real merge and the pointer;
+      `make check` passes; pushed by the user). Left: host test 28
+      (`docs/testing-host.md`), then the real merge and the pointer. Known limit: a
+      follower without `--snapcast-sessions` gets no Pause/Seek while the master
+      plays a session (`README-snapcast.md`, "With the relay");
    3. a host test with Snapcast sessions: two rooms in sync through the relay;
    4. the upstream PR from `aanno/relay` (after the user's go).
 2. **Upstream:**
    - **snapcast-rs:** PRs for the fork commits to `metaneutrons/snapcast-rs`, one per
-     change (14 commits; 5 accepted by 2026-12-02).
+     change (14 commits; 6 of them merged as 5 adapted commits in 0.18.1, the rest
+     listed in `docs/upstream-prs.md`, which tracks all upstream work since
+     2026-12-05). New since 2026-12-03: a contribution licence (CLA v2, Apache-2.0
+     for contributions, sign-offs; affects the Co-Authored-By trailer).
    - **dms and gmrender:** an extension interface first (decision 2026-12-04), then
      small PRs, one idea each, off by default, no Snapcast words in the general parts.
      The steps per fork: their `README-snapcast.md`, "Before a pull request upstream".
@@ -338,8 +344,8 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      release, gmrender's `--gstout-pipewire-titles` stopgap can go.
    - **The `pipewiresink` volume patch** (`volume`/`mute` properties, written
      2026-11-30, branches `pipewiresink-volume`, `pipewiresink-volume-1.6.12` in
-     `pipewire/`): next host test 19, the user's review, then the user's own commit
-     message and MR. It gives rooms on `pipewiresink` one volume too.
+     `pipewire/`): **MR 3224, opened by the user 2026-12-05**. It gives rooms on
+     `pipewiresink` one volume too.
    - **Capturing desktop audio** (section 3, not urgent; the user: move a playback in
      pavucontrol onto a named "Snapcast" output). Promising: A (a null sink plus
      `pipewiresrc ! snapsink`, no code) and C (PipeWire's `module-snapcast-discover`:
