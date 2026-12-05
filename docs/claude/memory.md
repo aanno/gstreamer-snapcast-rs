@@ -80,6 +80,12 @@ plain recap.**
      control point that sets the *same* item on a follower takes the follower out of
      the group, because the URL is compared literally (BubbleUPnP used dms's IPv6
      address, YAACC probably IPv4). Then the master's Pause no longer reaches it.
+   - Second run (11:20–11:23): no hang; again no Seek *while paused*. YAACC split the
+     group again. Fixed in gmrender `12c6b01` (agreed with the user, option 1): URLs
+     that differ only in the host are the same item, and a follower in the group more
+     than 2 s off is sent the master's position (at most twice per item; also pulls back
+     a room seeked by its own control point). 18 unit tests pass. Not yet tested
+     end-to-end: the rerun of test 27 (steps listed there) does that.
    - Also in that log: 16:07:13 `Transition to PAUSE not allowed` (BubbleUPnP sent a
      Pause before any item; harmless).
 5. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender

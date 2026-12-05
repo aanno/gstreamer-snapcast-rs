@@ -1239,6 +1239,26 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         11:12:11).
       - 11:11:40 and 11:11:51: YAACC pauses and resumes room 2. Because room 2 had
         left the group, it stayed independent of BubbleUPnP.
+    - **Second run, 2026-12-05 (11:20–11:23 local): no hang; the Seek was done while
+      playing, not while paused (Pause 11:22:42, Play 11:22:45, Seek 11:22:47).**
+      - Seeks (0:03:39, 0:04:26, 0:02:04), Pause, Play, the end of a track and the
+        next track: room 2 followed each.
+      - 11:21:44: YAACC sent room 2 track 01 again (IPv4 address): room 2 left the
+        group, as in the first run. YAACC stopped it at 11:22:12; it joined again at
+        once, at room 1's position (the first Seek was lost, `71.0 s off`, and the
+        second one took).
+      - 11:20:09–11:20:12: room 1 found room 2 before room 2 had started (an old
+        announcement), dropped it, and found it again. Harmless.
+      - **Changed (gmrender `12c6b01`):** URLs that differ only in the host name the
+        same item, so room 2 stays in the group. A room in the group more than 2 s
+        off room 1's position is sent room 1's position (at most twice per item).
+    - **Rerun with `12c6b01`** (`make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING`):
+      1. BubbleUPnP plays on room 1; then YAACC plays the same track on room 2.
+         Room 1's log: `room 2 plays the master's item, but … s off` and `room 2: to
+         the master's position …`, and no `leaves the group`. Room 2 is back in step
+         within about 5 s.
+      2. BubbleUPnP's Pause and Play then reach both rooms.
+      3. Still open: Pause, then move the slider **while paused**, then Play.
 
 ## Gotchas
 
