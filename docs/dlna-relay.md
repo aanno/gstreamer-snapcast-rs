@@ -112,9 +112,15 @@ listener). lexinda's fork solved 1 by subnet, and only 1.
   the connections); a failed renewal is an error in the stream and ends renewing.
   `subscribe` unchanged. Tests against a fake device (initial event end to end, two
   renewals in 2.5 s for a granted 2 s, 412, `TIMEOUT` forms); five runs green.
-- Candidate 6 (from the user's rule below): `action` with name/value arguments,
-  escaped by a library, instead of a caller-written XML string. Today the caller must
-  escape, e.g. the DIDL-Lite in `SetAVTransportURI`.
+- 6 done (2026-12-05, `209d38b`): `action_with_args(url, action, [(name, value)…])`,
+  values escaped with quick-xml 0.39 (the newest series within MSRV 1.75), names
+  checked as plain XML names. Three tests (escaping read back by an XML parser).
+- 7 done (2026-12-05, `c431cbb`): a failed action returns the device's `UPnPError`
+  (e.g. 701) instead of `HttpErrorCode(500)`; the fault body used to be discarded.
+  Three tests against a fake device.
+- Left: 2 (one shared listener), only for a relay with several masters. The user's
+  limit (2026-12-05): if `rupnp` shows more severe problems, stop and consider Go
+  (`goupnp`) instead.
 - 1 done (2026-12-05, `8cfe603`): `utils::local_addr_for(url)`, the source address of
   the route (a connected UDP socket, no packet sent); IPv6 too; falls back to the old
   choice. Three loopback tests. clippy warnings unchanged (upstream's own). The relay's own code doesn't wait for upstream: it uses the fork, like the
