@@ -7,6 +7,7 @@ members = [
     "crates/gst-plugin-snapsrc",
     "crates/gst-snapcast-daemon",
     "crates/gst-snapcast-session",
+    "crates/dlna-relay",
 ]
 # snapcast-rs is a git submodule with its own Cargo workspace. We consume its
 # crates via path dependencies (see [workspace.dependencies]) but never make
@@ -34,6 +35,13 @@ snapcast-server = { path = "snapcast-rs/crates/snapcast-server", version = "0.18
 snapcast-client = { path = "snapcast-rs/crates/snapcast-client", version = "0.18.0", default-features = false }
 snapcast-proto = { path = "snapcast-rs/crates/snapcast-proto", version = "0.18.0" }
 snapcast-control = { path = "snapcast-rs/crates/snapcast-control", version = "0.18.0" }
+
+# UPnP control point for the DLNA relay (fork, git submodule; fixes offered upstream).
+# Keep `version` in sync with rupnp/Cargo.toml.
+rupnp = { path = "rupnp", version = "3.0.0" }
+# XML trees (the same version as rupnp's, so there is one copy)
+roxmltree = "0.20"
+futures-util = { version = "0.3", default-features = false }
 
 # GStreamer bindings (https://gitlab.freedesktop.org/gstreamer/gstreamer-rs)
 gst = { package = "gstreamer", version = "0.25" }

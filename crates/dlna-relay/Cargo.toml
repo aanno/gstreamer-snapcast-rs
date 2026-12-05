@@ -1,0 +1,21 @@
+[package]
+name = "dlna-relay"
+description = "A UPnP control point that makes DLNA renderers follow a master renderer (PoC, no GStreamer)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+rupnp = { workspace = true, features = ["full_device_spec"] }
+roxmltree = { workspace = true }
+futures-util = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+
+[lints]
+workspace = true
