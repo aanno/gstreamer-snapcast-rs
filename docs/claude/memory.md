@@ -46,7 +46,7 @@ plain recap.**
    `aanno/fixes` as the new branch `aanno/fixes-and-relay` (`c9135ab`), with
    `controls_are_shared()` in `output_gstreamer` and `README-snapcast.md` "With the
    relay". `aanno/fixes` itself is unchanged until the host test says go. The
-   submodule is still checked out on `aanno/relay` (pointer uncommitted). Ways to offer
+   submodule is checked out on `aanno/fixes-and-relay` now (pointer uncommitted). Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
 4. **Closed (2026-12-05): "after a Pause, Play doesn't resume"** (the user's run of
