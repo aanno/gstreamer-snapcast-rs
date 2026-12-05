@@ -19,9 +19,11 @@
 //! Every message is one frame: a type byte, the payload length as `u32` little
 //! endian, then the payload (at most [`MAX_FRAME_LEN`] bytes). Control messages
 //! carry JSON; [`Message::Pcm`] carries the server timestamp as `i64` little endian
-//! followed by the interleaved PCM bytes. The protocol is private to this
-//! repository and versioned ([`PROTOCOL_VERSION`]): sender and daemon must speak
-//! the same version.
+//! followed by the interleaved PCM bytes. The protocol is versioned
+//! ([`PROTOCOL_VERSION`]): sender and daemon must speak the same version. The part
+//! media servers use ([`Hello`], [`OpenSession`], [`SessionOpened`], [`IpcError`])
+//! is a stable contract since version 2, used outside this repository (dms); its
+//! rules for changes are in `docs/shared-server.md`, "Stability".
 //!
 //! # Time
 //!

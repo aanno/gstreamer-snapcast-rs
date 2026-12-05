@@ -283,6 +283,39 @@ sending, the sender connects once more (see "Lifetime").
   reach the sink as the same `EngineError` kinds as in embedded mode, and become the
   same element errors.
 
+### Stability: the media-server part is a contract (2026-12-05)
+
+Media servers outside this repository (dms, for a pull request upstream) talk to the
+daemon. The part they use is **stable since protocol version 2**:
+
+- the socket `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock` and the framing above;
+- `Hello` (1) → `Welcome` (2), then `OpenSession` (9) → `SessionOpened` (10) or
+  `Error` (5), after which the daemon closes the connection;
+- the JSON fields:
+
+  | Frame | Fields |
+  |---|---|
+  | `Hello` | `version` (2), `pid`, `log_id` |
+  | `Welcome` | `version`, `daemon_version` |
+  | `OpenSession` | `stream`, `path` (a file path or a URI), `port`, `control_tcp_port`, `url` (optional) |
+  | `SessionOpened` | `stream`, `pid`, `reused` |
+  | `Error` | `kind` (`StreamTaken`, `StreamNotAdded`, `Bind`, `ServerGone`, `Busy`, `InvalidConfig`, `Version`, `Protocol`, `SessionFailed`), `message` |
+
+**Rules for changes** (the user, 2026-12-05):
+- **New fields are optional.** A reader ignores fields it doesn't know (serde does by
+  default; dms's Go client too), and a new field has a default when it is absent
+  (`#[serde(default)]`, as `url` has).
+- **New frames only for a peer that asks** (as `Listeners`), or as a new first
+  request that an older daemon refuses with `Error` of kind `Protocol` (as
+  `OpenSession` was). Both keep the version.
+- **Incompatible changes raise the version** (`PROTOCOL_VERSION`). Every media
+  server built for the old one then gets `Error` of kind `Version`, so look for a
+  compatible way first.
+- New `Error` kinds: a reader treats an unknown kind as a plain error.
+
+The sender's part (`Acquire`, `Pcm`, …) is used only by this repository's plugins
+and may change with them, under the same version rules.
+
 ## Timing
 
 The engine's time base is `CLOCK_MONOTONIC` in µs (`now_usec`), and that clock is
