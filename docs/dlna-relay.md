@@ -158,6 +158,27 @@ tried on the UPnP Forum's schemas (`avt-event-v2.xsd` for `LastChange`,
   3. **Round trips:** the relay passes the master's DIDL-Lite on and only adds its
      mark; typed structs would drop whatever the schema doesn't know.
 
+- **[rsoap](https://github.com/ouertani/rsoap) 0.4.1** (a SOAP client: `SoapClient`
+  on reqwest/rustls, typed requests and responses with serde/quick-xml, from a WSDL by
+  a derive macro or written by hand; MIT; 2026-10, about 100 recent downloads): tried
+  with `GetPositionInfo` and `GetSystemUpdateID` written by hand, offline and live
+  against dms. **Unusable for UPnP as it is:**
+  1. **It can't read UPnP responses.** It finds the body by searching the text for
+     `<soap:Body>`, `<env:Body>` or `<Body>`; UPnP stacks write `<s:Body>` (the UPnP
+     spec's own examples; libupnp; dms too, tested live: `200 OK`, then "could not find
+     Body tag in SOAP envelope"). A hand-written string parser, the kind the user wants
+     to avoid; `is_soap_fault` likewise searches for strings.
+  2. **Its request isn't UPnP's:** every SOAP 1.1 envelope carries a WS-Addressing
+     `<Action soap:mustUnderstand="true">` header and lacks UDA's required
+     `s:encodingStyle`. dms ignores the header; a strict stack must refuse it
+     (`mustUnderstand`), libupnp untested (the host's gmrender build doesn't run in the
+     container: libupnp 22 vs 17).
+  3. **A second HTTP stack** (reqwest, rustls, anyhow, tokio `full` by default) beside
+     `rupnp`'s hyper; its README states Rust 1.95+, above our MSRV 1.94.1.
+  What it does well: request arguments are serialised by serde/quick-xml, so they
+  are escaped, which is `rupnp`'s weak spot (candidate 6). That idea, not the crate,
+  is worth taking: candidate 6 could serialise the arguments with quick-xml too.
+
 **Recommendation:** read `LastChange` with **roxmltree** (the XML parser, a library):
 every child of `InstanceID` becomes name → `val`, whatever the namespace and whether a
 schema knows it. That is a tree walk of a few lines, not a parser of our own, and it
