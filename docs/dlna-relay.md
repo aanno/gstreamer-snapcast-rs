@@ -179,7 +179,13 @@ tried on the UPnP Forum's schemas (`avt-event-v2.xsd` for `LastChange`,
   are escaped, which is `rupnp`'s weak spot (candidate 6). That idea, not the crate,
   is worth taking: candidate 6 could serialise the arguments with quick-xml too.
 
-**Recommendation:** read `LastChange` with **roxmltree** (the XML parser, a library):
+  Considered (the user, 2026-12-05): namespace support for rsoap (a prefix is only a
+  name for the namespace URI, so `s:Body` = `soap:Body`; a namespace-aware reader,
+  quick-xml's `NsReader`, would fix point 1 in about 50 lines). Not pursued: points
+  2 and 3 would remain, and `rupnp` already matches response elements by local name
+  with roxmltree.
+
+**Decided (the user, 2026-12-05): roxmltree.** Read `LastChange` with **roxmltree** (the XML parser, a library):
 every child of `InstanceID` becomes name → `val`, whatever the namespace and whether a
 schema knows it. That is a tree walk of a few lines, not a parser of our own, and it
 is the tolerance real renderers need. DIDL-Lite likewise: read the few fields needed
