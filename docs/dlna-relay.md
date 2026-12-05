@@ -65,6 +65,8 @@ A search (2026-12-05) of crates.io and the web:
 | [`upnp-rs`](https://docs.rs/upnp-rs) 0.2 | GENA eventing, control not done; last release 2022 | no |
 | `upnp-client` 0.1 | a client on hyper 0.14, surf, xml-rs | old stack, no |
 | `upnpav2`, `cotton-ssdp`, `igd*` | device side, SSDP only, router port mapping | not a control point |
+| [`lexinda/rupnp`](https://github.com/lexinda/rupnp) (a fork, 27 commits, Oct 2026, docs in Chinese) | a casting application on top of `rupnp`: AVTransport and DIDL modules, a `CastGroup` (one URL to several devices, no sync rules), MP4/MP3 tools around ffmpeg, `anyhow`, HTTP timeouts, relative service URLs resolved against the base URL, `subscribe_with_callback` (an explicit callback address) and a callback address chosen by subnet | not a base (far from upstream, an application more than a library); read for ideas, e.g. the base-URL fix and timeouts |
+| [`ssdp-client`](https://github.com/jakobhellermann/ssdp-client) 2.1 (same author, `rupnp`'s discovery) | M-SEARCH only, despite its description: no listener for `ssdp:alive` / `ssdp:byebye`; binds to the interface of the route to 8.8.8.8, so it searches only the default route's network; checks for 2024 bytes read with a 2048-byte buffer | enough for the PoC (search again periodically). Later candidates for a fork: listening to alive/byebye (would show a renderer restart at once, the case of host test 28), searching on every interface |
 
 So there's no real alternative to `rupnp`, as expected. Our workspace already has its
 stack (hyper 1, if-addrs 0.13). Upstream is small but takes outside pull requests (#10,
@@ -93,7 +95,13 @@ upstream**, as with snapcast-rs: a submodule `rupnp/` (fork `aanno/rupnp`, branc
 `aanno/fixes`), each fix a small PR candidate with tests, its own commits, then a pointer
 bump here. Candidates, in order: 1 (callback address from the route), 3 (parse NOTIFY as
 HTTP, with `SID`/`SEQ`), 4 (concurrent connections), 5 (a renewal helper), 2 (one shared
-listener). The relay's own code doesn't wait for upstream: it uses the fork, like the
+listener). lexinda's fork solved 1 by subnet, and only 1.
+
+**Fork state** (submodule `rupnp/`, branch `aanno/fixes` on upstream `main` 3.0.0,
+`98204f1`; MSRV 1.75, edition 2018, conventional commits; excluded from our workspace):
+- 1 done (2026-12-05, `8cfe603`): `utils::local_addr_for(url)`, the source address of
+  the route (a connected UDP socket, no packet sent); IPv6 too; falls back to the old
+  choice. Three loopback tests. clippy warnings unchanged (upstream's own). The relay's own code doesn't wait for upstream: it uses the fork, like the
 engine uses the snapcast-rs fork.
 
 ## Plan

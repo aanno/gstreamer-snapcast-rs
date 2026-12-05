@@ -10,8 +10,9 @@ members = [
 ]
 # snapcast-rs is a git submodule with its own Cargo workspace. We consume its
 # crates via path dependencies (see [workspace.dependencies]) but never make
-# them members of this workspace.
-exclude = ["snapcast-rs"]
+# them members of this workspace. The same holds for rupnp (fork, git submodule,
+# used by the DLNA relay).
+exclude = ["snapcast-rs", "rupnp"]
 
 [workspace.package]
 version = "0.1.0"
