@@ -1135,6 +1135,94 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       `room 2 … relays too, but started later: it stops relaying, and follows
       this renderer`, 16:01:28) and joined room 1 (16:01:45). **Test 26 passed.**
 
+27. **Play after Pause and a Seek while paused** (2026-12-05; `docs/claude/memory.md`,
+    "Play after Pause and Seek doesn't resume"). In test 26's last run, BubbleUPnP
+    paused room 1 and moved the slider while paused; both rooms went to 0:03:25. Then
+    Play did nothing, and room 1's log had no trace of it. A paused gmrender logs
+    nothing, and gmrender doesn't log incoming requests by default. So the log can't
+    tell "Play never arrived" from "room 1 hangs". This test tells them apart.
+    - **What is known:** in the devcontainer (2026-12-05: `file://` URL,
+      `fakesink`, no BubbleUPnP) the sequence works with the relay: Play resumes
+      on both rooms. So the cause lies in what only the host has: HTTP from dms,
+      `pulsesink`/`pipewiresink`, or BubbleUPnP.
+    - **Setup:**
+      1. gmrender on branch `aanno/relay`. Build it with request logging (no host
+         test running):
+
+         ```sh
+         make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING
+         ```
+
+         Every request is now logged with its XML: `Action 'Play'; Request: …`
+         when it starts, `Action 'Play' OK` when it is done. The logs grow fast
+         (BubbleUPnP asks for the position every second).
+      2. dms, room 1 (with `--relay`) and room 2 (plain), as in test 26, with the
+         `scripts/test-term*.sh` scripts (logs `target/dlna-logs/room1.log`,
+         `room2.log`).
+      3. A fifth terminal, at the repository root, with the rooms' addresses, as
+         gmrender logs them at startup:
+
+         ```sh
+         ROOM1=$(grep -o 'Registered IPv4 [0-9.:]*' target/dlna-logs/room1.log | tail -1 | cut -d' ' -f3)
+         ROOM2=$(grep -o 'Registered IPv4 [0-9.:]*' target/dlna-logs/room2.log | tail -1 | cut -d' ' -f3)
+         C=scripts/upnp-ctl.sh
+         $C "$ROOM1" state; $C "$ROOM2" state     # each prints e.g. "NO_MEDIA_PRESENT (12 ms)"
+         ```
+
+         `scripts/upnp-ctl.sh` sends one request, as a control point would, and
+         waits at most 5 s (`TIMEOUT=…`). `NO ANSWER within 5 s: the renderer hangs`
+         means just that. `scripts/upnp-ctl.sh` alone lists the actions.
+    1. **With BubbleUPnP, as before:** play an album on room 1, Pause, move the
+       slider while paused, then Play. If it resumes, repeat a few times (also: two
+       slider moves while paused). If it doesn't:
+       - `$C "$ROOM1" state`:
+         - an answer (`PAUSED_PLAYBACK`): room 1 is fine.
+         - `NO ANSWER`: room 1 hangs. Go to step 4 now, before anything else.
+       - `grep -n "Action 'Play'" target/dlna-logs/room1.log | tail -3`:
+         - no line after the Seek: Play didn't come in. Either BubbleUPnP didn't
+           send it, or it waits for a lock that a hung request holds (then the
+           `state` above found no answer either).
+         - `Action 'Play'; Request` without a matching `Action 'Play' OK`: Play
+           hangs inside gmrender: step 4.
+       - Is the last `Action 'Seek'` followed by `Action 'Seek' OK`? If not, the
+         Seek hangs, not the Play.
+    2. **Without BubbleUPnP**, the same steps by script. Take the URL of the item
+       room 1 played last (any long track; the Seek target must lie inside it):
+
+       ```sh
+       URL=$(grep -o 'CurrentTrackURI: http[^ ]*' target/dlna-logs/room1.log | tail -1 | cut -d' ' -f2)
+       $C "$ROOM1" uri "$URL"; $C "$ROOM1" play; sleep 10
+       $C "$ROOM1" pause;  $C "$ROOM1" state          # PAUSED_PLAYBACK
+       $C "$ROOM1" seek 0:03:25; $C "$ROOM1" state    # PAUSED_PLAYBACK
+       sleep 5
+       $C "$ROOM1" play;   $C "$ROOM1" state          # PLAYING
+       sleep 3; $C "$ROOM1" pos; $C "$ROOM2" pos      # both a little after 0:03:25
+       ```
+
+       Each line prints `OK` (or the state or position) and the time it took.
+       Expected: no `NO ANSWER`, both rooms play on after 0:03:25.
+    3. **Without the relay:** restart room 1 without `--relay` (room 2 then
+       doesn't follow, which is expected), and run step 2 again on room 1 alone.
+       It hangs only with the relay: the relay's bug. It hangs here too: upstream
+       gmrender or GStreamer.
+    4. **If a renderer hangs: stack traces.** While it hangs (no Ctrl-C before),
+       once `sudo dnf install gdb`, then:
+
+       ```sh
+       for p in $(pgrep -x gmediarender); do
+         echo "=== $p: $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-80)"
+         sudo gdb -p "$p" -batch -ex 'thread apply all bt' 2>&1
+       done > target/dlna-logs/gmr-stacks.txt
+       ```
+
+       `sudo`, because Fedora lets only root attach to a process it didn't start.
+       gmrender's own frames have names and lines (the build has `-g`). If gdb
+       offers to download debug info for GLib or GStreamer, say yes. The file
+       shows which thread waits on which lock, and who holds it.
+    - **Afterwards:** `make dlna-build` without `GMR_CPPFLAGS` builds gmrender
+      without request logging again. Copy the logs (and `gmr-stacks.txt`) aside
+      first.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

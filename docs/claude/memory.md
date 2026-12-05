@@ -57,20 +57,24 @@ plain recap.**
        nothing more).
    - So either BubbleUPnP never sent Play, or room 1's Play handler hung. The log
      can't tell which.
-   - Suspects, to check first:
-     1. a deadlock in room 1: the transport calls the relay's observer and its
-        variable listener with its own lock held, and the relay takes its mutex
-        there. Look for a path where the relay holds its mutex and calls back into
-        the transport or output, or a Seek while paused that blocks
-        `output_gstreamer`;
-     2. upstream gmrender without `--relay`: does Pause, Seek, Play resume? That
-        tells whether the relay is to blame at all.
-   - How:
-     - reproduce in the devcontainer with SOAP (Pause, Seek while paused, Play;
-       `relay-e2e/soap.sh` in the scratchpad is gone after a reboot: it posts to
-       `http://192.168.10.139:PORT/upnp/control/rendertransport1`);
-     - with and without `--relay`;
-     - if it hangs, `gdb -p` or `eu-stack` for the threads.
+   - Checked 2026-12-05:
+     - Code: locks are always taken in one order (transport lock, then the relay's
+       mutex). The relay never takes the transport lock, and never calls the output,
+       while holding its mutex. No deadlock found by reading.
+     - Room 2's log (no followers) stops at the same Seek in the same way, so it
+       looks alike in both rooms. Not a sign of a hang:
+       `RelativeTimePosition` is never sent in `LastChange` (ignored in
+       `upnp_transport.c`), so no `LastChange` after it is normal.
+     - Devcontainer (`file://`, `fakesink`, two rooms, room 1 `--relay`): Pause,
+       Seek while paused, Play resumes on both. Not reproduced.
+     - gmrender logs a request only after taking the transport lock
+       (`upnp_device.c`), and only when built with `-DENABLE_ACTION_LOGGING`.
+   - Next: **host test 27** (`docs/testing-host.md`): built with
+     `make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING`, BubbleUPnP and then
+     `scripts/upnp-ctl.sh` (one SOAP request with a 5 s timeout), with and without
+     `--relay`, and `gdb` stack traces if a renderer hangs.
+   - If it is a lock problem in the transport: call the observers after
+     `service_unlock()` (copy the arguments first).
    - Also in that log: 16:07:13 `Transition to PAUSE not allowed` (BubbleUPnP sent a
      Pause before any item; harmless).
 5. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender

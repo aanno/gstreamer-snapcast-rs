@@ -151,6 +151,9 @@ test-mdns:
 ## feeder (gst-snapcast-session), into target/dlna.
 ## Needs Go, libupnp (Debian libupnp-dev, Fedora libupnp-devel), autotools and the
 ## GStreamer development files.
+## GMR_CPPFLAGS: extra preprocessor flags for gmrender, e.g.
+##   make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING   (log every UPnP request)
+## A plain `make dlna-build` builds without them again.
 DLNA_DIR := $(CURDIR)/target/dlna
 dlna-build:
 	cd dlna/dms && go build -o $(DLNA_DIR)/dms .
@@ -161,15 +164,20 @@ dlna-build:
 	# src/.deps). target/ is shared by the devcontainer (/workspaces/...) and the host
 	# (another path), so a tree configured for the other checkout is wiped, not reused:
 	# reconfiguring alone kept the old .deps ("No rule to make target .../main.c").
+	# GMR_CPPFLAGS (e.g. -DENABLE_ACTION_LOGGING: log every UPnP request) is kept in a
+	# stamp file; a change wipes the tree as well, so every file is built with the flags.
 	@grep -qF -- "srcdir='$(CURDIR)/dlna/gmrender-resurrect'" $(DLNA_DIR)/gmrender-build/config.status 2>/dev/null && \
-		grep -qF -- '--prefix=$(DLNA_DIR)/gmrender' $(DLNA_DIR)/gmrender-build/config.status || \
+		grep -qF -- '--prefix=$(DLNA_DIR)/gmrender' $(DLNA_DIR)/gmrender-build/config.status && \
+		test "$$(cat $(DLNA_DIR)/gmrender-build/.gmr-cppflags 2>/dev/null)" = "$(GMR_CPPFLAGS)" || \
 		{ echo "gmrender: configuring $(DLNA_DIR)/gmrender-build afresh"; rm -rf $(DLNA_DIR)/gmrender-build; }
 	install -d $(DLNA_DIR)/gmrender-build
+	printf '%s\n' "$(GMR_CPPFLAGS)" > $(DLNA_DIR)/gmrender-build/.gmr-cppflags
 	# Installed into target/dlna/gmrender (not run from the build tree): gmrender serves
 	# its icons from <prefix>/share, and control points may skip a renderer whose icons fail.
 	cd $(DLNA_DIR)/gmrender-build && \
 		{ test -f config.status || \
-		  $(CURDIR)/dlna/gmrender-resurrect/configure --prefix=$(DLNA_DIR)/gmrender; } && \
+		  $(CURDIR)/dlna/gmrender-resurrect/configure --prefix=$(DLNA_DIR)/gmrender \
+		    $(if $(GMR_CPPFLAGS),CPPFLAGS="$(GMR_CPPFLAGS)"); } && \
 		$(MAKE) && $(MAKE) install
 	ln -sf gmrender/bin/gmediarender $(DLNA_DIR)/gmediarender
 	# dms's session feeder (-snapcastFeeder): plays an item into a Snapcast stream.
