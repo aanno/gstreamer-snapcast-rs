@@ -1,7 +1,9 @@
 # Draft: PR to anacrolix/dms, "Add representations: other forms of an item, chosen by content negotiation"
 
 The first PR to dms, from the branch `aanno/representation` (one commit, `e13cc83`, on
-upstream's master at v1.9.1, `9472fa7`). Not posted yet. State and outcome:
+upstream's master at v1.9.1, `9472fa7`). **Posted as PR #205 on 2026-12-05**
+(https://github.com/anacrolix/dms/pull/205): the description is the commit message,
+and the text below is the first comment. State and outcome:
 `docs/upstream-prs.md`. Follows issue #199, where the maintainer was open to a direct
 integration and liked a pluggable backend.
 

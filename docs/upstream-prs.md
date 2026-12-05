@@ -18,6 +18,7 @@ commits).
 | PipeWire | MR 3210, `pipewiresink` tags | merged 2026-12-02 | in `master`, not in a release yet |
 | PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | in review; a question answered |
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
+| dms | PR #205, representations (content negotiation, no Snapcast code) | open since 2026-12-05 | awaiting review; CI not run yet |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
 | pwvucontrol | issue #125, the wrong output shown | open since 2026-11-30 | no answer yet |
@@ -198,9 +199,10 @@ Our fork: `aanno/dms`, branch `aanno/fixes` (the submodule `dlna/dms`).
 - **Next:** the `Representation` interface with the negotiation first, then small PRs
   (dms's `README-snapcast.md`, "Before a pull request upstream").
 
-### PR candidate: representations (2026-12-05, not posted)
+### PR #205: "Add representations: other forms of an item, chosen by content negotiation" (2026-12-05, open)
 
-Branch `aanno/representation` (not pushed), one commit (`e13cc83`) on upstream's
+<https://github.com/anacrolix/dms/pull/205>, from the branch `aanno/representation`
+(pushed by the user), one commit (`e13cc83`) on upstream's
 master at v1.9.1 (`9472fa7`), without a Snapcast word.
 - **What:** `Server.Representations`: other forms of an item (e.g. a stream URL an
   external tool opens), which a renderer asks for by naming their MIME type in the
@@ -211,10 +213,12 @@ master at v1.9.1 (`9472fa7`), without a Snapcast word.
 - **Left out on purpose:** the Snapcast representation (the next PR, if upstream
   takes this one) and `-snapcastFeeder` (the user, 2026-12-05). The daemon protocol
   it will use is stable since 2026-12-05 (`docs/shared-server.md`, "Stability").
-- **PR text:** `docs/upstream/dms-pr-representations.md`. It makes clear that the PoC
+- **PR text:** `docs/upstream/dms-pr-representations.md`, posted as the first comment
+  (the PR description is the commit message). It makes clear that the PoC
   works without GStreamer in dms, that dms's part stays lean (the daemon does the
   work), and that a developer installs everything per user with `make install`.
-- **State:** waiting for the user's review and push.
+- **State:** open, no review yet. No CI checks have run so far (as of 2026-12-05);
+  upstream's workflow may need the maintainer's approval for a first-time contributor.
 
 ## gmrender-resurrect (`hzeller/gmrender-resurrect`)
 

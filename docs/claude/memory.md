@@ -345,10 +345,10 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      `Representation` interface with the negotiation; the Snapcast parts only if
      upstream wants them. **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
-     built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1, not
-     pushed; `docs/upstream-prs.md`); `-snapcastFeeder` stays out (the user). Next
-     for dms: the user reviews and pushes it; the Snapcast representation as a
-     package of its own follows on top, after upstream's answer. The dms maintainer is interested; no answer from
+     built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and
+     **posted as dms PR #205** (2026-12-05; `docs/upstream-prs.md`); `-snapcastFeeder`
+     stays out (the user). Next for dms: wait for the review; the Snapcast
+     representation as a package of its own follows on top, after upstream's answer. The dms maintainer is interested; no answer from
      gmrender-resurrect yet (both contacted by 2026-12-02). Candidates to move from
      gmrender into `snapsrc` (smaller renderer code, for every GStreamer player):
      position and duration queries, one volume per room. Not decided.
