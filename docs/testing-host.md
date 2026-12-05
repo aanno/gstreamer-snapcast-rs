@@ -1391,6 +1391,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       - 5: 36 `SetVolume` requests on room 1, none on room 2: the volume stays per
         room. Room 2 (`pipewiresink` without the volume patch) logs `Session
         volume: applied by snapsrc`, as expected.
+    - **Steps 6 and 7 (13:44–13:47, logs lost: the scripts' `tee` overwrote them at
+      the next restart; they append now): passed, by the user's account.**
+    - **A restart of room 1, the master (13:58–14:01, logs appended): a design gap.**
+      - Before: both rooms in session `dms-80486db3d92f` (track 07), in sync.
+      - 14:00:3x: room 1 quit (Ctrl-C). Room 2 played on in the session (nothing
+        stopped it).
+      - 14:00:37: room 1 restarted and found room 2 at once. BubbleUPnP sent it
+        track **08** (14:00:39).
+      - The relay: `room 2 is busy (PLAYING), left alone` (14:00:39, and again for
+        track 09 at 14:00:53). The new process doesn't know that it sent room 2 its
+        item, so it takes room 2's music for room 2's own. **So the rooms played
+        different tracks** (not in sync), and room 1's Pause (14:00:42) paused only
+        room 1 (the user: "problems to pause"). Room 2 would have rejoined only once
+        its own track ended.
+      - The fix agreed on earlier (a follower that plays the master's item counts as
+        in the group) wouldn't have helped: room 1 came back with another track.
+    - **Also seen: a Stop/Play loop on track 07 (13:59:43–14:00:02).** BubbleUPnP sent
+      Stop about 2 s after each Play, then the same track again 2 s later, five
+      times, until a Pause at 14:00:02. URIs and states were as sent. Each Stop took
+      the rooms out of the session, but the session played on, so each Play rejoined
+      it further on (0:00:01, 0:00:04, 0:00:09, 0:00:13, 0:00:17). Cause open:
+      BubbleUPnP's Pause button turned into Stop, or something else.
 
 ## Gotchas
 
