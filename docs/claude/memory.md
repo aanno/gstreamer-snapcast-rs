@@ -36,17 +36,20 @@ plain recap.**
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
 3. **The gmrender relay is built (2026-12-04)** on the gmrender branch `aanno/relay`
    (upstream master plus 6 commits, no Snapcast code; `docs/dlna.md`, "Built").
-   **The submodule was on `aanno/relay` until 2026-12-05 (now `aanno/fixes-and-relay`, below)**, and this repo's pointer
-   shows as modified: don't commit it, and switch back to `aanno/fixes` before any
-   Snapcast host test (`make dlna-build` builds whatever is checked out). Host test
+   `make dlna-build` builds whatever is checked out in the submodule. Host test
    26 (2026-12-04): all steps passed; 5 found a bug (fixed, `2e33613`), and 8 a
    design flaw: two relays left each other out. Now the later one steps down and
    follows (`e58cd1d`, the user's expectation); its rerun passed. Test 26 is done.
-   **Test merge (2026-12-05, the user's choice):** `aanno/relay` squashed onto
-   `aanno/fixes` as the new branch `aanno/fixes-and-relay` (`c9135ab`), with
+   **Branches (decision 2026-12-05, the user):** `aanno/fixes` (Snapcast) and
+   `aanno/relay` (the relay, no Snapcast code) are the development branches; every
+   fix goes to one of them. `aanno/fixes-and-relay` is a test branch only, made
+   again by a squash merge of `aanno/relay` into `aanno/fixes` whenever a side
+   changes, never developed on, force-pushed by the user. The integration lives on
+   `aanno/fixes`: the relay's hook commit (cherry-picked, `bdfa380`),
    `controls_are_shared()` in `output_gstreamer` and `README-snapcast.md` "With the
-   relay". `aanno/fixes` itself is unchanged until the host test says go. The
-   submodule is checked out on `aanno/fixes-and-relay` now (pointer uncommitted). Ways to offer
+   relay" (`797ae89`), whose "Branches" has the recipe and the conflicts. Test branch
+   now `e86caf7` (same code as the `fb11dba` host test 28 ran). The submodule is
+   checked out on it; this repo's pointer is uncommitted. Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
 4. **Closed (2026-12-05): "after a Pause, Play doesn't resume"** (the user's run of
@@ -311,7 +314,8 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    relay_target`). Left:
    1. host test 26: passed (2026-12-04). The user worries about the size (about
       2,140 lines in a PR); a smaller first PR, or the standalone relay, is open;
-   2. merge `aanno/relay` into `aanno/fixes`: done as a test merge on
+   2. merge `aanno/relay` into `aanno/fixes`: replaced by the branch rule above
+      (2026-12-05). Done as a test merge on
       `aanno/fixes-and-relay` (2026-12-05, squashed; `output_gstreamer` answers
       `controls_are_shared()` during a session; `README-snapcast.md` updated; builds,
       `make check` passes; pushed by the user). Left: host test 28
