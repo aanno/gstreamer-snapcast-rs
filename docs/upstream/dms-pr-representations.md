@@ -69,9 +69,17 @@ Every other request gets the media, as before.
 ### Where this is going: Snapcast sessions, without GStreamer in dms
 
 There is a working proof of concept: two rooms play in sync, controlled from
-BubbleUPnP, with dms offering each audio item as a Snapcast session. It runs on my
-fork (`aanno/dms`, branch `aanno/fixes`, `README-snapcast.md`) and is tested on a
-real host with two renderers.
+BubbleUPnP, with dms offering each audio item as a Snapcast session. It is tested on
+a real host with two renderers.
+
+**Which branch holds what**, in my fork `aanno/dms`:
+- **`aanno/representation`, this PR:** your master at v1.9.1 plus one commit, the
+  general hook only. No Snapcast code, no docs of the PoC.
+- **`aanno/fixes`, the proof of concept:** an older master plus the Snapcast parts
+  (the negotiation written for Snapcast only, the daemon client, the flags) and their
+  documentation, `README-snapcast.md`. That's where to look to see it work. It isn't
+  meant for merging as it is: a later PR would rebuild the Snapcast part on top of
+  this hook.
 
 **dms needs no GStreamer for it, and no cgo.** It stays pure Go. The heavy lifting
 is in a separate project, [gstreamer-snapcast-rs](https://github.com/aanno/gstreamer-snapcast-rs)
@@ -90,13 +98,13 @@ The protocol between renderer and media server is public too, under CC BY 4.0
 ([docs/dlna-snapcast-protocol.md](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna-snapcast-protocol.md)),
 so anyone can implement either side.
 
-So dms's part stays small. In the fork, the Snapcast representation is about 400
+So dms's part stays small. On `aanno/fixes`, the Snapcast part is about 400
 lines plus tests:
 - the session URI templates;
 - the socket client;
 - a flag `-snapcastStream`.
 
-The fork also has an optional feeder that runs a helper per item itself. I would
+`aanno/fixes` also has an optional feeder that runs a helper per item itself. I would
 leave it out, so there is one way to do it. Without the daemon installed, dms simply
 serves the media.
 
@@ -116,12 +124,14 @@ make install    # ~/.local/bin and ~/.local/share/gstreamer-1.0/plugins
   (also per user; `--system` for a system install).
 - **Starting the daemon:** dms starts it on the first request; it is found on `PATH`,
   or through `GST_SNAPCAST_DAEMON`.
-- **The renderer:** a renderer that asks for sessions is in my gmrender-resurrect
-  fork (same repository, `dlna/gmrender-resurrect`).
+- **The renderer:** a renderer that asks for sessions is my gmrender-resurrect fork,
+  a submodule of gstreamer-snapcast-rs (`dlna/gmrender-resurrect`).
+- **dms:** the PoC branch `aanno/fixes` (this PR's branch alone has no Snapcast
+  part yet).
 
 How to set it up, dms's flags included:
-[README-snapcast.md](https://github.com/aanno/dms/blob/aanno/fixes/README-snapcast.md)
-in my dms fork. The design is in
+[README-snapcast.md on `aanno/fixes`](https://github.com/aanno/dms/blob/aanno/fixes/README-snapcast.md).
+The design is in
 [docs/dlna.md](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna.md).
 
 ### Verification
