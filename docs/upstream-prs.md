@@ -211,6 +211,9 @@ master at v1.9.1 (`9472fa7`), without a Snapcast word.
 - **Left out on purpose:** the Snapcast representation (the next PR, if upstream
   takes this one) and `-snapcastFeeder` (the user, 2026-12-05). The daemon protocol
   it will use is stable since 2026-12-05 (`docs/shared-server.md`, "Stability").
+- **PR text:** `docs/upstream/dms-pr-representations.md`. It makes clear that the PoC
+  works without GStreamer in dms, that dms's part stays lean (the daemon does the
+  work), and that a developer installs everything per user with `make install`.
 - **State:** waiting for the user's review and push.
 
 ## gmrender-resurrect (`hzeller/gmrender-resurrect`)
