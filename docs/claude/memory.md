@@ -86,6 +86,10 @@ plain recap.**
      than 2 s off is sent the master's position (at most twice per item; also pulls back
      a room seeked by its own control point). 18 unit tests pass. Not yet tested
      end-to-end: the rerun of test 27 (steps listed there) does that.
+   - Third run (11:32–11:36, `12c6b01`): passed as the user expected, no hang. The
+     same-item path wasn't exercised (YAACC played another track: leaving was right).
+     Still no Seek while paused in any run; the 2026-12-04 hang is not reproduced.
+     Left: one scripted Seek while paused (test 27 step 2), then close the item.
    - Also in that log: 16:07:13 `Transition to PAUSE not allowed` (BubbleUPnP sent a
      Pause before any item; harmless).
 5. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender

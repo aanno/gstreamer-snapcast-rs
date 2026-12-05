@@ -1259,6 +1259,24 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          within about 5 s.
       2. BubbleUPnP's Pause and Play then reach both rooms.
       3. Still open: Pause, then move the slider **while paused**, then Play.
+    - **Third run, 2026-12-05 (11:32–11:36 local; gmrender `12c6b01`): passed, as the
+      user expected; no hang.**
+      - Room 2 followed every Pause, Play and Seek (five Seeks), and two track
+        changes.
+      - 11:35:26: YAACC played *another* track on room 2 (04 while room 1 played
+        03): room 2 left the group, correctly. After YAACC's Stop (11:35:49) it joined
+        at once, at room 1's position (first Seek lost, the second took), and
+        followed the next Pause.
+      - Not exercised: the same track from YAACC (`plays the master's item, but …
+        s off` doesn't appear; BubbleUPnP used dms's IPv4 address this time). The
+        unit test covers it.
+      - Again no Seek **while paused**: every Seek came after the Play (e.g. Play
+        11:34:19, Seek 11:34:20). Over three runs the 2026-12-04 hang didn't come
+        back.
+      - 11:33:28–33: `Can't read the description http://127.0.0.1:58645/…` (also
+        10.0.0.2, 10.184.152.6): another UPnP device on the host announced
+        addresses that don't answer. Harmless; the relay tries it again on its next
+        announcement.
 
 ## Gotchas
 
