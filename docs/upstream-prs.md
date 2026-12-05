@@ -16,7 +16,7 @@ commits).
 | snapcast-rs | issue #98, design: the control API as a library crate | open since 2026-12-05 | no answer yet |
 | snapcast-rs | issue #99, design: streams added and removed at runtime | open since 2026-12-05 | no answer yet |
 | PipeWire | MR 3210, `pipewiresink` tags | merged 2026-12-02 | in `master`, not in a release yet |
-| PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | no comments yet |
+| PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | in review; a question answered |
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
@@ -177,7 +177,10 @@ agents apply:**
 - **Open point, raised in the description:** the detection of the sink's own changes
   coming back through `control_info` (the echo). The user would fall back to no
   detection if reviewers object.
-- **State:** open, no comments yet.
+- **State:** open, in review. pobrn asked (2026-12-05) whether the `stream_open`
+  flag is needed, since `pwstream` is non-NULL only between open and close. The user
+  answered: the flag guards `core`, which `gst_pipewire_stream_close` releases after
+  the loop unlock, so without it a concurrent READY→NULL goes wrong.
 
 ## dms (`anacrolix/dms`)
 
@@ -194,6 +197,21 @@ Our fork: `aanno/dms`, branch `aanno/fixes` (the submodule `dlna/dms`).
   backend for choosing between GStreamer, ffmpeg and others.
 - **Next:** the `Representation` interface with the negotiation first, then small PRs
   (dms's `README-snapcast.md`, "Before a pull request upstream").
+
+### PR candidate: representations (2026-12-05, not posted)
+
+Branch `aanno/representation` (not pushed), one commit (`e13cc83`) on upstream's
+master at v1.9.1 (`9472fa7`), without a Snapcast word.
+- **What:** `Server.Representations`: other forms of an item (e.g. a stream URL an
+  external tool opens), which a renderer asks for by naming their MIME type in the
+  `Accept` header of its `/res` request. Explicit types only, highest q first,
+  fallback to the media; `Vary: Accept`; only regular files under the media root.
+- **Tests:** seven, with a fake representation; `go test -race ./...` and `go vet`
+  pass. A CHANGELOG entry under Unreleased.
+- **Left out on purpose:** the Snapcast representation (the next PR, if upstream
+  takes this one) and `-snapcastFeeder` (the user, 2026-12-05). The daemon protocol
+  it will use is stable since 2026-12-05 (`docs/shared-server.md`, "Stability").
+- **State:** waiting for the user's review and push.
 
 ## gmrender-resurrect (`hzeller/gmrender-resurrect`)
 

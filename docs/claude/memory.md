@@ -343,7 +343,12 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      The steps per fork: their `README-snapcast.md`, "Before a pull request upstream".
      Order: the gmrender relay; the gmrender output → UPnP hooks; dms's
      `Representation` interface with the negotiation; the Snapcast parts only if
-     upstream wants them. The dms maintainer is interested; no answer from
+     upstream wants them. **2026-12-05:** the daemon protocol's media-server part is
+     declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
+     built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1, not
+     pushed; `docs/upstream-prs.md`); `-snapcastFeeder` stays out (the user). Next
+     for dms: the user reviews and pushes it; the Snapcast representation as a
+     package of its own follows on top, after upstream's answer. The dms maintainer is interested; no answer from
      gmrender-resurrect yet (both contacted by 2026-12-02). Candidates to move from
      gmrender into `snapsrc` (smaller renderer code, for every GStreamer player):
      position and duration queries, one volume per room. Not decided.
@@ -357,7 +362,8 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    - **The `pipewiresink` volume patch** (`volume`/`mute` properties, written
      2026-11-30, branches `pipewiresink-volume`, `pipewiresink-volume-1.6.12` in
      `pipewire/`): **MR 3224, opened by the user 2026-12-05**. It gives rooms on
-     `pipewiresink` one volume too.
+     `pipewiresink` one volume too. In review: the user answered pobrn's question on
+     the `stream_open` flag (it guards `core`; 2026-12-05).
    - **Capturing desktop audio** (section 3, not urgent; the user: move a playback in
      pavucontrol onto a named "Snapcast" output). Promising: A (a null sink plus
      `pipewiresrc ! snapsink`, no code) and C (PipeWire's `module-snapcast-discover`:
