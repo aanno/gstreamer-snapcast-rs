@@ -315,7 +315,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       `aanno/fixes-and-relay` (2026-12-05, squashed; `output_gstreamer` answers
       `controls_are_shared()` during a session; `README-snapcast.md` updated; builds,
       `make check` passes; pushed by the user). Left: host test 28
-      (`docs/testing-host.md`; steps 1–7 and 9 passed, 8 open), then the real merge
+      (`docs/testing-host.md`; passed 2026-12-05, all nine steps), then the real merge
       and the pointer. 2026-12-05: a restarted master took its followers for busy
       (rooms on different tracks); fixed by marking the items the relay sends
       (`<desc>` with its UDN; fallback: the same item), the user's choice. On

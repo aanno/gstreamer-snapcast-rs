@@ -1440,7 +1440,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       (it moved on in its queue by itself, as at 14:00:39 before). Room 1's relay:
       `room 2 plays what this relay sent it: it stays in the group`; both rooms
       played track 04 in one session, and Seek (14:29:18) and Pause (14:29:23)
-      reached both through it. Steps 1–7 and 9 passed; 8 is open.
+      reached both through it.
+    - **Step 8, 2026-12-05 (14:34–14:36 local): as expected, the known limit.** Room
+      2 without `--snapcast-sessions` got the plain file (`Set uri to 'http://…01…'`)
+      while room 1 played the session. Room 1's Pauses (14:35:05, 14:35:47) and Seek
+      (14:35:43) didn't reach room 2; Play (14:35:23) and Stop (14:35:58) did.
+      **Test 28 passed** (all nine steps).
 
 ## Gotchas
 
