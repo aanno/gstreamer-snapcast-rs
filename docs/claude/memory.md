@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-05 (dlna-relay step 1 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-05 (dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -364,8 +364,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    1. observe and measure: **built** (2026-12-05, `fb2086d`, `dlna-relay observe`;
       devcontainer e2e against gmrender passed, results in `docs/dlna-relay.md`,
       "Step 1: built"). Left: host measurements (BubbleUPnP's renderer, other
-      masters; Stop and Play in quick succession);
-   2. follow simply; 3. the gmrender rules ported; 4. decide.
+      masters; Stop and Play in quick succession), in host test 29;
+   2. follow simply: **built** (2026-12-05, `3a2dd1a`, `dlna-relay run`; devcontainer
+      e2e with two gmrenders passed, including a late start; "Step 2: built").
+      Next: **host test 29** (the user), steps 1 and 2 on the host;
+   3. the gmrender rules ported; 4. decide.
    rupnp fork: submodule `rupnp/` on `aanno/fixes`. Six of the seven fixes are done
    (`docs/dlna-relay.md`, "Fork state"); fix 2, the shared listener, is left. Decided
    (2026-12-05): roxmltree for XML, after generators and rsoap were tried. If rupnp

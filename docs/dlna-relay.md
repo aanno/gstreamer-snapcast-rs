@@ -269,4 +269,47 @@ Two findings changed the inference:
 
 Not measured yet: Stop and Play in quick succession; other masters (BubbleUPnP's local
 renderer, a TV or speaker); event delay on the host's network. These are the next part
-of step 1, on the host.
+of step 1, on the host (host test 29).
+
+## Step 2: built (2026-12-05)
+
+`dlna-relay run <master> --follower <renderer> [--follower …]` (commit `3a2dd1a`)
+does what `observe` does and gives the commands to the followers (`follower.rs`):
+
+| Deduced command | Sent to each follower |
+|---|---|
+| `SetUri` | `SetAVTransportURI` with the master's metadata |
+| `SetNextUri` | `SetNextAVTransportURI` |
+| `NextTrack` | nothing, if the follower took the next item; otherwise `SetAVTransportURI` and `Play` |
+| `Play`, `Pause`, `Stop` | the same |
+| `Seek { to }` | `Seek` (`REL_TIME`) to `to` plus the time since the sample, if the master plays |
+| `EndOfTrack` | nothing: the follower's track ends by itself |
+
+- **Queues:** every follower has a task and a queue of its own. A slow or absent
+  follower holds up nobody else, and each follower gets its actions in order. A
+  failed action is logged (with the UPnP error) and not repeated.
+- **Seek waits for the media:** before a Seek, the follower is polled every 0.2 s
+  until its position is past 0, for at most 5 s. gmrender answers a Seek that comes
+  before its pipeline has started with success, and doesn't seek
+  (`output_gstreamer_seek` fails, and `seek()` in `upnp_transport.c` ignores it). The
+  duration is no sign of a loaded item: gmrender keeps it after Stop.
+- **Late start:** after a new item, the first position sample while the master plays
+  aligns the followers. If the master is more than the seek threshold into the
+  track, they get a Seek to its position. This covers a relay started while the
+  master plays. Followers that drift, join later or are used on their own are step 3.
+
+**Devcontainer e2e** (two gmrenders built out of tree, with `fakesink sync=true`; dms;
+the commands sent to the master with `scripts/upnp-ctl.sh`; positions compared with
+`GetPositionInfo` after each step):
+- new item and Play, Pause, Play, Seek to 20 s, Stop, Play after Stop: the follower
+  did each, and its position equalled the master's every time. Actions took 0–6 ms
+  on the follower.
+- **Late start:** the master played at 16 s, and the follower was stopped. The relay
+  sent `SetAVTransportURI`, `Play`, and 1.4 s later (when the follower's position had
+  moved) `Seek 0:00:17.429`. Four seconds later: master 22 s, follower 21 s. Before
+  the wait, the Seek came 1 ms after Play and was lost (follower at 5 s).
+
+Precision: gmrender reports whole seconds, so "equal" means within a second. An
+alignment is off by up to that much plus the follower's start, which no event
+shows. A sync test by ear is in host test 29 (`docs/testing-host.md`), together with
+the step-1 measurements left over.

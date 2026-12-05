@@ -1446,6 +1446,60 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       while room 1 played the session. Room 1's Pauses (14:35:05, 14:35:47) and Seek
       (14:35:43) didn't reach room 2; Play (14:35:23) and Stop (14:35:58) did.
       **Test 28 passed** (all nine steps).
+29. **The standalone relay, `dlna-relay`** (2026-12-05; `docs/dlna-relay.md`, steps 1
+    and 2). A control point of its own: it watches a master renderer and drives the
+    followers, deducing the commands from the master's events and position. The
+    rooms play the plain files, in step but not in sync (as in test 26). This test
+    measures the inference with real control points and other masters.
+    - **Setup:**
+      1. On the host: `cargo build -p dlna-relay` (the binary is
+         `target/debug/dlna-relay`). No devcontainer build during the test.
+      2. The standard DLNA setup, without Snapcast:
+         - dms without `-snapcastStream`;
+         - both rooms without `--snapcast-sessions` and **without `--relay`**. Two
+           relays would fight over room 2. In `scripts/test-term2-room1-pa.sh`,
+           take `--relay` out.
+      3. A fifth terminal for the relay; its log goes to
+         `target/dlna-logs/dlna-relay.log`:
+
+         ```sh
+         target/debug/dlna-relay list
+         target/debug/dlna-relay run "room 1" --follower "room 2" -v \
+             2>&1 | tee target/dlna-logs/dlna-relay.log
+         ```
+
+         Checks: `list` shows both rooms (and other renderers on the LAN). The relay
+         logs `following follower="room 2"` and `subscribed master="room 1"`.
+      4. A sixth terminal for the checks: `ROOM1`, `ROOM2` and `C` as in test 28.
+         `$C "$ROOM1" pos; $C "$ROOM2" pos` compares the positions.
+    1. **Follow:** BubbleUPnP on room 1 plays an album. The relay logs `command:
+       SetUri` and `command: Play`, then `SetAVTransportURI …` and `Play` for room 2.
+       Room 2 plays the same track; by ear, within about a second.
+    2. **Pause, Play, Stop:** each on room 1 in BubbleUPnP, a few seconds apart.
+       Room 2 follows each. The log has `command: Pause`, `Play` and `Stop`, never
+       `EndOfTrack` for a Stop.
+    3. **Seek:** with the slider, a big jump and a small one (2–3 s), forward and
+       back. The log has `command: Seek { to: …, jump_secs: … }` within a poll
+       interval (1 s). Room 2 jumps there. A jump under 1.5 s is expected to be
+       missed (`--seek-threshold-ms`). Note which jumps were found.
+    4. **The next track:** at the end of a track (or BubbleUPnP's "next"). The log
+       shows `SetNextUri` and `NextTrack`, or `EndOfTrack` and then `SetUri` and
+       `Play`; note which. Room 2 plays the next track too.
+    5. **The delicate case: Stop and Play in quick succession** (under a second, if
+       BubbleUPnP allows). Does the log have both `Stop` and `Play`, and does room 2
+       play on? Note what the events showed (the `event` lines).
+    6. **A late start:** stop the relay (Ctrl-C) while room 1 plays, and stop room 2
+       with `$C "$ROOM2" stop`. Start the relay again. Within about 2 s, room 2 plays
+       room 1's track at room 1's position: `aligning the followers with the
+       master`, then `Seek …` for room 2. `pos` on both: within a second.
+    7. **Another master:** BubbleUPnP's own renderer on the phone ("Local renderer"),
+       or a TV or speaker, if there is one. `target/debug/dlna-relay observe
+       "<its name>" -v` first, then `run "<its name>" --follower "room 1"
+       --follower "room 2"`, and steps 1–5 again. For the decision: which events it
+       sends (a renderer that sends none breaks the relay), and whether its `RelTime`
+       has fractions.
+    - **Afterwards:** put `--relay` back into `scripts/test-term2-room1-pa.sh` if
+      wanted. Keep `target/dlna-logs/dlna-relay.log` for the results.
 
 ## Gotchas
 

@@ -67,8 +67,9 @@ gmrender relay (`--relay`: the same music on other renderers) is built on the gm
 branch `aanno/relay`, without Snapcast, as an upstream candidate (`docs/dlna.md`,
 "Built"). Next: host test 26, then the merge into `aanno/fixes`.
 2026-12-05: a standalone Rust relay for any master renderer, as a PoC
-(`crates/dlna-relay`, `docs/dlna-relay.md`). Step 1 is built: `dlna-relay observe`
-deduces the master's commands from its events and position.
+(`crates/dlna-relay`, `docs/dlna-relay.md`). Steps 1 and 2 are built: `dlna-relay
+observe` deduces the master's commands from its events and position, and `dlna-relay
+run` gives them to followers. Next: host test 29.
 
 ## Commands
 
