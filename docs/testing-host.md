@@ -1277,6 +1277,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         10.0.0.2, 10.184.152.6): another UPnP device on the host announced
         addresses that don't answer. Harmless; the relay tries it again on its next
         announcement.
+    - **Scripted Seek while paused, 2026-12-05 (11:40–11:41 local): passed. Test 27
+      passed.** BubbleUPnP's UI doesn't allow a Seek while paused, so step 2's script
+      did it: Pause 11:40:58.51, Seek 0:03:25 at 11:40:58.54, Play 11:41:03.61. Both
+      rooms paused, went to 0:03:25, and played on from there (0:03:26 at 11:41:04
+      and 11:41:03). No hang. The 2026-12-04 hang is not reproducible; it remains
+      unknown what sent that Seek while paused and why no Play arrived.
 
 ## Gotchas
 

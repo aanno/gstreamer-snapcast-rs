@@ -45,51 +45,17 @@ plain recap.**
    with `controls_are_shared()` in `output_gstreamer` (Plan step 1). Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
-4. **Open (2026-12-04, the user's last run, 16:06–16:08 UTC, `target/dlna-logs/room1.log`,
-   `room2.log`): after a Pause, Play doesn't resume.** Room 1 had plain `--relay`, room
-   2 was plain.
-   - What the logs show:
-     - 16:08:04: item 08 plays on both;
-     - 16:08:09: Pause, followed by both;
-     - 16:08:18: a Seek while paused (BubbleUPnP's slider), followed by both
-       (both at 0:03:25);
-     - then nothing: no Play and no error in room 1's log (a paused gmrender logs
-       nothing more).
-   - So either BubbleUPnP never sent Play, or room 1's Play handler hung. The log
-     can't tell which.
-   - Checked 2026-12-05:
-     - Code: locks are always taken in one order (transport lock, then the relay's
-       mutex). The relay never takes the transport lock, and never calls the output,
-       while holding its mutex. No deadlock found by reading.
-     - Room 2's log (no followers) stops at the same Seek in the same way, so it
-       looks alike in both rooms. Not a sign of a hang:
-       `RelativeTimePosition` is never sent in `LastChange` (ignored in
-       `upnp_transport.c`), so no `LastChange` after it is normal.
-     - Devcontainer (`file://`, `fakesink`, two rooms, room 1 `--relay`): Pause,
-       Seek while paused, Play resumes on both. Not reproduced.
-     - gmrender logs a request only after taking the transport lock
-       (`upnp_device.c`), and only when built with `-DENABLE_ACTION_LOGGING`.
-   - Next: **host test 27** (`docs/testing-host.md`): built with
-     `make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING`, BubbleUPnP and then
-     `scripts/upnp-ctl.sh` (one SOAP request with a 5 s timeout), with and without
-     `--relay`, and `gdb` stack traces if a renderer hangs.
-   - If it is a lock problem in the transport: call the observers after
-     `service_unlock()` (copy the arguments first).
-   - Test 27, first run (2026-12-05): no hang, but no Seek while paused was done, so
-     still open. It found something else (to be decided with the user): a second
-     control point that sets the *same* item on a follower takes the follower out of
-     the group, because the URL is compared literally (BubbleUPnP used dms's IPv6
-     address, YAACC probably IPv4). Then the master's Pause no longer reaches it.
-   - Second run (11:20–11:23): no hang; again no Seek *while paused*. YAACC split the
-     group again. Fixed in gmrender `12c6b01` (agreed with the user, option 1): URLs
-     that differ only in the host are the same item, and a follower in the group more
-     than 2 s off is sent the master's position (at most twice per item; also pulls back
-     a room seeked by its own control point). 18 unit tests pass. Not yet tested
-     end-to-end: the rerun of test 27 (steps listed there) does that.
-   - Third run (11:32–11:36, `12c6b01`): passed as the user expected, no hang. The
-     same-item path wasn't exercised (YAACC played another track: leaving was right).
-     Still no Seek while paused in any run; the 2026-12-04 hang is not reproduced.
-     Left: one scripted Seek while paused (test 27 step 2), then close the item.
+4. **Closed (2026-12-05): "after a Pause, Play doesn't resume"** (the user's run of
+   2026-12-04, 16:08 UTC). Not reproducible in host test 27 (four runs, request
+   logging, `scripts/upnp-ctl.sh`): no request ever hung, and the scripted Pause, Seek
+   while paused, Play resumed both rooms. BubbleUPnP's UI allows no Seek while paused,
+   so what sent the Seek at 16:08:18, and why no Play arrived, stays unknown. If it
+   comes back: test 27 (logging build, the `state` loop, `gdb` traces).
+   Found on the way and fixed (gmrender `12c6b01`, agreed with the user): the same
+   item from another control point, under another address of the server (BubbleUPnP
+   IPv6, YAACC IPv4), took the room out of the group. Now URLs that differ only in the
+   host are the same item, and a follower more than 2 s off is sent the master's
+   position (at most twice per item).
    - Also in that log: 16:07:13 `Transition to PAUSE not allowed` (BubbleUPnP sent a
      Pause before any item; harmless).
 5. **Not pushed:** the user pushes. Before a push, the forks first (dms and gmrender
