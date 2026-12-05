@@ -79,6 +79,10 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   title and artist (`snapsrc` sends them as tags), and a room on `pulsesink` has
 >   one volume: the control point, Snapweb and pavucontrol show and set the same
 >   (`snapsrc` `apply-volume`).
+> - **A standalone DLNA relay (proof of concept, started 2026-12-05,
+>   `docs/dlna-relay.md`):** `dlna-relay` watches any renderer as the master and
+>   deduces the commands it was given. Step 1 (observing) is built and tested against
+>   gmrender in the devcontainer; driving followers comes next.
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
@@ -171,8 +175,10 @@ first).
 │   ├── gst-snapcast-session/  # a media file as a Snapcast session: dms's session
 │   │                          #   feeder (DLNA PoC, docs/session-sender.md)
 │   ├── gst-plugin-snapsink/   # -> libgstsnapsink.so  (element: snapsink)
-│   └── gst-plugin-snapsrc/    # -> libgstsnapsrc.so   (element: snapsrc)
+│   ├── gst-plugin-snapsrc/    # -> libgstsnapsrc.so   (element: snapsrc)
+│   └── dlna-relay/            # standalone DLNA relay, PoC (docs/dlna-relay.md; no GStreamer, no Snapcast)
 ├── snapcast-rs/               # git submodule (fork of metaneutrons/snapcast-rs), own Cargo workspace
+├── rupnp/                     # git submodule (fork of jakobhellermann/rupnp, UPnP), own Cargo workspace
 ├── reference/                 # read-only submodules, not fetched by default: C++ snapcast, snapweb
 ├── docs/
 │   ├── architecture.md        # crates and their rules, threads, logging, interfaces

@@ -87,6 +87,9 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 | snapcast-rs's own `make check` fails in `astro-dnssd` (`build.rs` panics, `avahi-compat-libdns_sd` not found) | The `snapserver-rs` binary announces itself via Avahi's compat library; its dev files were missing | `libavahi-compat-libdnssd-dev` (in the Dockerfile since 2026-11-19). Our plugins don't need it: they use the pure-Rust `mdns-sd` |
 | mDNS: snapsrc finds snapsink (`make test-mdns`), but the C++ snapclient/snapserver find nothing | The container has no `avahi-daemon` (and no system D-Bus), which the C++ peers use | Test discovery with the C++ peers on the host (`docs/testing-host.md`) |
 | mDNS: snapsrc connects to a `fe80::…` address and gets no audio | IPv6 link-local addresses need a scope id that mDNS doesn't provide | Fixed 2026-11-19: discovery skips them and waits for an IPv4 or routable IPv6 address |
+| gmrender from `target/dlna` doesn't start in the container (libupnp library version) | That build is the host's (linked against the host's `libupnp.so.22`; the container has `.so.17`) | Build gmrender out of tree in a scratch directory for container e2e tests. Never build into `target/dlna` while a host test runs |
+| gmrender in the container: libupnp refuses to start on `-I lo` | libupnp won't serve on the loopback interface | Use the container's real interface (e.g. `eno1`), as the earlier DLNA e2e tests did |
+| A test media server with Python's `http.server`: playback or seeking fails | `http.server` has no Range support | Serve the media with dms instead |
 | MCP servers (memory, xerj) unreachable | They run on the host and are reached via `host.docker.internal` | See `docs/claude/mcp-*.md` |
 
 ### Moving Claude Code's config onto the volume (once)

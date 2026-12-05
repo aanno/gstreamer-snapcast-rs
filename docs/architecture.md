@@ -115,7 +115,9 @@ integrators**: one element instead of a FIFO and a daemon.
 | `crates/gst-snapcast-session` | yes | A media file as a Snapcast session in the shared server, obeying `Stream.Control`: a binary with `snapsink` built in (statically registered, mode `shared`), dms's session feeder; a versioned line protocol on stdout (`docs/session-sender.md`) |
 | `crates/gst-plugin-snapsink` | yes | `snapsink` (`GstBaseSink`): PCM in, Snapcast stream out (`libgstsnapsink.so`) |
 | `crates/gst-plugin-snapsrc` | yes | `snapsrc` (live `GstPushSrc`): Snapcast in, timestamped PCM out (`libgstsnapsrc.so`) |
+| `crates/dlna-relay` | **no** | The standalone DLNA relay, a PoC (`docs/dlna-relay.md`): a UPnP control point that watches a master renderer and deduces its commands (`dlna-relay observe`). It has no Snapcast and does not use the engine. It is built on the `rupnp` fork |
 | `snapcast-rs/` (submodule) | no | `snapcast-server`, `snapcast-client`, `snapcast-proto`; our fork, changes go upstream |
+| `rupnp/` (submodule) | no | The UPnP library (fork `aanno/rupnp`, branch `aanno/fixes`, its own workspace, excluded from ours); fixes go upstream |
 
 ```text
 gst-plugin-snapsink ──┬──> gst-snapcast-common ──> gstreamer-rs

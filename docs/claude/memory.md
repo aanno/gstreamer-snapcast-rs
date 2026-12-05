@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-05 (test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-05 (dlna-relay step 1 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -361,10 +361,15 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      position and duration queries, one volume per room. Not decided.
    - Before any PR: the forks pushed, and the PoC state tested on the host.
 3. **The standalone DLNA relay (PoC, `docs/dlna-relay.md`, started 2026-12-05):**
-   1. observe and measure (`dlna-relay observe`, the inference unit-tested);
+   1. observe and measure: **built** (2026-12-05, `fb2086d`, `dlna-relay observe`;
+      devcontainer e2e against gmrender passed, results in `docs/dlna-relay.md`,
+      "Step 1: built"). Left: host measurements (BubbleUPnP's renderer, other
+      masters; Stop and Play in quick succession);
    2. follow simply; 3. the gmrender rules ported; 4. decide.
-   Waiting for: the fork `aanno/rupnp` (the user creates it on GitHub), then the
-   submodule `rupnp/` on `aanno/fixes`.
+   rupnp fork: submodule `rupnp/` on `aanno/fixes`. Six of the seven fixes are done
+   (`docs/dlna-relay.md`, "Fork state"); fix 2, the shared listener, is left. Decided
+   (2026-12-05): roxmltree for XML, after generators and rsoap were tried. If rupnp
+   shows severe problems, the next try is Go (the user).
 4. **PipeWire** (`docs/pipewire.md`). **PipeWire's rules for AI agents first**
    (`pipewire/CLAUDE.md`): no AI-written commit messages or MR texts, no
    Co-authored-by trailer, no agent writes to GitLab; placeholder commit subjects only.

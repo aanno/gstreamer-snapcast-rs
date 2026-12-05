@@ -18,6 +18,9 @@ built on the embeddable engines of the `snapcast-rs` submodule:
   server, a GStreamer-free binary around the engine (design: `docs/shared-server.md`).
 - `gst-snapcast-session` (`crates/gst-snapcast-session`): a media file as a Snapcast
   session in that server, dms's session feeder (`docs/session-sender.md`).
+- `dlna-relay` (`crates/dlna-relay`): the standalone DLNA relay PoC, a UPnP control point
+  without GStreamer and Snapcast, on the `rupnp/` submodule (fork, fixes go upstream like
+  snapcast-rs's; `docs/dlna-relay.md`).
 
 Architecture, dependency rules (with reasons), threads, logging and the interfaces
 (environment variables, debug categories): `docs/architecture.md`. Keep it current.
@@ -63,6 +66,9 @@ request upstream"). 2026-12-04: host tests 24 and 25 done (25 step 5 deferred); 
 gmrender relay (`--relay`: the same music on other renderers) is built on the gmrender
 branch `aanno/relay`, without Snapcast, as an upstream candidate (`docs/dlna.md`,
 "Built"). Next: host test 26, then the merge into `aanno/fixes`.
+2026-12-05: a standalone Rust relay for any master renderer, as a PoC
+(`crates/dlna-relay`, `docs/dlna-relay.md`). Step 1 is built: `dlna-relay observe`
+deduces the master's commands from its events and position.
 
 ## Commands
 

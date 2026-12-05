@@ -224,3 +224,49 @@ strictly defined format of our own later.
 **Where:** a GStreamer-free crate `crates/dlna-relay` in this workspace (a library and a
 binary), without `gst-snapcast-engine`: it needs no Snapcast at all. Its tests run in
 `make check` (the inference and parsing without a network).
+
+## Step 1: built (2026-12-05)
+
+`crates/dlna-relay` (commit `fb2086d`):
+- `dlna-relay list` lists the renderers that answer within `--search-secs` (default 3),
+  with their UDN and description URL.
+- `dlna-relay observe <renderer> [--poll-ms N] [--seek-threshold-ms N]
+  [--end-margin-ms N] [-v]`: the renderer is given by friendly name, UDN (or a unique part
+  of it), or URL. The observer:
+  - subscribes to AVTransport (300 s; the rupnp fork renews it);
+  - polls `GetPositionInfo` while the renderer is `PLAYING` or `PAUSED_PLAYBACK`;
+  - logs each event, the deduced commands and, with `-v`, the position samples. Every
+    line carries the seconds since start;
+  - warns on a SEQ gap;
+  - unsubscribes on Ctrl-C.
+
+Modules:
+- `time`: the `H+:MM:SS[.F|F0/F1]` format.
+- `lastchange`: roxmltree, by local name.
+- `infer`: pure; events and position samples in, commands out. About 13 unit tests.
+- `master`: the network side. A position query runs beside the events, so events are
+  timed when they arrive. A sample counts as taken at the middle of the round trip.
+
+The deduced commands: `SetUri`, `SetNextUri`, `NextTrack`, `Play`, `Pause`, `Stop`,
+`EndOfTrack`, and `Seek { to, jump_secs }`.
+
+**Devcontainer e2e against gmrender** (`aanno/fixes`, built out of tree; dms served the
+media; commands sent with curl):
+
+| What was sent | What the observer reported |
+|---|---|
+| SetAVTransportURI, Play, Pause, Stop | the event came about 26–56 ms after the command (curl's overhead included); the command was right |
+| Seek, 2 s and more, forward and back | `Seek`, at the next position poll (0.5–0.8 s late with `--poll-ms 1000`) |
+| the track played to its end | `EndOfTrack`, not `Stop` |
+
+Two findings changed the inference:
+- **gmrender reports `RelTime` in whole seconds.** With a 1 s threshold, a 2 s seek could
+  look like jitter, so the default seek threshold is 1.5 s. Shorter seeks are not
+  found; that is a known limit of inference.
+- **At the end of a track, gmrender clears `AVTransportURI` in the same event as
+  `STOPPED`.** The URI reset dropped the last position sample, and the end of the track
+  showed as `Stop`. Now "near the end" is computed before the event is applied.
+
+Not measured yet: Stop and Play in quick succession; other masters (BubbleUPnP's local
+renderer, a TV or speaker); event delay on the host's network. These are the next part
+of step 1, on the host.
