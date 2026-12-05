@@ -48,9 +48,16 @@ pub fn parse(text: &str) -> Option<Duration> {
     Some(Duration::from_secs(h * 3600 + m * 60 + s) + fraction)
 }
 
+/// Writes a UPnP time with milliseconds, `H:MM:SS.mmm` (e.g. a `Seek` target).
+pub fn format(time: Duration) -> String {
+    let ms = time.as_millis();
+    let (s, ms) = (ms / 1000, ms % 1000);
+    format!("{}:{:02}:{:02}.{ms:03}", s / 3600, s / 60 % 60, s % 60)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{format, parse};
     use std::time::Duration;
 
     #[test]
@@ -62,6 +69,17 @@ mod tests {
         assert_eq!(parse("123:00:01"), Some(ms(442_801_000)));
         assert_eq!(parse("0:00:01.1/4"), Some(ms(1_250)));
         assert_eq!(parse(" 0:00:05 "), Some(ms(5_000)));
+    }
+
+    #[test]
+    fn formatted_times() {
+        let ms = Duration::from_millis;
+        assert_eq!(format(ms(0)), "0:00:00.000");
+        assert_eq!(format(ms(192_042)), "0:03:12.042");
+        assert_eq!(format(ms(442_801_999)), "123:00:01.999");
+        for t in [0, 1, 999, 59_999, 3_600_000, 86_399_001] {
+            assert_eq!(parse(&format(ms(t))), Some(ms(t)));
+        }
     }
 
     #[test]

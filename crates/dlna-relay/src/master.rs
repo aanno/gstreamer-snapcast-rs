@@ -11,6 +11,7 @@ use rupnp::ssdp::{SearchTarget, URN};
 use rupnp::{Device, Service};
 use tokio::time::Instant;
 
+use crate::follower::{Follower, Job};
 use crate::infer::{Command, Inference, Position, Settings};
 use crate::{lastchange, time};
 
@@ -44,31 +45,62 @@ pub async fn discover(timeout: Duration) -> Result<Vec<Device>, BoxError> {
     Ok(devices)
 }
 
-/// The renderer named `name`: its description URL (`http://…`), its UDN (`uuid:…`, or
-/// a unique part of it), or its friendly name (case ignored).
-pub async fn find(name: &str, timeout: Duration) -> Result<Device, BoxError> {
-    if name.starts_with("http://") || name.starts_with("https://") {
-        return Ok(Device::from_url(name.parse()?).await?);
+/// The renderers named in `names`, in that order: each by its description URL
+/// (`http://…`), its UDN (`uuid:…`, or a unique part of it), or its friendly name (case
+/// ignored). Searches once, and only if a name isn't a URL.
+pub async fn find(names: &[String], timeout: Duration) -> Result<Vec<Device>, BoxError> {
+    let is_url = |name: &str| name.starts_with("http://") || name.starts_with("https://");
+    let devices = if names.iter().all(|name| is_url(name)) {
+        Vec::new()
+    } else {
+        discover(timeout).await?
+    };
+    let mut found = Vec::new();
+    for name in names {
+        if is_url(name) {
+            found.push(Device::from_url(name.parse()?).await?);
+            continue;
+        }
+        let by_name: Vec<_> = devices
+            .iter()
+            .filter(|d| d.friendly_name().eq_ignore_ascii_case(name))
+            .collect();
+        let by_udn: Vec<_> = devices
+            .iter()
+            .filter(|d| d.udn().contains(name.as_str()))
+            .collect();
+        match (by_name.as_slice(), by_udn.as_slice()) {
+            ([device], _) | ([], [device]) => found.push((*device).clone()),
+            ([], []) => {
+                return Err(format!(
+                    "no renderer named {name:?} answered within {timeout:?} (try `dlna-relay list`)"
+                )
+                .into());
+            }
+            _ => {
+                return Err(
+                    format!("{name:?} names more than one renderer; give its UDN or URL").into(),
+                );
+            }
+        }
     }
-    let devices = discover(timeout).await?;
-    let by_name: Vec<_> = devices
-        .iter()
-        .filter(|d| d.friendly_name().eq_ignore_ascii_case(name))
-        .collect();
-    let by_udn: Vec<_> = devices.iter().filter(|d| d.udn().contains(name)).collect();
-    match (by_name.as_slice(), by_udn.as_slice()) {
-        ([device], _) | ([], [device]) => Ok((*device).clone()),
-        ([], []) => Err(format!(
-            "no renderer named {name:?} answered within {timeout:?} (try `dlna-relay list`)"
-        )
-        .into()),
-        _ => Err(format!("{name:?} names more than one renderer; give its UDN or URL").into()),
-    }
+    Ok(found)
 }
 
 /// Watches `master` until Ctrl-C: logs every event, every position sample (at debug
-/// level) and every command the inference deduces, with the time since start.
-pub async fn observe(master: Device, poll: Duration, settings: Settings) -> Result<(), BoxError> {
+/// level) and every command the inference deduces, with the time since start, and gives
+/// the commands to the `followers` (none: only observe).
+///
+/// After a new item, the first position sample while the master plays aligns the
+/// followers: if the master is further than the seek threshold into the track (the relay
+/// started while it played, or the item started there), they are sent there. This is the
+/// simplest late join; realigning a follower that drifts is step 3.
+pub async fn run(
+    master: Device,
+    followers: Vec<Follower>,
+    poll: Duration,
+    settings: Settings,
+) -> Result<(), BoxError> {
     let service = master
         .find_service(&AV_TRANSPORT)
         .ok_or("the master has no AVTransport service")?
@@ -77,6 +109,21 @@ pub async fn observe(master: Device, poll: Duration, settings: Settings) -> Resu
     let (sid, events) = service.subscribe_events(&url, SUBSCRIPTION_SECS).await?;
     let mut events = Box::pin(events);
     tracing::info!(master = master.friendly_name(), udn = master.udn(), %url, %sid, "subscribed");
+
+    let followers: Vec<_> = followers.into_iter().map(Follower::spawn).collect();
+    let dispatch = |commands: &[Command], sampled: Instant, playing: bool| {
+        for command in commands {
+            for follower in &followers {
+                // A follower's task ends only with the relay.
+                let _ = follower.send(Job {
+                    command: command.clone(),
+                    sampled,
+                    playing,
+                });
+            }
+        }
+    };
+    let mut align = false;
 
     let start = Instant::now();
     let mut inference = Inference::new(settings);
@@ -109,7 +156,10 @@ pub async fn observe(master: Device, poll: Duration, settings: Settings) -> Resu
                         match lastchange::parse(last_change) {
                             Ok(vars) => {
                                 tracing::info!(t = secs(at), seq = ?event.seq, vars = %summary(&vars), "event");
-                                report(at, inference.event(at, &vars));
+                                let commands = inference.event(at, &vars);
+                                report(at, &commands);
+                                align |= commands.iter().any(|c| matches!(c, Command::SetUri { .. }));
+                                dispatch(&commands, start + at, inference.transport_state() == Some("PLAYING"));
                             }
                             Err(e) => tracing::warn!(t = secs(at), "unreadable LastChange: {e}"),
                         }
@@ -135,7 +185,19 @@ pub async fn observe(master: Device, poll: Duration, settings: Settings) -> Resu
                 match result {
                     Ok(pos) => {
                         tracing::debug!(t = secs(at), rel = ?pos.rel_time, duration = ?pos.duration, rtt_ms = (answered - sent).as_millis() as u64, "position");
-                        report(at, inference.position(at, &pos));
+                        let mut commands = inference.position(at, &pos);
+                        report(at, &commands);
+                        let playing = inference.transport_state() == Some("PLAYING");
+                        if align && playing {
+                            align = false;
+                            if let Some(to) = pos.rel_time.filter(|to| *to > settings.seek_threshold)
+                                && !commands.iter().any(|c| matches!(c, Command::Seek { .. }))
+                            {
+                                tracing::info!(t = secs(at), to = ?to, "aligning the followers with the master");
+                                commands.push(Command::Seek { to, jump_secs: 0.0 });
+                            }
+                        }
+                        dispatch(&commands, start + at, playing);
                     }
                     Err(e) => tracing::warn!(t = secs(at), "GetPositionInfo: {e}"),
                 }
@@ -162,9 +224,9 @@ async fn position(service: &Service, url: &rupnp::http::Uri) -> Result<Position,
     })
 }
 
-fn report(at: Duration, commands: Vec<Command>) {
+fn report(at: Duration, commands: &[Command]) {
     for command in commands {
-        match &command {
+        match command {
             Command::SetUri { uri, metadata } | Command::SetNextUri { uri, metadata } => {
                 let kind = if matches!(command, Command::SetUri { .. }) {
                     "SetUri"

@@ -2,9 +2,11 @@
 //! point that watches one renderer, the master, and later drives others to play the
 //! same. GStreamer-free, and without Snapcast.
 //!
-//! Step 1 of the plan, observing: [`master`] finds renderers and watches the master,
-//! [`lastchange`] reads its events, [`infer`] deduces the commands it was given.
+//! [`master`] finds renderers and watches the master, [`lastchange`] reads its events,
+//! [`infer`] deduces the commands it was given (step 1 of the plan), and [`follower`]
+//! gives them to the followers (step 2).
 
+pub mod follower;
 pub mod infer;
 pub mod lastchange;
 pub mod master;
