@@ -48,8 +48,12 @@ plain recap.**
    `aanno/fixes`: the relay's hook commit (cherry-picked, `bdfa380`),
    `controls_are_shared()` in `output_gstreamer` and `README-snapcast.md` "With the
    relay" (`797ae89`), whose "Branches" has the recipe and the conflicts. Test branch
-   now `e86caf7` (same code as the `fb11dba` host test 28 ran). The submodule is
-   checked out on it; this repo's pointer is uncommitted. Ways to offer
+   now `e86caf7` (same code as the `fb11dba` host test 28 ran). **The pointer here
+   records `aanno/fixes`** (the user, 2026-12-05). `git rerere` is on in this
+   clone's gmrender (`rerere.enabled`, `rerere.autoUpdate`; local config, not
+   pushed) and knows the five conflicts of the squash merge: a new
+   `git merge --squash aanno/relay` resolves and stages them by itself (verified
+   2026-12-05). In a new clone, resolve once by hand (README's recipe). Ways to offer
    the relay, and a standalone relay for any master (C or Rust):
    `dlna/gmrender-resurrect/README-relay.md`.
 4. **Closed (2026-12-05): "after a Pause, Play doesn't resume"** (the user's run of

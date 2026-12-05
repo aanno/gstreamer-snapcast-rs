@@ -12,7 +12,7 @@ commits).
 | Project | Contribution | State | Outcome |
 |---|---|---|---|
 | snapcast-rs | issue #82, the fork's patches | closed 2026-11-25 | 5 of 14 commits merged (PRs #84–#88, release 0.18.1) |
-| snapcast-rs | PR #97, no player stream (`c141e5c`) | open since 2026-12-05 | CI green but the licence check (no sign-off, no declaration yet) |
+| snapcast-rs | PR #97, no player stream (`c141e5c`) | open since 2026-12-05 | all checks green, awaiting review |
 | PipeWire | MR 3210, `pipewiresink` tags | merged 2026-12-02 | in `master`, not in a release yet |
 | PipeWire | MR 3224, `pipewiresink` volume | open since 2026-12-05 | no comments yet |
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
@@ -51,10 +51,14 @@ version (#81)", 0.18.0).
 
 - **What:** `c141e5c` as the maintainer wanted it. `SnapClient::set_player_stream(false)`
   instead of a `ClientConfig` field, so struct literals keep compiling.
-- **State (2026-12-05, 13:20 UTC):** build (Linux, macOS, Windows), tests, clippy,
-  format, MSRV 1.94.1, coverage, Conventional Commits and Codacy pass.
-  **`contribution-licence/v2` fails:** the commit has no `Signed-off-by`, and the
-  declaration comment isn't posted yet.
+- **State (2026-12-05, 14:43 UTC): all checks green**, awaiting review. The commit
+  is now `6d3c44e` (signed off), and the declaration is posted (14:42:29).
+- **How the licence check works** (`scripts/check-contribution-license.py`
+  upstream): the PR author's account must have a top-level PR comment whose whole
+  text is exactly the declaration, and that was never edited (`created_at` equals
+  `updated_at`); every commit needs a `Signed-off-by` with its author's email. The
+  check runs on each push and each comment. A push before the comment fails; the
+  comment then starts a run that passes (here: failed 14:42:09, passed 14:42:31).
 
 ### Fork commits and their state upstream
 
