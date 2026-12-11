@@ -217,7 +217,15 @@ strictly defined format of our own later.
    the followers (SetAVTransportURI, Play, Pause, Stop, Seek). Host test with two rooms.
 3. **The rules from gmrender:** port `upnp_relay.c`'s rules and its 24 tests (late join,
    adopt, realign when more than 2 s off, the item mark, the same item under another host,
-   two relays).
+   two relays). From host test 29 (2026-12-11):
+   - **rediscovery** from time to time: a follower that is gone, new or back again
+     (back: late join); a restarted master is subscribed to again instead of ending
+     the relay;
+   - **realign after Pause and Play:** a follower came out about a second off (likely
+     the sinks); realign when more than 2 s off. Under a second, a relay over UPnP
+     can't see it (whole seconds): Snapcast sessions;
+   - **no Seek to an idle follower:** today the wait for its media blocks its queue
+     for 5 s.
 4. **Decide** with the numbers from step 1 and the host tests: this relay, the gmrender
    relay, or both; and whether a master interface (above) is needed.
 
@@ -313,3 +321,11 @@ Precision: gmrender reports whole seconds, so "equal" means within a second. An
 alignment is off by up to that much plus the follower's start, which no event
 shows. A sync test by ear is in host test 29 (`docs/testing-host.md`), together with
 the step-1 measurements left over.
+
+**Host test 29** (2026-12-11, results in `docs/testing-host.md`): steps 1 and 2 work on
+the host with BubbleUPnP, and with `unke` (gmrender on another machine) as the master
+and both rooms following. Commands reach the followers 1–54 ms after the master's
+event; forward Seeks of 49 s and more are found at the next poll. Out of step after Pause and
+Play (about a second, likely the sinks), restarted followers ignored until the next
+item, and a Seek blocking an idle follower's queue go to step 3 (above). Open: a
+master that isn't gmrender.

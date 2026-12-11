@@ -82,8 +82,8 @@ publishing: [docs/architecture.md](docs/architecture.md).
 > - **A standalone DLNA relay (proof of concept, started 2026-12-05,
 >   `docs/dlna-relay.md`):** `dlna-relay` watches any renderer as the master and
 >   deduces the commands it was given (`observe`), and gives them to other renderers
->   (`run --follower …`). Tested with gmrender in the devcontainer; the host test is
->   next.
+>   (`run --follower …`). Tested in the devcontainer and on the host (two rooms,
+>   BubbleUPnP); rediscovery and realignment are next.
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's

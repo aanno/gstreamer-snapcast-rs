@@ -80,7 +80,7 @@ Four terminals in the repo root on the host; logs go to `target/dlna-logs/`.
 ```sh
 # once, and after changes
 make install                      # plugins, gst-snapcast-daemon and -session into ~/.local
-make dlna-build                   # dms, gmrender, gst-snapcast-session into target/dlna
+make dlna-build                   # dms, gmrender, gst-snapcast-session, dlna-relay into target/dlna
 mkdir -p target/dlna-logs
 pgrep -a gst-snapcast-da          # an old daemon? stop its senders, or pkill -x gst-snapcast-da
 
@@ -1452,8 +1452,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     rooms play the plain files, in step but not in sync (as in test 26). This test
     measures the inference with real control points and other masters.
     - **Setup:**
-      1. On the host: `cargo build -p dlna-relay` (the binary is
-         `target/debug/dlna-relay`). No devcontainer build during the test.
+      1. On the host: `make dlna-build` (it builds the relay too:
+         `target/dlna/dlna-relay`). No devcontainer build during the test.
       2. The standard DLNA setup, without Snapcast:
          - dms without `-snapcastStream`;
          - both rooms without `--snapcast-sessions` and **without `--relay`**. Two
@@ -1463,8 +1463,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          `target/dlna-logs/dlna-relay.log`:
 
          ```sh
-         target/debug/dlna-relay list
-         target/debug/dlna-relay run "room 1" --follower "room 2" -v \
+         target/dlna/dlna-relay list
+         target/dlna/dlna-relay run "room 1" --follower "room 2" -v \
              2>&1 | tee target/dlna-logs/dlna-relay.log
          ```
 
@@ -1493,13 +1493,55 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        room 1's track at room 1's position: `aligning the followers with the
        master`, then `Seek …` for room 2. `pos` on both: within a second.
     7. **Another master:** BubbleUPnP's own renderer on the phone ("Local renderer"),
-       or a TV or speaker, if there is one. `target/debug/dlna-relay observe
+       or a TV or speaker, if there is one. `target/dlna/dlna-relay observe
        "<its name>" -v` first, then `run "<its name>" --follower "room 1"
        --follower "room 2"`, and steps 1–5 again. For the decision: which events it
        sends (a renderer that sends none breaks the relay), and whether its `RelTime`
        has fractions.
     - **Afterwards:** put `--relay` back into `scripts/test-term2-room1-pa.sh` if
       wanted. Keep `target/dlna-logs/dlna-relay.log` for the results.
+    - **Runs, 2026-12-11 (14:40–15:25 local; room 1 `pulsesink`, room 2
+      `pipewiresink`; BubbleUPnP; gmrender with request logging from the second run):
+      steps 1–4 and 6 passed, step 5 not reproducible, step 7 half done.**
+      1. Room 2 got every command 1–43 ms after room 1's event (one `Play` 87 ms).
+      2. Pause, Play and Stop followed; a Stop was never taken for `EndOfTrack`.
+      3. Nine jumps found, all forward, 49–253 s (one while paused), each at the next
+         poll (up to 1 s late). Small and backward jumps were not tried. After two
+         Seeks, both rooms reached the end of the track 61 ms apart.
+      4. BubbleUPnP never sends `SetNextAVTransportURI`: at the end of a track gmrender
+         goes to STOPPED with an empty URI (`EndOfTrack`), and BubbleUPnP sends the
+         next item 1–2 s later, always as `Stop` → `SetAVTransportURI` → `Play`.
+      5. Not reproducible: BubbleUPnP's Play after a Stop is a new item (above). Its
+         repeated commands (a second Pause while paused, Stops while stopped) change
+         nothing and send no event, so the relay ignores them, rightly.
+      6. Passed: room 2 started at room 1's position 1.5 s after the relay's start.
+      7. Master `unke` (gmrender 0.3.1 on another machine, upstream's default UUID):
+         `observe` and `run` with both rooms as followers worked (commands 0–54 ms,
+         once 130 ms); `observe` and `run` were subscribed at the same time without
+         trouble. Its `RelTime` has no fractions. Still open: a master that isn't
+         gmrender (BubbleUPnP's local renderer, a TV).
+
+      **Findings** (step 3 in `docs/dlna-relay.md`):
+      - **Out of step after Pause and Play:** after a pause of 2.8 s, room 2 was
+        about a second further on than room 1 (from 0.4–1.8 s behind to 0.1–1.6 s
+        ahead, read from both rooms' whole-second positions). The relay sent each
+        command within 5 ms. Likely cause: the sinks (`pipewiresink` drops its queued
+        audio on pause, `pulsesink` keeps it); not verified with the same sink in both
+        rooms. The relay never compares positions, so the offset stays.
+      - **A restarted follower is ignored** until the next item: the relay discovers
+        only at its start (found with test 28's step 6 run against this relay). Late
+        join and rediscovery are step 3. A restarted master would end the relay
+        (`the event stream ended`, from the code; not tried).
+      - **A Seek to an idle follower blocks its queue for 5 s** (the wait for the media,
+        then `has not loaded its media; seeking anyway`); the Stop, item and Play
+        behind it came late.
+      - **Room 1 hung once** (14:42:03, not the relay): Play and Pause 11 ms apart on a
+        new item; WirePlumber: `link failed: some node was destroyed before the link
+        was created`; room 1's stream was never linked, gmrender answered nothing
+        for 30 s (`pulsesink0: Failed to connect stream: Zeitüberschreitung`),
+        pipewire-pulse: `[room 1] timeout on stream`. The process had to be killed.
+        Not seen again. Next time: stack traces (test 26, step 4) and
+        `wpctl set-log-level 4` before killing it.
 
 ## Gotchas
 
