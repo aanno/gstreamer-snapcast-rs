@@ -83,7 +83,8 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   `docs/dlna-relay.md`):** `dlna-relay` watches any renderer as the master and
 >   deduces the commands it was given (`observe`), and gives them to other renderers
 >   (`run --follower …`). Tested in the devcontainer and on the host (two rooms,
->   BubbleUPnP); rediscovery and realignment are next.
+>   BubbleUPnP). It follows gmrender's relay rules (idle rooms only, late join,
+>   realignment); rediscovery and the Snapcast-session case are next.
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's

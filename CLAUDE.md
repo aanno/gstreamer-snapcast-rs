@@ -69,8 +69,10 @@ branch `aanno/relay`, without Snapcast, as an upstream candidate (`docs/dlna.md`
 2026-12-05: a standalone Rust relay for any master renderer, as a PoC
 (`crates/dlna-relay`, `docs/dlna-relay.md`). Steps 1 and 2 are built: `dlna-relay
 observe` deduces the master's commands from its events and position, and `dlna-relay
-run` gives them to followers. Host test 29 passed (2026-12-11). Next: step 3, the
-gmrender rules plus the test's findings (rediscovery, realignment).
+run` gives them to followers. Host test 29 passed (2026-12-11). Step 3 is built
+(2026-12-11): gmrender's relay rules (join idle rooms, late join, realign, item mark,
+adopt), the master resubscribed after a restart. Next: discuss rediscovery, retest
+with Snapcast sessions, host test 30.
 
 ## Commands
 

@@ -9,6 +9,12 @@ of `dlna/gmrender-resurrect/README-relay.md` (branch `aanno/relay`), "A standalo
 2026-12-05). The gmrender relay (`--relay`, exact, because it sees the commands) stays;
 the two don't exclude each other.
 
+**State (2026-12-11):** steps 1–3 of the [plan](#plan) are built. `dlna-relay run` follows
+a master by gmrender's relay rules (late join, realignment, busy rooms, the mark, two
+relays) and survives a restarted master, follower or relay (devcontainer e2e). Host
+test 29 passed for steps 1 and 2. **Next:** discuss rediscovery (below, "Open"), then
+host test 30 (step 3 on the host), and the same with Snapcast sessions.
+
 ## Why
 
 A relay for every renderer, not only for gmrender. Nothing to upstream into a renderer, no
@@ -226,6 +232,9 @@ strictly defined format of our own later.
      can't see it (whole seconds): Snapcast sessions;
    - **no Seek to an idle follower:** today the wait for its media blocks its queue
      for 5 s.
+
+   **Built (2026-12-11)**, except rediscovery, which is to be discussed first (the
+   user): see "Step 3: built" and "Open".
 4. **Decide** with the numbers from step 1 and the host tests: this relay, the gmrender
    relay, or both; and whether a master interface (above) is needed.
 
@@ -297,7 +306,8 @@ does what `observe` does and gives the commands to the followers (`follower.rs`)
   follower holds up nobody else, and each follower gets its actions in order. A
   failed action is logged (with the UPnP error) and not repeated.
 - **Seek waits for the media:** before a Seek, the follower is polled every 0.2 s
-  until its position is past 0, for at most 5 s. gmrender answers a Seek that comes
+  until its position is past 0, for at most 5 s (since step 3 only for a follower that
+  plays; an idle one gets no Seek). gmrender answers a Seek that comes
   before its pipeline has started with success, and doesn't seek
   (`output_gstreamer_seek` fails, and `seek()` in `upnp_transport.c` ignores it). The
   duration is no sign of a loaded item: gmrender keeps it after Stop.
@@ -305,6 +315,7 @@ does what `observe` does and gives the commands to the followers (`follower.rs`)
   aligns the followers. If the master is more than the seek threshold into the
   track, they get a Seek to its position. This covers a relay started while the
   master plays. Followers that drift, join later or are used on their own are step 3.
+  (Replaced in step 3 by the followers' own checks.)
 
 **Devcontainer e2e** (two gmrenders built out of tree, with `fakesink sync=true`; dms;
 the commands sent to the master with `scripts/upnp-ctl.sh`; positions compared with
@@ -329,3 +340,139 @@ event; forward Seeks of 49 s and more are found at the next poll. Out of step af
 Play (about a second, likely the sinks), restarted followers ignored until the next
 item, and a Seek blocking an idle follower's queue go to step 3 (above). Open: a
 master that isn't gmrender.
+
+## Step 3: built (2026-12-11)
+
+Commits `566cb5d` (the follower rules), `7ba5057` (the master's resubscription),
+`fb825d5` (the mark, the same item, adopt, two relays). 51 unit tests, 23 of them the
+rules against a fake renderer (17 ported from gmrender's `test_relay.c`, 6 new).
+
+### The rules
+
+As in gmrender's relay (`upnp_relay.h`, branch `aanno/relay`), with the changes marked
+**new**:
+
+- **Join idle rooms, don't take over busy ones.** A follower gets the master's item only
+  if it is idle (`STOPPED`, `NO_MEDIA_PRESENT`) or still plays what it was sent. One that
+  plays its own music keeps it, and leaves the group until it is idle again.
+- **Only followers in the group get Play, Pause, Stop and Seek.** **New:** before each
+  of them the follower is asked what it plays. If its own control point has given it
+  something else since the last check, it leaves the group and gets nothing (e2e: the
+  master's Stop used to stop a follower's own music).
+- **Late join.** A follower that is idle while the master plays gets the master's item
+  (and next item), Play, and, once it really plays (its position is past 0, at most
+  5 s), a Seek to the master's position. This covers a relay started while the master
+  plays, a follower that comes online, and one whose own music ended.
+- **A restarted follower** (**new**): one in the group that has no item any more joins
+  anew at once. Until now it counted as stopped by its own control point and waited for
+  the master's next item (test 28's step 6 with this relay). One that fails 3 calls in a
+  row is forgotten, and joins anew when it answers again.
+- **Its own Stop sticks** until the master's next item: idle at two checks in a row while
+  the master plays (once could be the end of the track). **New:** also when the master
+  pauses before a check saw it. An idle follower at the master's Pause was stopped by
+  its own control point, and leaves at once; the master's Play would have started it
+  again (e2e).
+- **Realign:** a follower in the group that plays the master's item more than 2 s off
+  the master's position gets a Seek to it, checked after 1 s and sent once more if it
+  didn't take. At most twice per item (a stream that can't seek isn't sent a Seek every
+  few seconds).
+- **No Seek to an idle follower** (**new**, host test 29); a Seek to a playing one waits
+  until it plays.
+- **The same item under another host** counts as the same (scheme, port and path, read
+  with `http::Uri`): a follower given the master's item by another control point under
+  dms's IPv6 address stays in the group (host test 27).
+- **The mark:** every item the relay sends carries `<desc id="relay"
+  nameSpace="urn:gstreamer-snapcast-rs:dlna-relay">` with **the master's UDN** (a relay
+  is known by its master), inserted with quick-xml, read with roxmltree (`item.rs`).
+  Renderers keep the metadata and hand it back (`GetMediaInfo`). Only items with
+  metadata can be marked (BubbleUPnP sends it; `upnp-ctl.sh` doesn't).
+- **A restarted relay** takes back a follower that plays a marked item: at the master's
+  next item, or at once if the master plays. **New:** one that plays the master's item
+  is adopted without being sent anything. The master's first event repeats its item and
+  Play, and the item sent again started the follower over (e2e). Another relay's marked
+  music is a busy room.
+- **Two relays:** a gmrender with `--relay` says so in its device description
+  (`<gmr:relay>`, read with rupnp's extra properties). As the master it is refused (its
+  followers would get every command twice); as a follower it is left out (it would pass
+  the commands on); `list` shows it.
+
+**Not ported:** gmrender's `controls_are_shared()` (Pause and Seek not forwarded during a
+Snapcast session): the standalone relay doesn't know whether a session plays. See "Open".
+
+### The master
+
+- **Its state for the followers:** after every event and position sample the master
+  publishes its item, next item, whether it plays, and its last position sample on a
+  `watch` channel; a follower reads the position extrapolated to now. Commands are
+  queued before the state that shows them, and a check with commands queued does
+  nothing (else a late join would repeat them). This replaces step 2's one-off
+  alignment.
+- **Subscribed again** (every 5 s until it works) when a renewal fails, the event stream
+  ends, or the master answers again after it didn't. A restarted master forgets the
+  subscription and sends nothing, and the renewal would only fail minutes later. So the
+  master is also asked for its position every 5 s while it neither plays nor pauses.
+- **A restarted master** has no item: the first event of the new subscription then starts
+  the inference afresh, no Stop is deduced, and **the followers play on** until the
+  master is told something (as with gmrender's relay). The first answer after the master
+  was gone isn't a position sample (against the old state it looked like a seek to 0;
+  e2e).
+
+### Structure
+
+- `renderer.rs`: the trait `Renderer` (transport state and item, position, an action),
+  `UpnpRenderer` over rupnp. Tests use a fake renderer on tokio's paused clock: a test
+  runs in no time and in a fixed order.
+- `follower.rs`: a task per follower with a queue; it handles the master's commands, and
+  checks the follower every 5 s when idle (2 s after an item or Play).
+- `item.rs`: `same_item`, `mark`, `marked_by`.
+- `master.rs`: the subscription, the polling, the inference, and the master's state.
+
+### Devcontainer e2e (2026-12-11)
+
+Setup: dms and two gmrenders (`e2e master`, `e2e follower`, `aanno/relay` built out of
+tree in a scratch directory, `fakesink sync=true`), a 10-minute FLAC; the commands sent
+with `scripts/upnp-ctl.sh`; positions read with its `pos`.
+
+| Case | Result |
+|---|---|
+| Relay started while the master plays at 2:00, follower stopped | joined, realigned about 3 s later: master 2:07, follower 2:06 |
+| Follower moved 69 s off by hand | realigned within 5 s: both 2:28. A third drift on the same item stays (at most twice per item) |
+| Follower's gmrender restarted | `has no item any more: it joins anew`, item, Play, Seek after 1.6 s: both 2:59 |
+| Follower stopped by hand, then the master seeks, pauses, plays | no Seek, no wait, nothing sent; its Stop sticks |
+| Follower given its own file by hand; the master stops, plays, pauses, plays | `leaves the group: it plays something of its own`, nothing sent; when its own music stopped: joined at the master's position (0:17 / 0:16) |
+| Master's gmrender restarted while playing | `the master answers again; subscribing again`, `the master has forgotten its item (restarted?): the followers play on`; the follower played on; the master's next item reached it |
+| Relay restarted while both play | `plays the master's item: in the group again`, nothing sent but the master's Play: 0:57 / 0:56 |
+| A gmrender with `--relay` (`--relay-to` a name that doesn't exist) | `list`: `(relays itself: gmrender --relay)`; as master: refused; as follower: left out |
+
+Not tested end to end: the mark (the test commands carry no metadata; unit-tested); a
+failed renewal (the restarted master covers the same path).
+
+### Open
+
+1. **Rediscovery** (to discuss with the user first). Today the relay looks for renderers
+   once, at its start; a known follower that restarts on the same address is handled
+   (above), a new one or one on a new address is not. Questions:
+   - search again periodically (M-SEARCH; `ssdp-client` has no listener for
+     `ssdp:alive`/`byebye`), or fork `ssdp-client` to listen;
+   - which renderers follow: only `--follower` names (found again by name or UDN), or
+     all but the master, as gmrender's `--relay` (then `--except`);
+   - a master on a new address after its restart (description URL by UDN);
+   - a renderer that is gone: drop its task, or keep it waiting.
+2. **Snapcast sessions:** host test 29 ran without them (the rooms were on the gmrender
+   branch `aanno/relay`). With sessions, the master's Pause and Seek already reach the
+   followers through the session; gmrender's relay then doesn't forward them
+   (`controls_are_shared()`). This relay would forward them, and a realignment Seek on a
+   follower would move the session for every room. To test first (like host test 28),
+   then design: how the relay learns that a session plays (the item's metadata, a
+   vendor variable, an option).
+3. **Host test 30:** step 3 on the host (late join, own music, own Stop, a restarted
+   follower, master and relay; drift after Pause and Play), and a master that isn't
+   gmrender (test 29's step 7).
+4. **Limits:** rooms in sync only within about a second (whole-second positions, the
+   renderers' start; a drift under 2 s isn't corrected); two `dlna-relay`s on the same
+   master aren't detected (same mark, no announcement).
+5. **Deferred (step 3's small items):** rupnp's fix 2 (one shared listener; the relay
+   holds one subscription), gapless playback on the host (BubbleUPnP doesn't send
+   `SetNextAVTransportURI`), a service unit and `make install` (after the decision, step
+   4).
+
