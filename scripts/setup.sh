@@ -2,6 +2,10 @@
 # NOT FOR REAL USE, only notes/templates for devcontainer setup
 ###
 
+# cargo
+cargo install cargo-llvm-cov
+cargo add llvm-tools-preview
+
 # install claude
 curl -fsSL https://claude.ai/install.sh | bash
 
