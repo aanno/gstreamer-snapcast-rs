@@ -4,12 +4,14 @@
 //!
 //! [`master`] finds renderers and watches the master, [`lastchange`] reads its events,
 //! [`infer`] deduces the commands it was given (step 1 of the plan), and [`follower`]
-//! gives them to the followers (step 2).
+//! gives them to the followers by gmrender's relay's rules (steps 2 and 3), through
+//! [`renderer`].
 
 pub mod follower;
 pub mod infer;
 pub mod lastchange;
 pub mod master;
+pub mod renderer;
 pub mod time;
 
 /// The version of this program.

@@ -97,7 +97,9 @@ pub struct Inference {
     /// The last stable transport state (`TRANSITIONING` doesn't count).
     state: Option<String>,
     uri: Option<String>,
+    meta: Option<String>,
     next_uri: Option<String>,
+    next_meta: Option<String>,
     track_uri: Option<String>,
     duration: Option<Duration>,
     /// The last position sample: when, and where.
@@ -118,6 +120,22 @@ impl Inference {
         self.state.as_deref()
     }
 
+    /// The master's item and its metadata, as last reported.
+    pub fn item(&self) -> (Option<&str>, Option<&str>) {
+        (self.uri.as_deref(), self.meta.as_deref())
+    }
+
+    /// The master's next item and its metadata, as last reported.
+    pub fn next_item(&self) -> (Option<&str>, Option<&str>) {
+        (self.next_uri.as_deref(), self.next_meta.as_deref())
+    }
+
+    /// The last position sample since the last change of item or state: when (since
+    /// the start), and where.
+    pub fn last_position(&self) -> Option<(Duration, Duration)> {
+        self.last
+    }
+
     /// Takes the state variables of an event (from [`crate::lastchange::parse`]) that
     /// arrived at `at`, and returns the commands it shows.
     pub fn event(&mut self, at: Duration, vars: &HashMap<String, String>) -> Vec<Command> {
@@ -131,6 +149,7 @@ impl Inference {
             && self.uri.as_deref() != Some(uri)
         {
             self.uri = (!uri.is_empty()).then(|| uri.to_string());
+            self.meta = None;
             self.track_uri = None;
             self.last = None;
             if !uri.is_empty() {
@@ -140,16 +159,28 @@ impl Inference {
                 });
             }
         }
+        // The metadata may come with the URI or in an event of its own.
+        if let Some(meta) = var("AVTransportURIMetaData")
+            && self.uri.is_some()
+        {
+            self.meta = Some(meta.to_string());
+        }
         if let Some(next) = var("NextAVTransportURI")
             && self.next_uri.as_deref() != Some(next)
         {
             self.next_uri = (!next.is_empty()).then(|| next.to_string());
+            self.next_meta = None;
             if !next.is_empty() {
                 commands.push(Command::SetNextUri {
                     uri: next.to_string(),
                     metadata: var("NextAVTransportURIMetaData").map(str::to_string),
                 });
             }
+        }
+        if let Some(meta) = var("NextAVTransportURIMetaData")
+            && self.next_uri.is_some()
+        {
+            self.next_meta = Some(meta.to_string());
         }
         if let Some(track) = var("CurrentTrackURI") {
             commands.extend(self.track_changed(track));
@@ -211,6 +242,7 @@ impl Inference {
                 uri: track.to_string(),
             });
             self.uri = Some(track.to_string());
+            self.meta = self.next_meta.take();
             self.next_uri = None;
         }
         self.track_uri = Some(track.to_string());

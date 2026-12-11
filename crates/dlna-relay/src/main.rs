@@ -4,9 +4,9 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
-use dlna_relay::follower::Follower;
 use dlna_relay::infer::Settings;
 use dlna_relay::master;
+use dlna_relay::renderer::UpnpRenderer;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -29,8 +29,10 @@ event and every command it deduces (Play, Pause, Stop, EndOfTrack, Seek, SetUri,
 ...) with the seconds since start. -v also logs the position samples.
 
 run does the same and gives the commands to the followers: the same item (and next
-item), Play, Pause, Stop and Seek. After a new item, the followers are sent to the
-master's position once (a relay started while the master plays). Stop with Ctrl-C.";
+item), Play, Pause, Stop and Seek. The rules are gmrender's relay's: an idle follower
+joins (a late one at the master's position), a busy one is left alone, one stopped by
+its own control point waits for the master's next item, and one more than 2 s off the
+master is sent its position. Stop with Ctrl-C.";
 
 struct Args {
     command: Command,
@@ -182,10 +184,10 @@ async fn relay(
             .into());
         }
         udns.push(device.udn().to_string());
-        followers.push(Follower::new(device)?);
+        followers.push(UpnpRenderer::new(device)?);
     }
-    for follower in &followers {
-        tracing::info!(follower = follower.name(), "following");
+    for device in &devices {
+        tracing::info!(follower = device.friendly_name(), "following");
     }
     master::run(master, followers, poll, settings).await
 }

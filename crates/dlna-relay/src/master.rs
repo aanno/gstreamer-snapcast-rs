@@ -11,8 +11,9 @@ use rupnp::ssdp::{SearchTarget, URN};
 use rupnp::{Device, Service};
 use tokio::time::Instant;
 
-use crate::follower::{Follower, Job};
+use crate::follower::{Follower, Job, MasterView};
 use crate::infer::{Command, Inference, Position, Settings};
+use crate::renderer::Renderer;
 use crate::{lastchange, time};
 
 /// Boxed errors: the observer only reports them.
@@ -91,13 +92,12 @@ pub async fn find(names: &[String], timeout: Duration) -> Result<Vec<Device>, Bo
 /// level) and every command the inference deduces, with the time since start, and gives
 /// the commands to the `followers` (none: only observe).
 ///
-/// After a new item, the first position sample while the master plays aligns the
-/// followers: if the master is further than the seek threshold into the track (the relay
-/// started while it played, or the item started there), they are sent there. This is the
-/// simplest late join; realigning a follower that drifts is step 3.
-pub async fn run(
+/// The followers also get the master's state (its item, whether it plays, its last
+/// position) after every event and sample: they join late and realign with it
+/// ([`crate::follower`]).
+pub async fn run<R: Renderer>(
     master: Device,
-    followers: Vec<Follower>,
+    followers: Vec<R>,
     poll: Duration,
     settings: Settings,
 ) -> Result<(), BoxError> {
@@ -110,7 +110,26 @@ pub async fn run(
     let mut events = Box::pin(events);
     tracing::info!(master = master.friendly_name(), udn = master.udn(), %url, %sid, "subscribed");
 
-    let followers: Vec<_> = followers.into_iter().map(Follower::spawn).collect();
+    let start = Instant::now();
+    let (view, view_rx) = tokio::sync::watch::channel(MasterView::default());
+    let followers: Vec<_> = followers
+        .into_iter()
+        .map(|renderer| Follower::new(renderer, view_rx.clone()).spawn())
+        .collect();
+    // The commands go to the followers before the state that shows them: a follower
+    // that sees the new state then also sees the commands queued.
+    let publish = |inference: &Inference| {
+        let (uri, meta) = inference.item();
+        let (next_uri, next_meta) = inference.next_item();
+        view.send_replace(MasterView {
+            uri: uri.map(str::to_string),
+            meta: meta.map(str::to_string),
+            next_uri: next_uri.map(str::to_string),
+            next_meta: next_meta.map(str::to_string),
+            playing: inference.transport_state() == Some("PLAYING"),
+            position: inference.last_position().map(|(at, pos)| (start + at, pos)),
+        });
+    };
     let dispatch = |commands: &[Command], sampled: Instant, playing: bool| {
         for command in commands {
             for follower in &followers {
@@ -123,9 +142,6 @@ pub async fn run(
             }
         }
     };
-    let mut align = false;
-
-    let start = Instant::now();
     let mut inference = Inference::new(settings);
     let mut last_seq: Option<u32> = None;
     let mut ticks = tokio::time::interval(poll);
@@ -158,8 +174,8 @@ pub async fn run(
                                 tracing::info!(t = secs(at), seq = ?event.seq, vars = %summary(&vars), "event");
                                 let commands = inference.event(at, &vars);
                                 report(at, &commands);
-                                align |= commands.iter().any(|c| matches!(c, Command::SetUri { .. }));
                                 dispatch(&commands, start + at, inference.transport_state() == Some("PLAYING"));
+                                publish(&inference);
                             }
                             Err(e) => tracing::warn!(t = secs(at), "unreadable LastChange: {e}"),
                         }
@@ -185,19 +201,10 @@ pub async fn run(
                 match result {
                     Ok(pos) => {
                         tracing::debug!(t = secs(at), rel = ?pos.rel_time, duration = ?pos.duration, rtt_ms = (answered - sent).as_millis() as u64, "position");
-                        let mut commands = inference.position(at, &pos);
+                        let commands = inference.position(at, &pos);
                         report(at, &commands);
-                        let playing = inference.transport_state() == Some("PLAYING");
-                        if align && playing {
-                            align = false;
-                            if let Some(to) = pos.rel_time.filter(|to| *to > settings.seek_threshold)
-                                && !commands.iter().any(|c| matches!(c, Command::Seek { .. }))
-                            {
-                                tracing::info!(t = secs(at), to = ?to, "aligning the followers with the master");
-                                commands.push(Command::Seek { to, jump_secs: 0.0 });
-                            }
-                        }
-                        dispatch(&commands, start + at, playing);
+                        dispatch(&commands, start + at, inference.transport_state() == Some("PLAYING"));
+                        publish(&inference);
                     }
                     Err(e) => tracing::warn!(t = secs(at), "GetPositionInfo: {e}"),
                 }

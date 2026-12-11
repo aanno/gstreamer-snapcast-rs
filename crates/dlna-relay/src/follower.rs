@@ -1,161 +1,87 @@
-//! The followers: renderers that are told what the master was told (step 2 of
-//! `docs/dlna-relay.md`, "follow, simply").
+//! The followers: renderers that play what the master plays (`docs/dlna-relay.md`,
+//! steps 2 and 3).
 //!
 //! Every follower has a task of its own with a queue, so a slow or absent follower
-//! doesn't hold up the others, and each follower gets its actions in order. [`plan`]
-//! turns a deduced [`Command`] into AVTransport actions; it is pure.
+//! doesn't hold up the others, and each follower gets its actions in order. When there
+//! is nothing to send, the task checks the follower every few seconds. The rules are
+//! gmrender's relay's (`upnp_relay.h` on gmrender's branch `aanno/relay`):
 //!
-//! Not yet (step 3, the rules of gmrender's relay): realigning a follower that drifted,
-//! a follower that joins later, or a follower that does something of its own.
+//! - **Join idle rooms, don't take over busy ones:** a follower gets the master's item
+//!   only if it is idle (`STOPPED`, `NO_MEDIA_PRESENT`) or still plays what it was
+//!   sent. A follower playing its own music keeps it, and leaves the group until it is
+//!   idle again.
+//! - **Late join:** a follower that is idle while the master plays (it came online,
+//!   restarted, or its own music ended) gets the master's item, Play, and the master's
+//!   position. One that was stopped by its own control point while in the group waits
+//!   for the master's next item, so that its Stop sticks.
+//! - **Realign:** a follower in the group that plays the master's item more than
+//!   [`SEEK_TOLERANCE`] off the master's position is sent the master's position, at most
+//!   [`MAX_REALIGNS`] times per item.
+//! - Only followers in the group get the master's Play, Pause, Stop and Seek; a Seek
+//!   only if the follower plays or pauses.
+//!
+//! [`plan`] turns a deduced [`Command`] into AVTransport actions; it is pure.
 
 use std::time::Duration;
 
-use rupnp::Device;
-use rupnp::Service;
-use rupnp::http::Uri;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::infer::Command;
-use crate::master::{AV_TRANSPORT, BoxError};
+use crate::renderer::{Renderer, Transport};
 use crate::time;
 
-/// How long an action on a follower may take.
-const ACTION_TIMEOUT: Duration = Duration::from_secs(2);
-/// How long a seek waits for the follower to load its media.
-const LOAD_TIMEOUT: Duration = Duration::from_secs(5);
-/// How often the follower is asked whether it has loaded its media.
-const LOAD_POLL: Duration = Duration::from_millis(200);
+/// How often a follower is checked when there is nothing to send.
+pub const CHECK_INTERVAL: Duration = Duration::from_secs(5);
+/// How long a follower that was told to play may take to really play before it is sent
+/// a position.
+const PLAY_WAIT: Duration = Duration::from_secs(5);
+/// How often a follower is asked whether it plays yet.
+const PLAY_POLL: Duration = Duration::from_millis(200);
+/// How long a renderer may take to carry out a Seek.
+const SEEK_SETTLE: Duration = Duration::from_secs(1);
+/// How far off the master's position a follower may be. Renderers report whole
+/// seconds (gmrender does), the master's position is a sample a second old at most, and
+/// a renderer's start isn't seen: less would chase rounding.
+pub const SEEK_TOLERANCE: Duration = Duration::from_secs(2);
+/// How often a follower is sent the master's position per item. Bounded, so a renderer
+/// that can't seek (a stream) isn't sent a Seek every few seconds.
+pub const MAX_REALIGNS: u32 = 2;
+/// Calls that fail in a row until the follower counts as gone: it then joins anew when
+/// it answers again.
+const MAX_FAILURES: u32 = 3;
+/// How soon a follower is checked after it was given an item or Play: whether it plays
+/// in step shows then.
+const QUICK_CHECK: Duration = Duration::from_secs(2);
+/// How long the first check waits for the master's state.
+const FIRST_STATE_WAIT: Duration = Duration::from_secs(2);
 
-/// A renderer that follows the master.
-#[derive(Debug, Clone)]
-pub struct Follower {
-    name: String,
-    service: Service,
-    url: Uri,
+/// What the followers know of the master.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MasterView {
+    /// Its item.
+    pub uri: Option<String>,
+    /// The metadata of [`MasterView::uri`].
+    pub meta: Option<String>,
+    /// Its next item (gapless).
+    pub next_uri: Option<String>,
+    /// The metadata of [`MasterView::next_uri`].
+    pub next_meta: Option<String>,
+    /// Whether it plays.
+    pub playing: bool,
+    /// Its last position sample: when, and where.
+    pub position: Option<(Instant, Duration)>,
 }
 
-impl Follower {
-    /// The follower `device`; it needs an AVTransport service.
-    pub fn new(device: &Device) -> Result<Self, BoxError> {
-        let service = device
-            .find_service(&AV_TRANSPORT)
-            .ok_or_else(|| format!("{} has no AVTransport service", device.friendly_name()))?
-            .clone();
-        Ok(Follower {
-            name: device.friendly_name().to_string(),
-            service,
-            url: device.url().clone(),
+impl MasterView {
+    /// The master's position at `at`, from its last sample.
+    pub fn position_at(&self, at: Instant) -> Option<Duration> {
+        let (then, pos) = self.position?;
+        Some(if self.playing {
+            pos + at.saturating_duration_since(then)
+        } else {
+            pos
         })
-    }
-
-    /// Its friendly name.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Starts the follower's task; it ends when the sender is dropped.
-    pub fn spawn(self) -> mpsc::UnboundedSender<Job> {
-        let (tx, rx) = mpsc::unbounded_channel();
-        tokio::spawn(self.serve(rx));
-        tx
-    }
-
-    async fn serve(self, mut jobs: mpsc::UnboundedReceiver<Job>) {
-        let mut next: Option<Next> = None;
-        while let Some(job) = jobs.recv().await {
-            for action in plan(&job.command, next.as_ref()) {
-                if matches!(action, Action::Seek(_)) {
-                    self.wait_until_loaded().await;
-                }
-                // A seek target is the master's position when it was sampled; by now the
-                // master has played on.
-                let action = match action {
-                    Action::Seek(to) if job.playing => Action::Seek(to + job.sampled.elapsed()),
-                    action => action,
-                };
-                let ok = self.send(&action).await;
-                match action {
-                    Action::SetUri { .. } => next = None,
-                    Action::SetNextUri { uri, metadata } => {
-                        next = Some(Next {
-                            uri,
-                            metadata,
-                            accepted: ok,
-                        })
-                    }
-                    _ => {}
-                }
-            }
-            if matches!(job.command, Command::NextTrack { .. }) {
-                next = None;
-            }
-        }
-    }
-
-    /// Waits until the follower plays its media: until its position is past 0, at most
-    /// [`LOAD_TIMEOUT`]. A renderer that has just been told to play may not be able to
-    /// seek yet, and may still say it did (gmrender does while its pipeline starts). The
-    /// duration is no sign: a renderer keeps it after Stop (gmrender does).
-    async fn wait_until_loaded(&self) {
-        let since = Instant::now();
-        loop {
-            let call =
-                self.service
-                    .action_with_args(&self.url, "GetPositionInfo", [("InstanceID", "0")]);
-            if let Ok(Ok(values)) = tokio::time::timeout(ACTION_TIMEOUT, call).await
-                && values
-                    .get("RelTime")
-                    .and_then(|v| time::parse(v))
-                    .is_some_and(|t| !t.is_zero())
-            {
-                break;
-            }
-            if since.elapsed() >= LOAD_TIMEOUT {
-                tracing::warn!(
-                    follower = self.name,
-                    "has not loaded its media; seeking anyway"
-                );
-                return;
-            }
-            tokio::time::sleep(LOAD_POLL).await;
-        }
-        let ms = since.elapsed().as_millis() as u64;
-        if ms >= LOAD_POLL.as_millis() as u64 {
-            tracing::debug!(follower = self.name, ms, "waited for the media to load");
-        }
-    }
-
-    /// Sends `action`; logs and returns whether the follower accepted it.
-    async fn send(&self, action: &Action) -> bool {
-        let args = action.args();
-        let call = self.service.action_with_args(
-            &self.url,
-            action.name(),
-            args.iter().map(|(name, value)| (*name, value.as_str())),
-        );
-        let sent = Instant::now();
-        let result = tokio::time::timeout(ACTION_TIMEOUT, call).await;
-        let ms = sent.elapsed().as_millis() as u64;
-        match result {
-            Ok(Ok(_)) => {
-                tracing::info!(follower = self.name, ms, "{}", action.describe());
-                true
-            }
-            Ok(Err(e)) => {
-                tracing::warn!(follower = self.name, ms, "{}: {e}", action.describe());
-                false
-            }
-            Err(_) => {
-                tracing::warn!(
-                    follower = self.name,
-                    ms,
-                    "{}: no answer in time",
-                    action.describe()
-                );
-                false
-            }
-        }
     }
 }
 
@@ -179,6 +105,463 @@ pub struct Next {
     pub metadata: Option<String>,
     /// Whether the follower accepted `SetNextAVTransportURI`.
     pub accepted: bool,
+}
+
+/// A renderer that follows the master, and what the relay knows about it.
+pub struct Follower<R> {
+    renderer: R,
+    master: watch::Receiver<MasterView>,
+    /// It plays the master's items.
+    joined: bool,
+    /// It left the group by its own control point's Stop: it waits for the master's
+    /// next item.
+    stopped_by_own: bool,
+    /// The item it was sent last.
+    sent_uri: Option<String>,
+    /// The next item it was sent.
+    next: Option<Next>,
+    /// Checks in a row it was idle while in the group and the master played.
+    idle_checks: u32,
+    /// Seeks to the master's position since the last item it was sent.
+    realigns: u32,
+    /// Calls that failed in a row.
+    failures: u32,
+}
+
+impl<R: Renderer> Follower<R> {
+    /// A follower `renderer`, which learns the master's state from `master`.
+    pub fn new(renderer: R, master: watch::Receiver<MasterView>) -> Self {
+        Follower {
+            renderer,
+            master,
+            joined: false,
+            stopped_by_own: false,
+            sent_uri: None,
+            next: None,
+            idle_checks: 0,
+            realigns: 0,
+            failures: 0,
+        }
+    }
+
+    /// Starts the follower's task; it ends when the sender is dropped.
+    pub fn spawn(self) -> mpsc::UnboundedSender<Job> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(self.serve(rx));
+        tx
+    }
+
+    fn name(&self) -> &str {
+        self.renderer.name()
+    }
+
+    async fn serve(mut self, mut jobs: mpsc::UnboundedReceiver<Job>) {
+        // A new follower may join right away, once the master's state is known.
+        let _ = tokio::time::timeout(FIRST_STATE_WAIT, self.master.changed()).await;
+        self.check(&jobs).await;
+        let mut next_check = Instant::now() + CHECK_INTERVAL;
+        loop {
+            tokio::select! {
+                job = jobs.recv() => match job {
+                    Some(job) => {
+                        let starts = matches!(
+                            job.command,
+                            Command::SetUri { .. } | Command::NextTrack { .. } | Command::Play
+                        );
+                        self.handle(job).await;
+                        if starts {
+                            next_check = next_check.min(Instant::now() + QUICK_CHECK);
+                        }
+                    }
+                    None => break,
+                },
+                _ = tokio::time::sleep_until(next_check) => {
+                    self.check(&jobs).await;
+                    next_check = Instant::now() + CHECK_INTERVAL;
+                }
+            }
+        }
+    }
+
+    /// Counts a call's result: [`MAX_FAILURES`] in a row and the follower is
+    /// forgotten, so that it joins anew when it is back.
+    fn counted<T>(&mut self, result: Result<T, crate::master::BoxError>, what: &str) -> Option<T> {
+        match result {
+            Ok(value) => {
+                if self.failures >= MAX_FAILURES {
+                    tracing::info!(follower = self.name(), "answers again");
+                }
+                self.failures = 0;
+                Some(value)
+            }
+            Err(e) => {
+                self.failures += 1;
+                if self.failures <= MAX_FAILURES {
+                    tracing::warn!(follower = self.name(), "{what}: {e}");
+                }
+                if self.failures == MAX_FAILURES {
+                    tracing::warn!(
+                        follower = self.name(),
+                        "doesn't answer: it joins anew when it is back"
+                    );
+                    self.forget();
+                }
+                None
+            }
+        }
+    }
+
+    async fn transport(&mut self) -> Option<Transport> {
+        let result = self.renderer.transport().await;
+        self.counted(result, "GetTransportInfo/GetMediaInfo")
+    }
+
+    async fn position(&mut self) -> Option<Duration> {
+        let result = self.renderer.position().await;
+        self.counted(result, "GetPositionInfo").flatten()
+    }
+
+    /// Sends `action`; logs, and returns whether the follower accepted it.
+    async fn act(&mut self, action: Action) -> bool {
+        let sent = Instant::now();
+        let result = self.renderer.act(&action).await;
+        let ms = sent.elapsed().as_millis() as u64;
+        let ok = result.is_ok();
+        if ok {
+            tracing::info!(follower = self.name(), ms, "{}", action.describe());
+        }
+        self.counted(result, &action.describe());
+        ok
+    }
+
+    /// Forgets the follower's history: it is new to the group.
+    fn forget(&mut self) {
+        self.joined = false;
+        self.stopped_by_own = false;
+        self.sent_uri = None;
+        self.next = None;
+        self.idle_checks = 0;
+        self.realigns = 0;
+    }
+
+    /// Does the follower play what it was sent last (or the next item it took)?
+    fn plays_what_was_sent(&self, uri: &str) -> bool {
+        self.sent_uri.as_deref() == Some(uri)
+            || self
+                .next
+                .as_ref()
+                .is_some_and(|next| next.accepted && next.uri == uri)
+    }
+
+    async fn handle(&mut self, job: Job) {
+        if let Command::SetUri { uri, metadata } = &job.command {
+            return self.handle_set_uri(uri, metadata.clone()).await;
+        }
+        if !self.joined {
+            if !matches!(job.command, Command::EndOfTrack) {
+                tracing::debug!(follower = self.name(), command = ?job.command, "not in the group: skipped");
+            }
+            return;
+        }
+        // What the follower plays now: its own control point may have given it
+        // something else since the last check, and then the master's transport is none
+        // of its business.
+        let transport = if matches!(
+            job.command,
+            Command::Play | Command::Pause | Command::Stop | Command::Seek { .. }
+        ) {
+            let Some(transport) = self.transport().await else {
+                return;
+            };
+            if !transport.is_idle() && !self.plays_what_was_sent(&transport.uri) {
+                self.leave("it plays something of its own");
+                return;
+            }
+            Some(transport)
+        } else {
+            None
+        };
+        let idle = transport.as_ref().is_some_and(Transport::is_idle);
+        for action in plan(&job.command, self.next.as_ref()) {
+            match action {
+                Action::Seek(_) | Action::Stop if idle => {
+                    tracing::debug!(follower = self.name(), command = ?job.command, "idle: skipped");
+                }
+                Action::Seek(to) => self.seek(to, &job).await,
+                // An idle follower was stopped by its own control point while the master
+                // played: it leaves the group now, before the master's Play would start
+                // it again (a check would see it only later).
+                Action::Pause if idle => {
+                    self.leave("stopped by its own control point");
+                    self.stopped_by_own = true;
+                }
+                Action::SetNextUri { uri, metadata } => {
+                    let accepted = self
+                        .act(Action::SetNextUri {
+                            uri: uri.clone(),
+                            metadata: metadata.clone(),
+                        })
+                        .await;
+                    self.next = Some(Next {
+                        uri,
+                        metadata,
+                        accepted,
+                    });
+                }
+                action => {
+                    self.act(action).await;
+                }
+            }
+        }
+        if let Command::NextTrack { uri } = &job.command {
+            // Whether it went on by itself or was sent the item: that is its item now.
+            self.sent_uri = Some(uri.clone());
+            self.next = None;
+            self.realigns = 0;
+        }
+    }
+
+    /// The master's item, for a follower that should play it now.
+    async fn handle_set_uri(&mut self, uri: &str, metadata: Option<String>) {
+        let Some(transport) = self.transport().await else {
+            return;
+        };
+        if transport.is_idle() || (self.joined && self.plays_what_was_sent(&transport.uri)) {
+            self.join(uri, metadata).await;
+        } else {
+            self.leave("it plays something of its own");
+            self.stopped_by_own = false;
+            tracing::info!(
+                follower = self.name(),
+                state = transport.state,
+                "busy: left alone"
+            );
+        }
+    }
+
+    async fn join(&mut self, uri: &str, metadata: Option<String>) {
+        if !self.joined {
+            tracing::info!(follower = self.name(), "joins");
+        }
+        self.joined = true;
+        self.stopped_by_own = false;
+        self.idle_checks = 0;
+        self.realigns = 0;
+        self.sent_uri = Some(uri.to_string());
+        self.next = None;
+        self.act(Action::SetUri {
+            uri: uri.to_string(),
+            metadata,
+        })
+        .await;
+    }
+
+    fn leave(&mut self, why: &str) {
+        if self.joined {
+            tracing::info!(follower = self.name(), "leaves the group: {why}");
+        }
+        self.joined = false;
+    }
+
+    /// The master's Seek, for a follower that plays or pauses. One that has just been
+    /// told to play is given time to start, or it may lose the Seek.
+    async fn seek(&mut self, to: Duration, job: &Job) {
+        if self
+            .transport()
+            .await
+            .is_some_and(|transport| transport.state == "PLAYING")
+        {
+            self.wait_until_playing().await;
+        }
+        // The target is the master's position when it was sampled; by now the master
+        // has played on.
+        let to = if job.playing {
+            to + job.sampled.elapsed()
+        } else {
+            to
+        };
+        self.act(Action::Seek(to)).await;
+    }
+
+    /// Nothing to send for a while: is the follower still with the group, or should it
+    /// join?
+    async fn check(&mut self, jobs: &mpsc::UnboundedReceiver<Job>) {
+        let Some(transport) = self.transport().await else {
+            return;
+        };
+        // The master's state first, then the queue: a command the master's state shows
+        // is queued before that state is published. With commands queued, they decide
+        // (else a late join would repeat them).
+        let master = self.master.borrow().clone();
+        if !jobs.is_empty() {
+            return;
+        }
+        let master_plays = master.playing && master.uri.is_some();
+
+        // A follower without an item lost it (it restarted): new to the group.
+        if self.joined && transport.uri.is_empty() {
+            tracing::info!(
+                follower = self.name(),
+                "has no item any more: it joins anew"
+            );
+            self.forget();
+        }
+
+        if self.joined {
+            if self.plays_what_was_sent(&transport.uri) {
+                // A gapless switch: the next item is its item now.
+                if let Some(next) = self.next.take_if(|next| next.uri == transport.uri) {
+                    self.sent_uri = Some(next.uri);
+                    self.realigns = 0;
+                }
+                // Idle while the master plays: stopped by its own control point. Twice
+                // in a row, because at the end of a track the follower may be a moment
+                // earlier.
+                if transport.is_idle() && master_plays {
+                    self.idle_checks += 1;
+                    if self.idle_checks >= 2 {
+                        self.leave("stopped by its own control point");
+                        self.stopped_by_own = true;
+                    }
+                } else {
+                    self.idle_checks = 0;
+                    self.realign_if_off(&transport, &master).await;
+                }
+            } else if !transport.is_idle() {
+                self.leave("it plays something of its own");
+            } else if master_plays {
+                self.leave("stopped by its own control point");
+                self.stopped_by_own = true;
+            }
+        } else if !transport.is_idle() {
+            // It plays something of its own now: its earlier Stop no longer matters.
+            // When its own music ends (or is stopped), it joins right away.
+            self.stopped_by_own = false;
+        } else if master_plays && !self.stopped_by_own {
+            self.join_late("idle while the master plays").await;
+        }
+    }
+
+    /// A follower that is idle while the master plays joins right away: the master's
+    /// item, Play, and the master's position once it plays.
+    async fn join_late(&mut self, why: &str) {
+        let master = self.master.borrow().clone();
+        let Some(uri) = master.uri else {
+            return;
+        };
+        tracing::info!(follower = self.name(), "{why}: it joins now");
+        self.join(&uri, master.meta).await;
+        if let Some(next_uri) = master.next_uri {
+            let accepted = self
+                .act(Action::SetNextUri {
+                    uri: next_uri.clone(),
+                    metadata: master.next_meta.clone(),
+                })
+                .await;
+            self.next = Some(Next {
+                uri: next_uri,
+                metadata: master.next_meta,
+                accepted,
+            });
+        }
+        if !self.act(Action::Play).await {
+            return;
+        }
+        if self.wait_until_playing().await {
+            self.seek_to_master().await;
+        }
+    }
+
+    /// Waits until the follower plays: until its position is past 0, at most
+    /// [`PLAY_WAIT`]. A renderer says `PLAYING` as soon as it accepted Play, but a Seek
+    /// before it really plays may be lost (gmrender answers it with success and doesn't
+    /// seek). The duration is no sign: a renderer keeps it after Stop (gmrender does).
+    async fn wait_until_playing(&mut self) -> bool {
+        let since = Instant::now();
+        loop {
+            if self
+                .position()
+                .await
+                .is_some_and(|position| !position.is_zero())
+            {
+                let ms = since.elapsed().as_millis() as u64;
+                if ms >= PLAY_POLL.as_millis() as u64 {
+                    tracing::debug!(follower = self.name(), ms, "waited until it played");
+                }
+                return true;
+            }
+            if since.elapsed() >= PLAY_WAIT {
+                tracing::info!(
+                    follower = self.name(),
+                    "doesn't play yet: it starts at the beginning"
+                );
+                return false;
+            }
+            tokio::time::sleep(PLAY_POLL).await;
+        }
+    }
+
+    /// Sends the follower the master's position; checks that the Seek took, and sends
+    /// it once more if not.
+    async fn seek_to_master(&mut self) {
+        self.realigns += 1;
+        for attempt in 1..=2 {
+            let Some(target) = self.master.borrow().position_at(Instant::now()) else {
+                break;
+            };
+            tracing::info!(
+                follower = self.name(),
+                "to the master's position {}{}",
+                time::format(target),
+                if attempt > 1 { " (again)" } else { "" }
+            );
+            if !self.act(Action::Seek(target)).await {
+                break;
+            }
+            tokio::time::sleep(SEEK_SETTLE).await;
+            match self.distance().await {
+                Some(off) if off > SEEK_TOLERANCE => tracing::info!(
+                    follower = self.name(),
+                    off_secs = off.as_secs_f64(),
+                    "off the master"
+                ),
+                _ => break,
+            }
+        }
+    }
+
+    /// How far the follower is off the master, if both report a position.
+    async fn distance(&mut self) -> Option<Duration> {
+        let own = self.position().await?;
+        let master = self.master.borrow().position_at(Instant::now())?;
+        Some(own.abs_diff(master))
+    }
+
+    /// A follower in the group that plays the master's item, but more than
+    /// [`SEEK_TOLERANCE`] off its position, is sent the master's position again: a Seek
+    /// got lost, the follower drifted (after a pause, host test 29), or another control
+    /// point sent it the item or seeked it. At most [`MAX_REALIGNS`] times per item.
+    async fn realign_if_off(&mut self, transport: &Transport, master: &MasterView) {
+        if !master.playing
+            || transport.state != "PLAYING"
+            || master.uri.as_deref() != Some(transport.uri.as_str())
+            || self.realigns >= MAX_REALIGNS
+        {
+            return;
+        }
+        let Some(off) = self.distance().await else {
+            return;
+        };
+        if off <= SEEK_TOLERANCE {
+            return;
+        }
+        tracing::info!(
+            follower = self.name(),
+            off_secs = off.as_secs_f64(),
+            "plays the master's item, but off its position"
+        );
+        self.seek_to_master().await;
+    }
 }
 
 /// An AVTransport action on a follower (instance 0).
@@ -244,7 +627,7 @@ impl Action {
     }
 
     /// For the log: the name, and the URI or target.
-    fn describe(&self) -> String {
+    pub fn describe(&self) -> String {
         match self {
             Action::SetUri { uri, .. } | Action::SetNextUri { uri, .. } => {
                 format!("{} {uri}", self.name())
@@ -255,7 +638,8 @@ impl Action {
     }
 }
 
-/// The actions a follower needs for `command`, given the next item it was told about.
+/// The actions a follower in the group needs for `command`, given the next item it was
+/// told about.
 pub fn plan(command: &Command, next: Option<&Next>) -> Vec<Action> {
     match command {
         Command::SetUri { uri, metadata } => vec![Action::SetUri {
@@ -290,9 +674,14 @@ pub fn plan(command: &Command, next: Option<&Next>) -> Vec<Action> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Next, plan};
+    use super::{Action, CHECK_INTERVAL, Follower, Job, MasterView, Next, plan};
     use crate::infer::Command;
+    use crate::master::BoxError;
+    use crate::renderer::{Renderer, Transport};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
+    use tokio::sync::{mpsc, watch};
+    use tokio::time::Instant;
 
     fn next(uri: &str, accepted: bool) -> Next {
         Next {
@@ -380,6 +769,570 @@ mod tests {
         assert_eq!(
             Action::Play.args(),
             vec![("InstanceID", "0".to_string()), ("Speed", "1".to_string())]
+        );
+    }
+
+    /// The master's position in the view: frozen while it doesn't play.
+    #[test]
+    fn master_position() {
+        let at = Instant::now();
+        let mut view = MasterView {
+            playing: true,
+            position: Some((at, Duration::from_secs(10))),
+            ..Default::default()
+        };
+        assert_eq!(
+            view.position_at(at + Duration::from_secs(3)),
+            Some(Duration::from_secs(13))
+        );
+        view.playing = false;
+        assert_eq!(
+            view.position_at(at + Duration::from_secs(3)),
+            Some(Duration::from_secs(10))
+        );
+    }
+
+    /* The rules, with a fake renderer and the tokio clock paused: time moves only
+     * when every task waits, so a test runs in no time and in a fixed order. Ported
+     * from gmrender's src/test_relay.c (branch aanno/relay). */
+
+    #[derive(Debug, Default)]
+    struct FakeState {
+        state: String,
+        uri: String,
+        meta: String,
+        /// "set_uri A; play; seek 0:01:15.000; ..."
+        calls: Vec<String>,
+        /// Every call fails.
+        fail: bool,
+        /// Its position when it last started, paused or seeked, and when that was.
+        position: Duration,
+        since: Option<Instant>,
+        /// Position queries it answers with 0 before it really plays.
+        slow_start: u32,
+        /// Seeks it ignores (and answers with success).
+        lose_seeks: u32,
+    }
+
+    /// A fake renderer: it records the calls it gets, and acts on them as a renderer
+    /// would.
+    #[derive(Clone)]
+    struct Fake(Arc<Mutex<FakeState>>);
+
+    impl Fake {
+        fn new(state: &str, uri: &str) -> Self {
+            Fake(Arc::new(Mutex::new(FakeState {
+                state: state.into(),
+                uri: uri.into(),
+                ..Default::default()
+            })))
+        }
+
+        /// Its own control point: a state and/or its own item.
+        fn set(&self, state: Option<&str>, uri: Option<&str>) {
+            let mut f = self.0.lock().unwrap();
+            if let Some(state) = state {
+                f.state = state.into();
+            }
+            if let Some(uri) = uri {
+                f.uri = uri.into();
+                f.meta = String::new();
+            }
+        }
+
+        /// The calls since the last time.
+        fn calls(&self) -> String {
+            std::mem::take(&mut self.0.lock().unwrap().calls).join("; ")
+        }
+
+        fn with(&self, change: impl FnOnce(&mut FakeState)) {
+            change(&mut self.0.lock().unwrap());
+        }
+    }
+
+    impl FakeState {
+        fn now(&self) -> Duration {
+            match self.since {
+                Some(since) if self.state == "PLAYING" => self.position + since.elapsed(),
+                _ => self.position,
+            }
+        }
+    }
+
+    impl Renderer for Fake {
+        fn name(&self) -> &str {
+            "fake"
+        }
+
+        async fn transport(&self) -> Result<Transport, BoxError> {
+            let f = self.0.lock().unwrap();
+            if f.fail {
+                return Err("unreachable".into());
+            }
+            Ok(Transport {
+                state: f.state.clone(),
+                uri: f.uri.clone(),
+                meta: f.meta.clone(),
+            })
+        }
+
+        async fn position(&self) -> Result<Option<Duration>, BoxError> {
+            let mut f = self.0.lock().unwrap();
+            if f.fail {
+                return Err("unreachable".into());
+            }
+            if f.slow_start > 0 {
+                f.slow_start -= 1;
+                return Ok(Some(Duration::ZERO));
+            }
+            Ok(Some(f.now()))
+        }
+
+        async fn act(&self, action: &Action) -> Result<(), BoxError> {
+            let mut f = self.0.lock().unwrap();
+            if f.fail {
+                return Err("unreachable".into());
+            }
+            let call = match action {
+                Action::SetUri { uri, metadata } => {
+                    f.uri = uri.clone();
+                    f.meta = metadata.clone().unwrap_or_default();
+                    f.position = Duration::ZERO;
+                    f.since = Some(Instant::now());
+                    format!("set_uri {uri}")
+                }
+                Action::SetNextUri { uri, .. } => format!("set_next {uri}"),
+                Action::Play => {
+                    f.position = f.now();
+                    f.state = "PLAYING".into();
+                    f.since = Some(Instant::now());
+                    "play".into()
+                }
+                Action::Pause => {
+                    f.position = f.now();
+                    f.state = "PAUSED_PLAYBACK".into();
+                    "pause".into()
+                }
+                Action::Stop => {
+                    f.state = "STOPPED".into();
+                    f.position = Duration::ZERO;
+                    "stop".into()
+                }
+                Action::Seek(to) => {
+                    if f.lose_seeks > 0 {
+                        f.lose_seeks -= 1;
+                    } else {
+                        f.position = *to;
+                        f.since = Some(Instant::now());
+                    }
+                    format!("seek {}", crate::time::format(*to))
+                }
+            };
+            f.calls.push(call);
+            Ok(())
+        }
+    }
+
+    /// The master, as the relay sees it, and the follower's queue.
+    struct Group {
+        master: watch::Sender<MasterView>,
+        follower: mpsc::UnboundedSender<Job>,
+    }
+
+    impl Group {
+        /// A group with `fake` as its follower, after its first checks.
+        async fn new(fake: &Fake) -> Self {
+            Self::with_master(fake, MasterView::default()).await
+        }
+
+        async fn with_master(fake: &Fake, view: MasterView) -> Self {
+            let (master, rx) = watch::channel(view);
+            let follower = Follower::new(fake.clone(), rx).spawn();
+            let group = Group { master, follower };
+            settle().await;
+            group
+        }
+
+        /// The master was told `command` (and its state shows it).
+        fn command(&self, command: Command) {
+            self.follower
+                .send(Job {
+                    command: command.clone(),
+                    sampled: Instant::now(),
+                    playing: self.master.borrow().playing,
+                })
+                .unwrap();
+            self.master.send_modify(|view| match command {
+                Command::SetUri { uri, metadata } => {
+                    view.uri = Some(uri);
+                    view.meta = metadata;
+                    view.position = None;
+                }
+                Command::Play => {
+                    view.playing = true;
+                    view.position
+                        .get_or_insert((Instant::now(), Duration::ZERO));
+                }
+                Command::Pause | Command::Stop | Command::EndOfTrack => view.playing = false,
+                _ => {}
+            });
+        }
+
+        fn set_uri(&self, uri: &str) {
+            self.command(Command::SetUri {
+                uri: uri.into(),
+                metadata: None,
+            });
+        }
+
+        /// The master plays at `pos` now.
+        fn master_at(&self, pos: Duration) {
+            self.master
+                .send_modify(|view| view.position = Some((Instant::now(), pos)));
+        }
+    }
+
+    /// Lets the follower handle what is queued (time is paused: nothing else moves).
+    async fn flush() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    /// Lets the follower check itself a few times.
+    async fn settle() {
+        tokio::time::sleep(CHECK_INTERVAL * 3).await;
+    }
+
+    fn secs(s: u64) -> Duration {
+        Duration::from_secs(s)
+    }
+
+    fn master_playing_at(pos: Duration) -> MasterView {
+        MasterView {
+            uri: Some("http://a".into()),
+            playing: true,
+            position: Some((Instant::now(), pos)),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_follower_joins() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        assert_eq!(f.calls(), "", "the master plays nothing");
+
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        g.command(Command::Pause);
+        g.command(Command::Seek {
+            to: secs(60),
+            jump_secs: 60.0,
+        });
+        g.command(Command::Stop);
+        flush().await;
+        assert_eq!(f.calls(), "pause; seek 0:01:00.000; stop");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn busy_follower_is_left_alone() {
+        let f = Fake::new("PLAYING", "http://own");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        g.command(Command::Pause);
+        settle().await;
+        assert_eq!(f.calls(), "", "neither the item nor Play nor Pause");
+
+        // Its own music ends: it joins right away.
+        f.set(Some("STOPPED"), None);
+        g.command(Command::Play);
+        settle().await;
+        let calls = f.calls();
+        assert!(calls.starts_with("set_uri http://a; play"), "{calls}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn follower_with_its_own_track_leaves() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        // Its own control point gives it another track.
+        f.set(Some("PLAYING"), Some("http://own"));
+        settle().await;
+        g.set_uri("http://b");
+        g.command(Command::Play);
+        settle().await;
+        assert_eq!(f.calls(), "");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn late_joiner_gets_the_position() {
+        let f = Fake::new("NO_MEDIA_PRESENT", "");
+        let _g = Group::with_master(&f, master_playing_at(secs(75))).await;
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek 0:01:1"),
+            "{calls}"
+        );
+        assert_eq!(calls.matches("seek").count(), 1, "in step: {calls}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_late_joiner_gets_the_position() {
+        let f = Fake::new("STOPPED", "");
+        f.with(|f| f.slow_start = 3); // says PLAYING, but doesn't play yet
+        let _g = Group::with_master(&f, master_playing_at(secs(75))).await;
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
+        );
+        assert_eq!(calls.matches("seek").count(), 1, "{calls}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn lost_seek_is_sent_again() {
+        let f = Fake::new("STOPPED", "");
+        f.with(|f| f.lose_seeks = 1);
+        let _g = Group::with_master(&f, master_playing_at(secs(75))).await;
+        let calls = f.calls();
+        assert_eq!(calls.matches("seek").count(), 2, "{calls}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn drifted_follower_is_realigned_at_most_twice() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        settle().await;
+        assert_eq!(f.calls(), "set_uri http://a; play", "in step: nothing more");
+
+        // It drifts (it came out of a pause a few seconds off, host test 29).
+        let drift = |f: &Fake| f.with(|f| f.position += secs(4));
+        drift(&f);
+        settle().await;
+        let calls = f.calls();
+        assert_eq!(calls.matches("seek").count(), 1, "{calls}");
+        drift(&f);
+        settle().await;
+        assert_eq!(f.calls().matches("seek").count(), 1);
+        drift(&f);
+        settle().await;
+        assert_eq!(f.calls(), "", "twice per item at most");
+
+        // The next item: realigned again if needed.
+        g.set_uri("http://b");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        drift(&f);
+        settle().await;
+        assert_eq!(f.calls().matches("seek").count(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn seek_to_an_idle_follower_is_not_sent() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        // Its own control point stops it; the master seeks before the next check.
+        f.set(Some("STOPPED"), None);
+        let before = Instant::now();
+        g.command(Command::Seek {
+            to: secs(60),
+            jump_secs: 60.0,
+        });
+        g.command(Command::Pause);
+        flush().await;
+        assert_eq!(f.calls(), "", "no Seek, and the queue went on");
+        assert!(before.elapsed() < Duration::from_secs(1), "no waiting");
+    }
+
+    /// Its own control point gives it its own music, and the master stops before a
+    /// check sees it (devcontainer e2e): its own music is left alone.
+    #[tokio::test(start_paused = true)]
+    async fn own_music_is_not_stopped_by_the_master() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        f.set(Some("PLAYING"), Some("http://own"));
+        g.command(Command::Stop);
+        g.command(Command::Play);
+        g.command(Command::Pause);
+        settle().await;
+        assert_eq!(f.calls(), "");
+    }
+
+    /// Stopped by its own control point, then the master pauses and plays again before
+    /// a check sees it (devcontainer e2e): its Stop sticks.
+    #[tokio::test(start_paused = true)]
+    async fn own_stop_sticks_through_pause_and_play() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        f.set(Some("STOPPED"), None);
+        g.command(Command::Pause);
+        g.command(Command::Play);
+        settle().await;
+        assert_eq!(f.calls(), "");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn own_stop_sticks_until_the_next_item() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        // Its own control point stops it: it stays stopped ...
+        f.set(Some("STOPPED"), None);
+        settle().await;
+        settle().await;
+        g.command(Command::Pause);
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "", "out of the group");
+        // ... until the master's next item.
+        g.set_uri("http://b");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://b; play");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn own_music_after_own_stop_then_joins() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        // Its own control point stops it (it stays stopped), then plays something of
+        // its own, then stops that.
+        f.set(Some("STOPPED"), None);
+        settle().await;
+        f.set(Some("PLAYING"), Some("http://own"));
+        settle().await;
+        f.set(Some("STOPPED"), None);
+        settle().await;
+        // Its own music is over: it joins right away, not at the next item.
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn next_uri_and_gapless_switch() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::SetNextUri {
+            uri: "http://b".into(),
+            metadata: None,
+        });
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; set_next http://b; play");
+
+        // The follower moves on to the next item by itself: still with us.
+        f.set(None, Some("http://b"));
+        settle().await;
+        g.set_uri("http://c");
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://c");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn end_of_track_is_no_own_stop() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        // The track ends: the follower a moment before the master.
+        f.set(Some("STOPPED"), None);
+        tokio::time::sleep(CHECK_INTERVAL).await;
+        g.command(Command::EndOfTrack);
+        settle().await;
+        // No late join while the master doesn't play ...
+        assert_eq!(f.calls(), "");
+        // ... and the next item from the master's control point comes along.
+        g.set_uri("http://b");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://b; play");
+    }
+
+    /// A follower that restarted (host test 29, with test 28's step 6) has lost its
+    /// item: it joins anew, at the master's position, without waiting for the next item.
+    #[tokio::test(start_paused = true)]
+    async fn restarted_follower_joins_anew() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        g.master_at(secs(40));
+
+        // It restarts: stopped, no item.
+        f.set(Some("STOPPED"), Some(""));
+        settle().await;
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
+        );
+    }
+
+    /// A follower that doesn't answer is forgotten; when it is back, it joins anew.
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_follower_joins_anew_when_back() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+
+        f.with(|f| f.fail = true);
+        settle().await;
+        settle().await;
+        // Back, stopped, with the item it had.
+        f.with(|f| {
+            f.fail = false;
+            f.state = "STOPPED".into();
+        });
+        g.master_at(secs(40));
+        settle().await;
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
         );
     }
 }
