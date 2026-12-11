@@ -147,8 +147,8 @@ test-endurance:
 test-mdns:
 	cargo test -p gst-plugin-snapsrc --test mdns -- --ignored
 
-## DLNA PoC (docs/dlna.md): build the dms and gmrender-resurrect forks, and dms's session
-## feeder (gst-snapcast-session), into target/dlna.
+## DLNA PoC (docs/dlna.md): build the dms and gmrender-resurrect forks, dms's session
+## feeder (gst-snapcast-session) and the standalone relay (dlna-relay), into target/dlna.
 ## Needs Go, libupnp (Debian libupnp-dev, Fedora libupnp-devel), autotools and the
 ## GStreamer development files.
 ## GMR_CPPFLAGS: extra preprocessor flags for gmrender, e.g.
@@ -185,7 +185,10 @@ dlna-build:
 	# A relative link: target/ is shared by the devcontainer and the host, and an
 	# absolute one breaks on the other side (2026-11-28, DLNA test 13).
 	ln -sfn ../release/gst-snapcast-session $(DLNA_DIR)/gst-snapcast-session
-	@echo "Built $(DLNA_DIR)/dms, $(DLNA_DIR)/gmediarender and $(DLNA_DIR)/gst-snapcast-session"
+	# The standalone relay (docs/dlna-relay.md), linked the same way.
+	cargo build --release -p dlna-relay
+	ln -sfn ../release/dlna-relay $(DLNA_DIR)/dlna-relay
+	@echo "Built $(DLNA_DIR)/dms, $(DLNA_DIR)/gmediarender, $(DLNA_DIR)/gst-snapcast-session and $(DLNA_DIR)/dlna-relay"
 
 ## DLNA PoC: a file as a Snapcast session that obeys play/pause/seek (stands in for dms
 ## until it feeds sessions): SESSION_FILE, STREAM (default), PORT (1704; control: PORT+1).
