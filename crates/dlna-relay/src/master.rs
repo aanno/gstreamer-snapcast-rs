@@ -34,11 +34,22 @@ const RESUBSCRIBE_RETRY: Duration = Duration::from_secs(5);
 /// How often a master that neither plays nor pauses is asked whether it is there.
 const IDLE_PROBE: Duration = Duration::from_secs(5);
 
+/// The element in a device description by which gmrender says that it relays itself
+/// (`--relay`; `<gmr:relay>` with the time it started), read from every description.
+const RELAY_ELEMENT: &str = "relay";
+
+/// Whether `device` relays itself (gmrender's `--relay`): its followers would get
+/// what it is sent from two relays.
+pub fn relays_itself(device: &Device) -> bool {
+    device.get_extra_property(RELAY_ELEMENT).is_some()
+}
+
 /// The renderers that answer a search within `timeout`, sorted by name. Devices whose
 /// description can't be read are left out (and logged).
 pub async fn discover(timeout: Duration) -> Result<Vec<Device>, BoxError> {
     let target = SearchTarget::URN(MEDIA_RENDERER);
-    let mut found = Box::pin(rupnp::discover(&target, timeout, None).await?);
+    let mut found =
+        Box::pin(rupnp::discover_with_properties(&target, timeout, None, &[RELAY_ELEMENT]).await?);
     let mut devices: Vec<Device> = Vec::new();
     while let Some(device) = found.next().await {
         match device {
@@ -64,7 +75,7 @@ pub async fn find(names: &[String], timeout: Duration) -> Result<Vec<Device>, Bo
     let mut found = Vec::new();
     for name in names {
         if is_url(name) {
-            found.push(Device::from_url(name.parse()?).await?);
+            found.push(Device::from_url_and_properties(name.parse()?, &[RELAY_ELEMENT]).await?);
             continue;
         }
         let by_name: Vec<_> = devices
@@ -121,7 +132,7 @@ pub async fn run<R: Renderer>(
     let (view, view_rx) = tokio::sync::watch::channel(MasterView::default());
     let followers: Vec<_> = followers
         .into_iter()
-        .map(|renderer| Follower::new(renderer, view_rx.clone()).spawn())
+        .map(|renderer| Follower::new(renderer, view_rx.clone(), master.udn()).spawn())
         .collect();
     // The commands go to the followers before the state that shows them: a follower
     // that sees the new state then also sees the commands queued.

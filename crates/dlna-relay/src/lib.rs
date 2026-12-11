@@ -9,6 +9,7 @@
 
 pub mod follower;
 pub mod infer;
+pub mod item;
 pub mod lastchange;
 pub mod master;
 pub mod renderer;

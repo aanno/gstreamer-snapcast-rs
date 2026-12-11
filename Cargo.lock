@@ -278,6 +278,7 @@ name = "dlna-relay"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "quick-xml",
  "roxmltree",
  "rupnp",
  "tokio",

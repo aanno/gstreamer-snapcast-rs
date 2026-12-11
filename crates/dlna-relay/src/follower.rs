@@ -28,6 +28,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::infer::Command;
+use crate::item::{mark, marked_by, same_item};
 use crate::renderer::{Renderer, Transport};
 use crate::time;
 
@@ -111,6 +112,8 @@ pub struct Next {
 pub struct Follower<R> {
     renderer: R,
     master: watch::Receiver<MasterView>,
+    /// The relay's mark in the items it sends (the master's UDN).
+    mark_id: String,
     /// It plays the master's items.
     joined: bool,
     /// It left the group by its own control point's Stop: it waits for the master's
@@ -129,11 +132,14 @@ pub struct Follower<R> {
 }
 
 impl<R: Renderer> Follower<R> {
-    /// A follower `renderer`, which learns the master's state from `master`.
-    pub fn new(renderer: R, master: watch::Receiver<MasterView>) -> Self {
+    /// A follower `renderer`, which learns the master's state from `master`, and marks
+    /// the items it sends with `mark_id` (the master's UDN: a relay is known by its
+    /// master).
+    pub fn new(renderer: R, master: watch::Receiver<MasterView>, mark_id: &str) -> Self {
         Follower {
             renderer,
             master,
+            mark_id: mark_id.to_string(),
             joined: false,
             stopped_by_own: false,
             sent_uri: None,
@@ -221,8 +227,20 @@ impl<R: Renderer> Follower<R> {
         self.counted(result, "GetPositionInfo").flatten()
     }
 
-    /// Sends `action`; logs, and returns whether the follower accepted it.
+    /// Sends `action` (an item marked as this relay's); logs, and returns whether the
+    /// follower accepted it.
     async fn act(&mut self, action: Action) -> bool {
+        let action = match action {
+            Action::SetUri { uri, metadata } => Action::SetUri {
+                uri,
+                metadata: metadata.map(|m| mark(&m, &self.mark_id)),
+            },
+            Action::SetNextUri { uri, metadata } => Action::SetNextUri {
+                uri,
+                metadata: metadata.map(|m| mark(&m, &self.mark_id)),
+            },
+            action => action,
+        };
         let sent = Instant::now();
         let result = self.renderer.act(&action).await;
         let ms = sent.elapsed().as_millis() as u64;
@@ -244,13 +262,23 @@ impl<R: Renderer> Follower<R> {
         self.realigns = 0;
     }
 
-    /// Does the follower play what it was sent last (or the next item it took)?
+    /// Does the follower play what it was sent last (or the next item it took)? Also
+    /// when another control point sent it the same item under another address of the
+    /// server.
     fn plays_what_was_sent(&self, uri: &str) -> bool {
-        self.sent_uri.as_deref() == Some(uri)
+        self.sent_uri
+            .as_deref()
+            .is_some_and(|sent| same_item(sent, uri))
             || self
                 .next
                 .as_ref()
-                .is_some_and(|next| next.accepted && next.uri == uri)
+                .is_some_and(|next| next.accepted && same_item(&next.uri, uri))
+    }
+
+    /// Does the follower play an item this relay sent it, maybe before the relay was
+    /// restarted?
+    fn plays_ours(&self, transport: &Transport) -> bool {
+        marked_by(&transport.meta, &self.mark_id)
     }
 
     async fn handle(&mut self, job: Job) {
@@ -326,7 +354,19 @@ impl<R: Renderer> Follower<R> {
         let Some(transport) = self.transport().await else {
             return;
         };
-        if transport.is_idle() || (self.joined && self.plays_what_was_sent(&transport.uri)) {
+        if !self.joined && !transport.is_idle() && same_item(&transport.uri, uri) {
+            // It plays this item already (the relay was restarted, and the master's
+            // first event repeats its item): sent again, it would start over.
+            self.adopt(&transport.uri);
+        } else if transport.is_idle() || (self.joined && self.plays_what_was_sent(&transport.uri)) {
+            self.join(uri, metadata).await;
+        } else if self.plays_ours(&transport) {
+            // Not in the group as far as the relay knows (it was restarted), but it
+            // plays what the relay sent it: it is.
+            tracing::info!(
+                follower = self.name(),
+                "plays what this relay sent it: it stays in the group"
+            );
             self.join(uri, metadata).await;
         } else {
             self.leave("it plays something of its own");
@@ -410,7 +450,10 @@ impl<R: Renderer> Follower<R> {
         if self.joined {
             if self.plays_what_was_sent(&transport.uri) {
                 // A gapless switch: the next item is its item now.
-                if let Some(next) = self.next.take_if(|next| next.uri == transport.uri) {
+                if let Some(next) = self
+                    .next
+                    .take_if(|next| same_item(&next.uri, &transport.uri))
+                {
                     self.sent_uri = Some(next.uri);
                     self.realigns = 0;
                 }
@@ -437,9 +480,34 @@ impl<R: Renderer> Follower<R> {
             // It plays something of its own now: its earlier Stop no longer matters.
             // When its own music ends (or is stopped), it joins right away.
             self.stopped_by_own = false;
+            // Unless it is the relay's music after all: the relay was restarted and has
+            // forgotten what it sent.
+            if let Some(uri) = master.uri.as_deref().filter(|_| master_plays) {
+                if same_item(&transport.uri, uri) {
+                    self.adopt(&transport.uri);
+                } else if self.plays_ours(&transport) {
+                    self.join_late("plays what this relay sent it before").await;
+                }
+            }
         } else if master_plays && !self.stopped_by_own {
             self.join_late("idle while the master plays").await;
         }
+    }
+
+    /// A follower that plays the master's item already (from before the relay was
+    /// restarted): in the group again, without sending it anything. A realignment
+    /// follows if it is off the master's position.
+    fn adopt(&mut self, current: &str) {
+        tracing::info!(
+            follower = self.name(),
+            "plays the master's item: in the group again"
+        );
+        self.joined = true;
+        self.stopped_by_own = false;
+        self.idle_checks = 0;
+        self.realigns = 0;
+        self.sent_uri = Some(current.to_string());
+        self.next = None;
     }
 
     /// A follower that is idle while the master plays joins right away: the master's
@@ -544,7 +612,10 @@ impl<R: Renderer> Follower<R> {
     async fn realign_if_off(&mut self, transport: &Transport, master: &MasterView) {
         if !master.playing
             || transport.state != "PLAYING"
-            || master.uri.as_deref() != Some(transport.uri.as_str())
+            || !master
+                .uri
+                .as_deref()
+                .is_some_and(|uri| same_item(uri, &transport.uri))
             || self.realigns >= MAX_REALIGNS
         {
             return;
@@ -840,6 +911,16 @@ mod tests {
             }
         }
 
+        /// It plays `uri` with `meta` (e.g. sent by an earlier relay).
+        fn play_meta(&self, uri: &str, meta: &str) {
+            self.with(|f| {
+                f.state = "PLAYING".into();
+                f.uri = uri.into();
+                f.meta = meta.into();
+                f.since = Some(Instant::now());
+            });
+        }
+
         /// The calls since the last time.
         fn calls(&self) -> String {
             std::mem::take(&mut self.0.lock().unwrap().calls).join("; ")
@@ -933,6 +1014,9 @@ mod tests {
         }
     }
 
+    /// The master's UDN: the relay's mark.
+    const MASTER: &str = "uuid:master";
+
     /// The master, as the relay sees it, and the follower's queue.
     struct Group {
         master: watch::Sender<MasterView>,
@@ -947,7 +1031,7 @@ mod tests {
 
         async fn with_master(fake: &Fake, view: MasterView) -> Self {
             let (master, rx) = watch::channel(view);
-            let follower = Follower::new(fake.clone(), rx).spawn();
+            let follower = Follower::new(fake.clone(), rx, MASTER).spawn();
             let group = Group { master, follower };
             settle().await;
             group
@@ -1334,5 +1418,116 @@ mod tests {
             calls.starts_with("set_uri http://a; play; seek "),
             "{calls}"
         );
+    }
+
+    const DIDL: &str = r#"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="1"><res>http://a</res></item></DIDL-Lite>"#;
+
+    #[tokio::test(start_paused = true)]
+    async fn followers_get_marked_items() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.command(Command::SetUri {
+            uri: "http://a".into(),
+            metadata: Some(DIDL.into()),
+        });
+        flush().await;
+        let meta = f.0.lock().unwrap().meta.clone();
+        assert!(crate::item::marked_by(&meta, MASTER), "{meta}");
+    }
+
+    /// The relay was restarted; a follower plays the master's item (under another
+    /// address of the server, without the mark): it is in the group again, unasked.
+    #[tokio::test(start_paused = true)]
+    async fn restarted_relay_adopts_the_master_s_item() {
+        let f = Fake::new("STOPPED", "");
+        f.play_meta("http://[fd00::1]:1338/a", "");
+        let mut view = master_playing_at(secs(0));
+        view.uri = Some("http://192.168.1.2:1338/a".into());
+        let g = Group::with_master(&f, view).await;
+        assert_eq!(f.calls(), "", "adopted, nothing sent");
+        g.command(Command::Pause);
+        flush().await;
+        assert_eq!(f.calls(), "pause", "and it follows");
+    }
+
+    /// The relay was restarted: the master's first event repeats its item and Play. A
+    /// follower that plays that item is adopted, not sent it again (devcontainer e2e:
+    /// it started over).
+    #[tokio::test(start_paused = true)]
+    async fn restarted_relay_doesn_t_restart_the_follower() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        f.play_meta("http://a", "");
+        f.with(|f| f.position = secs(30));
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        g.master_at(secs(30));
+        settle().await;
+        assert_eq!(f.calls(), "play", "no item again, no Seek");
+    }
+
+    /// The relay was restarted; a follower plays an item it sent before (marked), and
+    /// the master plays another one now: it joins right away.
+    #[tokio::test(start_paused = true)]
+    async fn restarted_relay_takes_back_its_follower_while_playing() {
+        let f = Fake::new("STOPPED", "");
+        f.play_meta("http://old", &crate::item::mark(DIDL, MASTER));
+        let _g = Group::with_master(&f, master_playing_at(secs(30))).await;
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
+        );
+    }
+
+    /// The relay was restarted while the master doesn't play; its follower plays what
+    /// it sent before. The master's next item: it stays in the group.
+    #[tokio::test(start_paused = true)]
+    async fn restarted_relay_takes_back_its_follower_at_the_next_item() {
+        let f = Fake::new("STOPPED", "");
+        f.play_meta("http://old", &crate::item::mark(DIDL, MASTER));
+        let g = Group::new(&f).await;
+        assert_eq!(f.calls(), "");
+        g.set_uri("http://b");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://b; play");
+    }
+
+    /// Another relay's music (its mark) is a busy room.
+    #[tokio::test(start_paused = true)]
+    async fn another_relay_s_music_is_left_alone() {
+        let f = Fake::new("STOPPED", "");
+        f.play_meta(
+            "http://other",
+            &crate::item::mark(DIDL, "uuid:another-master"),
+        );
+        let g = Group::with_master(&f, master_playing_at(secs(30))).await;
+        g.set_uri("http://b");
+        g.command(Command::Play);
+        settle().await;
+        assert_eq!(f.calls(), "");
+    }
+
+    /// Another control point sends a follower the master's item under another address,
+    /// and Play: it starts from the beginning. It stays in the group, is sent the
+    /// master's position, and still follows the master's Pause (host test 27).
+    #[tokio::test(start_paused = true)]
+    async fn same_item_from_another_control_point_stays() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://192.168.1.2:1338/a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        g.master_at(secs(60));
+        f.play_meta("http://[fd00::1]:1338/a", "");
+        f.with(|f| f.position = Duration::ZERO);
+        settle().await;
+        let calls = f.calls();
+        assert!(calls.starts_with("seek 0:01:"), "{calls}");
+        g.command(Command::Pause);
+        flush().await;
+        assert_eq!(f.calls(), "pause");
     }
 }

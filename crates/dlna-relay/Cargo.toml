@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 rupnp = { workspace = true, features = ["full_device_spec"] }
 roxmltree = { workspace = true }
+quick-xml = { workspace = true }
 futures-util = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tracing = { workspace = true }

@@ -173,6 +173,14 @@ async fn relay(
     let names: Vec<String> = std::iter::once(master).chain(followers).collect();
     let mut devices = master::find(&names, search).await?;
     let master = devices.remove(0);
+    if master::relays_itself(&master) {
+        return Err(format!(
+            "{} relays itself (gmrender --relay): its followers would get every command twice; \
+             use one relay",
+            master.friendly_name()
+        )
+        .into());
+    }
     let mut udns = vec![master.udn().to_string()];
     let mut followers = Vec::new();
     for device in &devices {
@@ -184,10 +192,20 @@ async fn relay(
             .into());
         }
         udns.push(device.udn().to_string());
+        if master::relays_itself(device) {
+            // It would pass what it is sent on to its own followers, the master among
+            // them maybe.
+            tracing::error!(
+                follower = device.friendly_name(),
+                "relays itself (gmrender --relay): left out"
+            );
+            continue;
+        }
+        tracing::info!(follower = device.friendly_name(), "following");
         followers.push(UpnpRenderer::new(device)?);
     }
-    for device in &devices {
-        tracing::info!(follower = device.friendly_name(), "following");
+    if followers.is_empty() && !devices.is_empty() {
+        return Err("no follower left".into());
     }
     master::run(master, followers, poll, settings).await
 }
@@ -198,10 +216,12 @@ async fn list(search: Duration) -> Result<(), master::BoxError> {
         println!("no renderer answered within {search:?}");
     }
     for device in devices {
-        let avt = if device.find_service(&master::AV_TRANSPORT).is_some() {
-            ""
-        } else {
+        let avt = if device.find_service(&master::AV_TRANSPORT).is_none() {
             "  (no AVTransport)"
+        } else if master::relays_itself(&device) {
+            "  (relays itself: gmrender --relay)"
+        } else {
+            ""
         };
         println!(
             "{}  {}  {}{avt}",

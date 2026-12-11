@@ -41,6 +41,8 @@ snapcast-control = { path = "snapcast-rs/crates/snapcast-control", version = "0.
 rupnp = { path = "rupnp", version = "3.0.0" }
 # XML trees (the same version as rupnp's, so there is one copy)
 roxmltree = "0.20"
+# XML rewriting with everything else kept (the same version as rupnp's)
+quick-xml = "0.39"
 futures-util = { version = "0.3", default-features = false }
 
 # GStreamer bindings (https://gitlab.freedesktop.org/gstreamer/gstreamer-rs)
