@@ -73,7 +73,8 @@ run` gives them to followers. Host test 29 passed (2026-12-11). Step 3 is built
 (2026-12-11): gmrender's relay rules (join idle rooms, late join, realign, item mark,
 adopt), the master resubscribed after a restart. Rediscovery built (2026-12-12; `--all`). With Snapcast
 sessions, a follower in the master's session gets no Pause or Seek (gmrender reports
-`PlaybackStorageMedium` `X-SNAPCAST-SESSION`, 2026-12-12). Next: host test 30.
+`PlaybackStorageMedium` `X-SNAPCAST-SESSION`, 2026-12-12). Host test 30 passed (2026-12-12;
+a master that isn't gmrender deferred). Next: decide step 4.
 
 ## Commands
 

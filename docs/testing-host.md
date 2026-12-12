@@ -1742,7 +1742,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         Pause, Play, Seek and next track as in A1–A3).
       - A12: deferred (no renderer other than gmrender at hand).
     - **Run 1, part B, 2026-12-12 (12:42–12:49 UTC; room 2 controlled with yaacc):
-      B1–B6 passed; room 2's restart after B6 didn't rejoin (fixed), B7 to do.**
+      B1–B6 passed; room 2's restart after B6 didn't rejoin (fixed), B7 not run.**
       - B1–B4: both rooms in the same session per track (`dms-b96b71cf9e0b`, then
         `dms-1beb47250b8a`); Pause and Seek reached room 2 through the session only
         (`in the master's session: it got it from there`).
@@ -1759,6 +1759,27 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         stopped by its own control point, and was left out. Fixed: an idle follower out
         of the group without any item has restarted, and joins at once (gmrender keeps
         its item after a Stop). Redo: B6's Stop and restart, then B7.
+    - **Run 2, part B, 2026-12-12 (13:34–13:41 UTC; with `b7d0c1e`; BubbleUPnP on room
+      1, yaacc on room 2): B1–B7 passed.**
+      - B6 redone: yaacc stopped room 2 (14:37:24 local), its restart was gone for
+        three checks (`doesn't answer`), then joined at once in the master's session
+        `dms-8ed1cb24e0f9` (`in the master's session: no Seek`).
+      - **B7: after room 1's restart, BubbleUPnP went on with the next track.** Room 1
+        was gone at 13:38:40 UTC and back at 13:38:45; the relay subscribed again at
+        13:38:46 (`the master has forgotten its item`), room 2 played on in track 03's
+        session. At 14:38:47 local BubbleUPnP sent room 1 Stop, track 04 and Play by
+        itself (track 03 was at about 1:35 of 4:34), and the relay handed track 04 to
+        room 2: both in session `dms-1397df43761f`. BubbleUPnP's choice, as in run 1's
+        A8 (it went on with track 05 there); the relay only follows.
+      - **Room 1 on another port (49510, 14:40:44 local): BubbleUPnP lost control**
+        and sent room 1 nothing more. The relay found the new address at 13:40:46.98
+        UTC and subscribed there, so it is BubbleUPnP that still used the old address.
+        (In run 2's A9 it coped; how room 1 was stopped may differ: with Ctrl-C
+        gmrender says goodbye over SSDP, killed it does not.) Choosing the renderer
+        again in BubbleUPnP should help.
+      - The relay logged `the master's Pause and Seek reach every room (a Snapcast
+        session) shared=false` when a restarted master had no session yet: misleading;
+        it now logs `no Snapcast session (any more): …` then.
 
 ## Gotchas
 

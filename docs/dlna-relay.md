@@ -15,8 +15,9 @@ relays) and survives a restarted master, follower or relay (devcontainer e2e). H
 test 29 passed for steps 1 and 2. Rediscovery is built (2026-12-12): followers and a
 master found later or at a new address, `--all`. With Snapcast sessions (2026-12-12): a
 follower in the master's session gets no Pause and no Seek (the gmrender fork reports
-`PlaybackStorageMedium` `X-SNAPCAST-SESSION`; see the end). **Next:** host test 30
-(`docs/testing-host.md`; spec written 2026-12-12).
+`PlaybackStorageMedium` `X-SNAPCAST-SESSION`; see the end). Host test 30 passed
+(2026-12-12, `docs/testing-host.md`; four fixes, see the end), except A12 (a master that
+isn't gmrender, deferred). **Next:** decide step 4.
 
 ## Why
 
@@ -495,11 +496,12 @@ failed renewal (the restarted master covers the same path).
 
 ### Open
 
-1. **Rediscovery: built (2026-12-12)**, see "Rediscovery: built" above. On the host
-   still to test (host test 30).
-2. **Snapcast sessions: built (2026-12-12)**, see "Snapcast sessions" below. On the host
-   still to test (host test 30).
-3. **Host test 30:** step 3 on the host (late join, own music, own Stop, a restarted
+1. **Rediscovery: built (2026-12-12)**, see "Rediscovery: built" above. Passed on the
+   host (host test 30).
+2. **Snapcast sessions: built (2026-12-12)**, see "Snapcast sessions" below. Passed on
+   the host (host test 30, part B).
+3. **Host test 30: passed (2026-12-12), except A12** (a master that isn't gmrender,
+   deferred: none at hand). It covered step 3 on the host (late join, own music, own Stop, a restarted
    follower, master and relay; drift after Pause and Play), rediscovery (a follower
    switched on later, restarts on another port, `--all`), Snapcast sessions (gmrender
    from `aanno/fixes` with `fe29a9e`: Seek and Pause once, a late join without Seek, a
@@ -675,3 +677,9 @@ restart with sessions took 2.4 s, between two checks, so it never counted as gon
 new process, idle and without an item, still counted as stopped by its own control
 point. **Fix 4, built:** an idle follower out of the group without any item has
 restarted; its own Stop no longer holds, and it joins at once.
+
+Run 2, part B: B1–B7 passed (fix 4 confirmed). After the master's restart BubbleUPnP
+went on with the next track by itself, and after the master moved to another port it
+lost control of it, while the relay found the new address within 10 s: both are
+BubbleUPnP's. Part B shows the relay with sessions as designed: one session per track
+in both rooms, the master's Pause and Seek only through the session.

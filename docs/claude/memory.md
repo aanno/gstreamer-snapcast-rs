@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-12 (host test 30 part B run 1: B1–B6 passed, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -399,8 +399,9 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
          late join, recorded, not built; run 2: A1–A10 passed, A11's repeat of A7
          failed, fixed by `99c7dd2` (with `--all` search every 5 s; redone: passed),
          A12 deferred; part B run 1: B1–B6 passed, room 2's quick restart after its
-         own Stop wasn't rejoined, fixed (fix 4: no item at all = restarted); next:
-         redo B6's Stop and restart, then B7): part A
+         own Stop wasn't rejoined, fixed (fix 4 `b7d0c1e`: no item at all =
+         restarted); part B run 2: B1–B7 passed; open: A12, a master that isn't
+         gmrender): part A
          without Snapcast (rules, rediscovery, `--all`, a master that isn't gmrender),
          part B with sessions. The gmrender submodule is on `aanno/fixes` since
          2026-12-12 (the user allowed switching; pointer not committed); the user
