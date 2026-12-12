@@ -1561,7 +1561,10 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
 
          No devcontainer build during the test.
       2. The standard DLNA setup, both rooms **without `--relay`** (`dlna-relay` is the
-         relay; `aanno/fixes` has no `--relay` anyway).
+         relay; `aanno/fixes` has no `--relay` anyway). **Both rooms log with `tee -a`**:
+         the rooms are restarted in A5–A9 and B5–B7, and a plain `tee` overwrites the
+         log at each start (room 1's log before its restart in the first run of A8 was
+         lost so).
       3. A fifth terminal for the relay (its log is appended, so part A and part B end
          up in one file; restart it the same way when a step says so):
 
@@ -1672,6 +1675,31 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     - **Afterwards:** keep `target/dlna-logs/dlna-relay.log`, `room1.log`, `room2.log`,
       and copy the daemon log: `cp "$XDG_RUNTIME_DIR/gst-snapcast/daemon.log"
       target/dlna-logs/`.
+    - **Run 1, part A, 2026-12-12 (11:04–11:20 local; room 1 `pulsesink`, room 2
+      `pipewiresink`; BubbleUPnP): A1–A7 passed, A8 to redo.**
+      - A1: `pp` 0:29 / 0:28. A2: after the pauses 1:29 / 1:29, 1:33 / 1:34, 1:42 /
+        1:42. A3, A4, A6: as expected.
+      - **A5: the start of the track was audible** for under a second before room 2
+        jumped to room 1's position: item and Play at 11:12:30.33, the Seek at
+        11:12:31.80. The relay waits until the follower plays before it seeks, because
+        gmrender loses a Seek sent earlier (step 2's finding). The same holds for every
+        late join.
+      - **A7: about 2 s behind.** After each join Seek, room 2's whole-second position
+        was steadily behind room 1's: 1 s in A1, A5, A6 and after the realignments, 2 s
+        in A7 (10:17:09). Never ahead. Under the 2 s tolerance nothing is corrected; at
+        11:18:00 room 2 read 2.5 s off and was realigned, and was 2 s behind again.
+        Likely: the master's `RelTime` is cut to whole seconds (the relay's estimate of
+        the master is about 0.5 s low on average), and the follower needs a moment after
+        a Seek before it plays again, a moment its position doesn't count.
+      - **A8:** room 1 was restarted (gone at 11:18:32, back at 11:18:42; the relay
+        subscribed again within 0.1 s: `the master has forgotten its item (restarted?):
+        the followers play on`). Room 2 played track 04 on until its end (11:19:05),
+        then stopped: the restarted master had no item. At 11:19:23 BubbleUPnP sent room
+        1 `Stop`, at 11:19:28 track 05 with `Play` and, 17 ms later, `Pause` (room 1's
+        log: `Action 'Pause'`, from the control point, not the relay). The relay passed
+        both on, so both rooms stood paused. The same Play-then-Pause 11–17 ms apart as
+        in test 29's hang (14:42:03). The second restart (`-p 49510`, 11:20:46) was cut
+        short. Room 1's log before 11:18:42 is lost (`tee` without `-a`).
 
 ## Gotchas
 
@@ -1681,6 +1709,7 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 |---|---|---|
 | A self-built `pipewiresink` (`GST_PLUGIN_PATH=<pipewire>/builddir/src/gst`) fails: `pw_loop_new(): can't make support.system handle: No such file or directory`, then `Failed to connect` | The plugin loads the libpipewire from the build tree, which looks for its SPA plugins and modules under the build's prefix (`/usr/local/…`), where nothing is installed | Run it in PipeWire's uninstalled environment: `./pw-uninstalled.sh -b builddir` in the checkout opens a shell with `SPA_PLUGIN_DIR`, `PIPEWIRE_MODULE_DIR`, `GST_PLUGIN_PATH` etc. pointing into `builddir` (host test 17). Found 2026-11-29 |
 | `gst-launch-1.0 snapsrc host="" ! …` connects to a strange host, or `mdns-name=""` gives `erroneous pipeline` | The shell removes the quotes, and gst-launch joins its arguments into one string: `host= !` makes the next word the value | Quote the quotes: `'host=""'`, `'mdns-name=""'` (`listen.sh` does this for `HOST=`) |
+| A room's log starts at its last restart; what came before is gone | The room was started with `… | tee <log>`: `tee` truncates the file at each start | `tee -a` for every process that is restarted during a test (rooms in host test 30; the scripts `scripts/test-term*.sh`). Found 2026-12-12 (host test 30, step A8) |
 | A receiver on another machine cannot connect | firewalld blocks the stream port | `sudo firewall-cmd --add-port=1704/tcp` (add `--permanent` to keep it), or use another `PORT` |
 | `snapclient` 0.35: `Options '--host' and '--port' are deprecated` | Newer versions want the server URI as last argument (`tcp://HOST:PORT`); 0.31 (devcontainer) only knows `-h`/`-p` | Harmless: 0.35 still accepts them, so `listen.sh` and the tests keep `-h`/`-p` for both versions |
 | `snapserver` 0.35: `Exception: cannot open file: '…/none.conf'` | 0.35 refuses a missing `--config` file; 0.31 used built-in defaults for it | Fixed 2026-11-19: the tests and `listen.sh cpp-server` pass an empty config file (verified with 0.31 and 0.35). If snapserver fails to start in `make test-interop`, the test prints its output |
