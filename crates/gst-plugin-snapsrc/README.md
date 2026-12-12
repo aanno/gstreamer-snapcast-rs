@@ -1,0 +1,71 @@
+# gst-plugin-snapsrc: the `snapsrc` element
+
+A live GStreamer source (`GstPushSrc`) with an embedded Snapcast client. It receives a
+Snapcast stream and outputs F32LE PCM timestamped so that the sound leaves the speaker
+at the Snapcast play-out time: any GStreamer sink becomes a room in sync with the
+others. It plays from `snapsink`, the C++ `snapserver` and snapcast-rs servers.
+
+```sh
+gst-launch-1.0 snapsrc host=192.168.1.10 ! audioconvert ! audioresample ! autoaudiosink
+gst-launch-1.0 playbin uri=snapcast-tcp://192.168.1.10/music
+```
+
+**Who needs it:** players and apps that want to be a Snapcast room. Desktop only (the
+engine's `client` feature); a plain receiver on an amplifier is simpler with
+`snapclient`. Guide: [README-gstreamer.md](../../README-gstreamer.md); pipelines:
+[docs/pipelines.md](../../docs/pipelines.md).
+
+## Properties
+
+| Property | Default | Meaning |
+|---|---|---|
+| `host`/`port` | `127.0.0.1`/`1704` | Server to connect to; empty `host`: find one via mDNS (its port is used) |
+| `mdns-name` | (empty) | With an empty `host`: only the server announced under this name |
+| `client-name` | `gst-snapsrc` | Client software name reported to the server (Snapweb: "Client"); controllers show the host name until you rename the client there |
+| `instance` | `0` (auto) | Tells several clients on one host apart (the server sees `<host-id>#<instance>`); `0` picks the lowest number no other snapsrc on this host uses |
+| `latency-ms` | `0` | Extra local output latency to compensate |
+| `host-id` | (MAC address) | Unique client id towards the server, like snapclient's `--hostID`. Each host id counts its `instance` numbers on its own |
+| `volume`/`mute` | (read-only) | The server's volume (0–100) and mute for this client, applied to the audio with the C++ snapclient's curve (`(10^v − 1) / 9`: 50 % ≈ −12 dB) |
+| `apply-volume` | `true` | Apply `volume`/`mute` to the samples. `false`: leave them alone, the application applies them itself (like snapclient's `--mixer none`; the gmrender fork puts them on the sink's stream volume, one volume per room) |
+| `adjust-sink` | `true` | Set `slave-method=resample` on the downstream audio sink (if at `skew`) |
+| `stream` | (empty) | Join this stream via the control API: only this client (one grouped with others in Snapweb takes a group of its own first); empty: the server's choice |
+| `display-name` | (empty) | With `stream`: the name Snapweb shows for this client, set when joining if it has none on the server yet (a rename there stays). Several clients on one host: give each its own `host-id` too, so its id stays the same |
+| `control-port` | `0` (port + 1) | The server's JSON-RPC port, used to join `stream` |
+
+## URIs and sessions
+
+- `snapsrc` handles `snapcast-tcp://host[:port]/stream[?control=port]`, so
+  `playbin uri=snapcast-tcp://…` picks it. This is how DLNA renderers play Snapcast
+  sessions ([docs/dlna-snapcast-protocol.md](../../docs/dlna-snapcast-protocol.md)).
+- **Session** (with `stream`): element message `snapcast-session` (the stream
+  followed, also after a controller moved the client's group to another one; its
+  playback status, position, duration, `url`, …) and the action signals
+  `stream-control(command, params)` and `set-server-volume(percent, mute)` (the
+  module docs, "Sessions").
+- **Tags:** the session's title, artist and album, for the desktop mixer and the
+  player's display.
+- Planned: GStreamer conventions for multiroom sources (state changes, seeks and
+  position act on the group; shared controls, identity, redirect):
+  [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
+
+## Timing
+
+The output is timestamped from Snapcast server time, never from network arrival. The
+pipeline latency is compensated, and the audio sink follows the pipeline clock with
+`slave-method=resample` (set for you, `adjust-sink`), so a drifting sound card stays
+on the Snapcast timeline. Between streams `snapsrc` outputs silence (GAP buffers) on a
+continuous timeline; it reconnects after a server restart. Measured: within about
+1 ms of the server timeline ([docs/evaluation.md](../../docs/evaluation.md)).
+
+## Build features
+
+None. Underneath: `snapcast-client` without default features (decodes PCM, FLAC, Opus
+and Vorbis, all pure Rust).
+
+## Details
+
+- Clock decisions, threads, logging (debug category `snapsrc`, the engine's
+  `snapcast-*`): [docs/architecture.md](../../docs/architecture.md).
+- On PipeWire desktops: `pulsesink` or `pipewiresink`, several rooms on one machine:
+  [docs/pipewire.md](../../docs/pipewire.md).
+- `gst-inspect-1.0 snapsrc` is the authoritative list of properties.

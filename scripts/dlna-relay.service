@@ -12,7 +12,7 @@
 
 [Unit]
 Description=DLNA relay: renderers follow a master renderer
-Documentation=https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna-relay.md
+Documentation=https://github.com/aanno/gstreamer-snapcast-rs/blob/main/crates/dlna-relay/README.md
 
 [Service]
 # Every other renderer follows "room 1", except "kitchen tv":

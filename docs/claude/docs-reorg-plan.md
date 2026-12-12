@@ -174,9 +174,18 @@ Same skeleton for each: what it is (2–3 sentences), who needs it, how to use i
 - `CLAUDE.md`: its long short version becomes a few lines plus pointers.
 - Update the "status blocks" rule (memory): the status lives in `README.md` section 4.
 
-## Open questions for the user
+## Progress
 
-- `docs/development.md` and `docs/install.md` as new files, or keep "Install" in
-  `README.md` (short) and only development in `docs/`?
-- The forks' `README-snapcast.md` live in other repositories; `README-dlna.md` links
-  them, and they stay the home of the fork-specific details. Fine?
+- Step 1 (outline): done, agreed.
+- Step 2 (crate READMEs): done. Cargo picks up `README.md` in a crate root by itself, so
+  no `readme` field. The root `README.md` still has the property tables until step 3;
+  links to `README-gstreamer.md`, `README-dlna.md`, `README-protocols.md` point ahead
+  (steps 3–5).
+
+## Answered (the user, 2026-12-12)
+
+- `docs/development.md` and `docs/install.md` are new files.
+- `README-dlna.md` links the forks' `README-snapcast.md`; they stay the home of the
+  fork-specific details.
+- The outline is agreed. This repo works on `main` from now on (fast-forwarded from
+  `aanno/fixes`, which is deleted); the forks keep their `aanno/fixes`.
