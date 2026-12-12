@@ -397,8 +397,8 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       1. host test 30 (`docs/testing-host.md`, spec written 2026-12-12; run 1: A1–A7
          passed, then fix 1 `7cf9839` (seek lead), so redo from A1; fix 2, muting a
          late join, recorded, not built; run 2: A1–A10 passed, A11's repeat of A7
-         failed, fixed by `99c7dd2` (with `--all` search every 5 s), A12 deferred;
-         next: redo A11's repeat of A7, then part B): part A
+         failed, fixed by `99c7dd2` (with `--all` search every 5 s; redone: passed),
+         A12 deferred; next: part B): part A
          without Snapcast (rules, rediscovery, `--all`, a master that isn't gmrender),
          part B with sessions. The gmrender submodule is on `aanno/fixes` since
          2026-12-12 (the user allowed switching; pointer not committed); the user

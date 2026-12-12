@@ -664,4 +664,4 @@ deferred (no master other than gmrender at hand). **A11's repeat of A7 failed:**
 `--all` nothing counted as missing, so a room switched on later waited for the 60 s
 search, and by then BubbleUPnP had paused the master (Play, Pause, Pause by itself on
 the new item). **Fix 3, built (`99c7dd2`):** with `--all` the relay searches every 5 s
-all the time.
+all the time. Redone on the host: room 2 joined within seconds.

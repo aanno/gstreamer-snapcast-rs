@@ -1714,8 +1714,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       - **Changes after run 1** (`docs/dlna-relay.md`, "Host test 30"): late joins and
         realignments aim about 1 s ahead (`7cf9839`); the audible track start of A5 is
         recorded as a limit. Redo from A1.
-    - **Run 2, part A, 2026-12-12 (with `7cf9839`; BubbleUPnP): A1–A10 passed, A11
-      repeat 7 failed (fixed), A12 deferred.**
+    - **Run 2, part A, 2026-12-12 (with `7cf9839`; BubbleUPnP): A1–A11 passed (A11's
+      repeat of A7 after the fix `99c7dd2`), A12 deferred.**
       - Sync: A1 `pp` 0:22 / 0:22.012; A7 1:16 / 1:15. A2: after pauses room 2 read
         1–2 s *ahead* (the sink after a resume; under the 2 s tolerance).
       - A3, A5, A6, A10: as expected.
@@ -1734,7 +1734,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         missing follower, so the calm interval applied. By then BubbleUPnP had sent
         room 1 Play, Pause and Pause by itself on the new item, so the master stood
         paused and there was nothing to join. Fixed in `99c7dd2`: with `--all` the
-        relay always searches every 5 s. **Redo A11's repeat of A7.**
+        relay always searches every 5 s. **Redone with `99c7dd2`: passed**, room 2
+        joined within seconds.
       - A12: deferred (no renderer other than gmrender at hand).
 
 ## Gotchas
