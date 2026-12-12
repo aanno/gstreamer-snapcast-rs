@@ -40,7 +40,7 @@ its own control point waits for the master's next item, and one more than 2 s of
 master is sent its position. --all: every renderer but the master follows, and those
 that relay themselves (gmrender --relay), as gmrender's --relay does; --except leaves
 one out. Renderers are searched again every 60 s (every 5 s
-while a follower is missing): a follower not there at the start follows once it
+while a follower is missing, and always with --all): a follower not there at the start follows once it
 answers, and one that restarts on a new address is found again. A master that isn't
 there yet is waited for up to 60 s. Stop with Ctrl-C.";
 

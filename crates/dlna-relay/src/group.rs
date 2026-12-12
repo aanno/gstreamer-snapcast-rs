@@ -174,6 +174,11 @@ impl Selection {
         self.master.udn.as_deref()
     }
 
+    /// Whether every other renderer follows (`--all`): then any new renderer is wanted.
+    pub fn is_all(&self) -> bool {
+        self.all
+    }
+
     /// The followers named but not found yet.
     pub fn missing(&self) -> impl Iterator<Item = &str> {
         self.followers
@@ -270,9 +275,13 @@ impl Group {
         }
     }
 
-    /// Whether a follower is missing: named but not found yet, or not answering.
+    /// Whether a follower is missing: named but not found yet, or not answering. With
+    /// `--all` always: a renderer switched on later is wanted too, and should join
+    /// within the quick search interval, not the calm one (host test 30, run 2: found
+    /// after 52 s, when the master's track was over).
     pub fn missing(&self) -> bool {
-        self.selection.missing().next().is_some()
+        self.selection.is_all()
+            || self.selection.missing().next().is_some()
             || self.followers.values().any(|m| m.handle.absent())
     }
 }
@@ -358,6 +367,8 @@ mod tests {
         // Excepted by UDN once found: also under a new name.
         assert_eq!(s.role(seen("Lounge", LIVING, "http://c2")), Role::Other);
         assert_eq!(s.missing().count(), 0);
+        assert!(s.is_all());
+        assert!(!Selection::new("kitchen", &[]).is_all());
     }
 
     #[test]

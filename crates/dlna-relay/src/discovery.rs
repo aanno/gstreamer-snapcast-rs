@@ -3,7 +3,8 @@
 //!
 //! - **The interval adapts:** every [`CALM_INTERVAL`] while everything the relay wants is
 //!   there, every [`URGENT_INTERVAL`] while something is missing (the relay says so
-//!   through a `watch` channel). A restarted renderer first fails its calls; the quick
+//!   through a `watch` channel; with `--all` always, since any new renderer is
+//!   wanted). A restarted renderer first fails its calls; the quick
 //!   search then finds it again, also on a new port. So no `ssdp:alive`/`byebye`
 //!   listener is needed (`ssdp-client` has none).
 //! - **Renderers are known by UDN**, not by address. A search answer carries the USN
