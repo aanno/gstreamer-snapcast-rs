@@ -1741,6 +1741,24 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         before it, the room's own Stop at 11:16:52 seen at 11:16:58.7, and a forwarded
         Pause, Play, Seek and next track as in A1–A3).
       - A12: deferred (no renderer other than gmrender at hand).
+    - **Run 1, part B, 2026-12-12 (12:42–12:49 UTC; room 2 controlled with yaacc):
+      B1–B6 passed; room 2's restart after B6 didn't rejoin (fixed), B7 to do.**
+      - B1–B4: both rooms in the same session per track (`dms-b96b71cf9e0b`, then
+        `dms-1beb47250b8a`); Pause and Seek reached room 2 through the session only
+        (`in the master's session: it got it from there`).
+      - Extra, between B4 and B5: yaacc played track 01 on room 2 (the relay let it go:
+        `plays something of its own`), then "next" to track 02, the master's item. Room
+        2 got the master's session `dms-1beb47250b8a` and played in sync, not from the
+        start; the relay took it back (`plays the master's item: in the group again`).
+      - B5: rejoined at once, `in the master's session: no Seek`. B6: without sessions,
+        item, Play and a Seek to the master's position.
+      - **After B6:** yaacc stopped room 2 (13:47:36 local); the relay let it go (its
+        own Stop sticks). Room 2 was restarted with sessions on its usual port 49501;
+        it was down for 2.4 s (13:48:02.7–13:48:05.1), between two checks, so the relay
+        never saw it gone. The new process, idle and without an item, still counted as
+        stopped by its own control point, and was left out. Fixed: an idle follower out
+        of the group without any item has restarted, and joins at once (gmrender keeps
+        its item after a Stop). Redo: B6's Stop and restart, then B7.
 
 ## Gotchas
 

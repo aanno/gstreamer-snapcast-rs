@@ -411,7 +411,10 @@ As in gmrender's relay (`upnp_relay.h`, branch `aanno/relay`), with the changes 
   the master plays (once could be the end of the track). **New:** also when the master
   pauses before a check saw it. An idle follower at the master's Pause was stopped by
   its own control point, and leaves at once; the master's Play would have started it
-  again (e2e).
+  again (e2e). **Not across a restart:** an idle follower out of the group with no item
+  at all was restarted (gmrender keeps its item after a Stop and has none after a
+  restart), and joins at once (host test 30, B6: restarted between two checks, so it
+  never counted as gone).
 - **Realign:** a follower in the group that plays the master's item more than 2 s off
   the master's position gets a Seek to it, checked after 1 s and sent once more if it
   didn't take. At most twice per item (a stream that can't seek isn't sent a Seek every
@@ -665,3 +668,10 @@ deferred (no master other than gmrender at hand). **A11's repeat of A7 failed:**
 search, and by then BubbleUPnP had paused the master (Play, Pause, Pause by itself on
 the new item). **Fix 3, built (`99c7dd2`):** with `--all` the relay searches every 5 s
 all the time. Redone on the host: room 2 joined within seconds.
+
+Run 1, part B (with sessions): B1–B6 passed. **After B6, room 2 didn't rejoin:**
+yaacc stopped it (13:47:36 local), the relay let it go (its own Stop sticks), and its
+restart with sessions took 2.4 s, between two checks, so it never counted as gone. The
+new process, idle and without an item, still counted as stopped by its own control
+point. **Fix 4, built:** an idle follower out of the group without any item has
+restarted; its own Stop no longer holds, and it joins at once.
