@@ -13,7 +13,8 @@
 //! - **Late join:** a follower that is idle while the master plays (it came online,
 //!   restarted, or its own music ended) gets the master's item, Play, and the master's
 //!   position. One that was stopped by its own control point while in the group waits
-//!   for the master's next item, so that its Stop sticks.
+//!   for the master's next item, so that its Stop sticks; unless it has no item at all
+//!   any more (it restarted).
 //! - **Realign:** a follower in the group that plays the master's item more than
 //!   [`SEEK_TOLERANCE`] off the master's position is sent the master's position, at most
 //!   [`MAX_REALIGNS`] times per item.
@@ -533,6 +534,16 @@ impl<R: Renderer> Follower<R> {
                 "has no item any more: it joins anew"
             );
             self.forget();
+        }
+        // Stopped by its own control point, then restarted between two checks (so it
+        // never counted as gone; host test 30, B6): gmrender keeps its item after a
+        // Stop and has none after a restart. Its Stop was the old process's.
+        if !self.joined && self.stopped_by_own && transport.uri.is_empty() {
+            tracing::info!(
+                follower = self.name(),
+                "has no item any more: its own Stop no longer holds"
+            );
+            self.stopped_by_own = false;
         }
 
         if self.joined {
@@ -1421,6 +1432,32 @@ mod tests {
         g.command(Command::Play);
         flush().await;
         assert_eq!(f.calls(), "set_uri http://b; play");
+    }
+
+    /// Stopped by its own control point, then restarted between two checks (host test
+    /// 30, B6): it has no item any more and joins right away.
+    #[tokio::test(start_paused = true)]
+    async fn restart_after_own_stop_joins() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        // Its own control point stops it; it keeps its item, and stays out.
+        f.set(Some("STOPPED"), None);
+        settle().await;
+        settle().await;
+        assert_eq!(f.calls(), "", "out of the group");
+        // Restarted: no item.
+        f.set(Some("STOPPED"), Some(""));
+        settle().await;
+        let calls = f.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
+        );
     }
 
     #[tokio::test(start_paused = true)]
