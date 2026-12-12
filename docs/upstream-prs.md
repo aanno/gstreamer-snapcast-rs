@@ -7,7 +7,7 @@ plan for what comes next is in `docs/claude/memory.md` (Plan, "Upstream"). This 
 records what happened.
 
 Last checked: 2026-12-05 (GitHub's and GitLab's public APIs; snapcast-rs by comparing
-commits).
+commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12.
 
 | Project | Contribution | State | Outcome |
 |---|---|---|---|
@@ -20,8 +20,9 @@ commits).
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
 | dms | PR #205, representations (content negotiation, no Snapcast code) | open since 2026-12-05 | awaiting review; CI not run yet |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
-| gmrender-resurrect | `GetMediaInfo` `PlayMedium` fix, branch `aanno/playmedium` | prepared 2026-12-12, not pushed | the user pushes and opens it |
+| gmrender-resurrect | PR #302, `GetMediaInfo` `PlayMedium` fix (branch `aanno/playmedium`) | open since 2026-12-12 | no answer yet |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
+| rupnp | issue #20, the fork's patches (subscriptions, actions, errors) | open since 2026-12-05 | no answer yet |
 | pwvucontrol | issue #125, the wrong output shown | open since 2026-11-30 | no answer yet |
 
 ## snapcast-rs (`metaneutrons/snapcast-rs`)
@@ -226,7 +227,8 @@ master at v1.9.1 (`9472fa7`), without a Snapcast word.
 Our fork: `aanno/gmrender-resurrect` (the submodule `dlna/gmrender-resurrect`). It has
 these branches:
 - `aanno/fixes`: Snapcast sessions;
-- `aanno/relay`: the relay, without Snapcast;
+- `aanno/relay`: the relay, without Snapcast; **frozen** (the user, 2026-12-12: the
+  standalone `dlna-relay` is the way; no upstream PR for it for now);
 - `aanno/fixes-and-relay`: a test merge of the two;
 - `aanno/issue-296`;
 - `aanno/playmedium`: the `PlayMedium` fix below, on upstream's `master`.
@@ -237,15 +239,15 @@ these branches:
 
 - **Asked:** the same question as for dms.
 - **State:** open, no answer yet.
-- **Next:** the relay (`README-relay.md`, "Ways to offer it") and the output → UPnP
-  hooks as the first PRs; Snapcast behind an extension interface
-  (`README-snapcast.md`, "Before a pull request upstream").
+- **Next:** the relay is no longer offered (frozen, 2026-12-12). Snapcast sessions
+  behind an extension interface, like dms's representations (PR #205): being planned
+  (2026-12-12).
 
-### Prepared: "GetMediaInfo: answer PlayMedium with PlaybackStorageMedium" (2026-12-12)
+### PR #302: "GetMediaInfo: answer PlayMedium with PlaybackStorageMedium" (2026-12-12, open)
 
-Branch `aanno/playmedium` (commit `bcd0b62`, one line in `src/upnp_transport.c`), on
-upstream's `master` `8a99c64` (checked over HTTPS on 2026-12-12: unchanged). Not pushed
-yet: the devcontainer has no SSH key for the fork.
+<https://github.com/hzeller/gmrender-resurrect/pull/302>, branch `aanno/playmedium`
+(commit `bcd0b62`, one line in `src/upnp_transport.c`), on upstream's `master`
+`8a99c64`. Opened by the user on 2026-12-12; no answer yet (2026-12-12).
 
 - **The bug:** `get_media_info()` appends `TRANSPORT_VAR_REC_MEDIA`
   (`PossibleRecordStorageMedia`, `NOT_IMPLEMENTED`) as `PlayMedium`, although the
@@ -254,9 +256,7 @@ yet: the devcontainer has no SSH key for the fork.
   `X-SNAPCAST-SESSION` value on `aanno/fixes` (`f2a0433` is the same fix there).
 - **Tested:** built on upstream's `master`; `GetMediaInfo` answers `<PlayMedium>UNKNOWN`
   instead of `NOT_IMPLEMENTED`.
-- **To do (the user):** `git -C dlna/gmrender-resurrect push origin aanno/playmedium`
-  (and `aanno/fixes`), then open the PR against `hzeller/gmrender-resurrect` `master`.
-  A suggested description (edit as you like):
+- **The description suggested** (the user opened the PR with it or an edit of it):
 
   > **GetMediaInfo: answer PlayMedium with PlaybackStorageMedium**
   >
@@ -278,6 +278,23 @@ yet: the devcontainer has no SSH key for the fork.
 - **Outcome:** hzeller fixed it in #298 with a narrower `#if UPNP_VERSION …` instead.
   The user confirmed that #298 works ("a matter of taste"), and the PR was closed.
   Issue #296 is still open, although #298 fixed it.
+
+## rupnp (`jakobhellermann/rupnp`)
+
+Our fork: `aanno/rupnp` (the submodule `rupnp/`, branch `aanno/fixes`), the base of
+`dlna-relay` (`docs/dlna-relay.md`). Upstream's last commit is from 2025-06-30.
+
+### Issue #20: "I've got some patches" (2026-12-05, open)
+
+<https://github.com/jakobhellermann/rupnp/issues/20>
+
+- **Asked:** whether real PRs are welcome for the fork's commits (one fix per commit,
+  linked; much of the code written with Claude Code, said openly). The commits: GENA
+  subscriptions served by hyper's HTTP/1 server and NOTIFY checked by UDA 1.1,
+  `subscribe_events` (SID, SEQ, renewal while polled), `action_with_args` (escaped
+  values), and the device's `UPnPError` for a failed action.
+- **State:** open, no answer yet (2026-12-12).
+- **Next:** wait; the relay keeps using the fork meanwhile.
 
 ## pwvucontrol (`saivert/pwvucontrol`)
 
