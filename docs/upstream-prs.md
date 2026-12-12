@@ -20,6 +20,7 @@ commits).
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
 | dms | PR #205, representations (content negotiation, no Snapcast code) | open since 2026-12-05 | awaiting review; CI not run yet |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
+| gmrender-resurrect | `GetMediaInfo` `PlayMedium` fix, branch `aanno/playmedium` | prepared 2026-12-12, not pushed | the user pushes and opens it |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
 | pwvucontrol | issue #125, the wrong output shown | open since 2026-11-30 | no answer yet |
 
@@ -227,7 +228,8 @@ these branches:
 - `aanno/fixes`: Snapcast sessions;
 - `aanno/relay`: the relay, without Snapcast;
 - `aanno/fixes-and-relay`: a test merge of the two;
-- `aanno/issue-296`.
+- `aanno/issue-296`;
+- `aanno/playmedium`: the `PlayMedium` fix below, on upstream's `master`.
 
 ### Issue #301: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
 
@@ -238,6 +240,33 @@ these branches:
 - **Next:** the relay (`README-relay.md`, "Ways to offer it") and the output → UPnP
   hooks as the first PRs; Snapcast behind an extension interface
   (`README-snapcast.md`, "Before a pull request upstream").
+
+### Prepared: "GetMediaInfo: answer PlayMedium with PlaybackStorageMedium" (2026-12-12)
+
+Branch `aanno/playmedium` (commit `bcd0b62`, one line in `src/upnp_transport.c`), on
+upstream's `master` `8a99c64` (checked over HTTPS on 2026-12-12: unchanged). Not pushed
+yet: the devcontainer has no SSH key for the fork.
+
+- **The bug:** `get_media_info()` appends `TRANSPORT_VAR_REC_MEDIA`
+  (`PossibleRecordStorageMedia`, `NOT_IMPLEMENTED`) as `PlayMedium`, although the
+  action's argument table (and so the SCPD) relates `PlayMedium` to
+  `PlaybackStorageMedium`. In upstream since 2013 (`97b749d`). Found while adding the
+  `X-SNAPCAST-SESSION` value on `aanno/fixes` (`f2a0433` is the same fix there).
+- **Tested:** built on upstream's `master`; `GetMediaInfo` answers `<PlayMedium>UNKNOWN`
+  instead of `NOT_IMPLEMENTED`.
+- **To do (the user):** `git -C dlna/gmrender-resurrect push origin aanno/playmedium`
+  (and `aanno/fixes`), then open the PR against `hzeller/gmrender-resurrect` `master`.
+  A suggested description (edit as you like):
+
+  > **GetMediaInfo: answer PlayMedium with PlaybackStorageMedium**
+  >
+  > `get_media_info()` returns `PossibleRecordStorageMedia` (`NOT_IMPLEMENTED`) as
+  > `PlayMedium`. The action's argument table already relates `PlayMedium` to
+  > `PlaybackStorageMedium` (`TRANSPORT_VAR_PLAY_MEDIUM`), as the AVTransport spec
+  > does; this one-line change answers with that variable (`UNKNOWN` by default).
+  >
+  > Found while working on a control point that reads `PlayMedium`. Tested with a
+  > `GetMediaInfo` request before and after.
 
 ### PR #297: "Fix for #296" (2026-10-22, closed 2026-11-04, not merged)
 

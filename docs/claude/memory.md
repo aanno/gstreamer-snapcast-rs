@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-12 (dlna-relay with Snapcast sessions tested: Seek loop, design open; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -384,16 +384,20 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       alive/byebye listener, renderers known by UDN, new addresses to the running
       tasks, `--all`/`--except`, the master waited for 60 s. Devcontainer e2e passed.
       **Next, in this order** (2026-12-12):
-      1. the Snapcast-session case: **tested in the devcontainer 2026-12-12**
-         (`docs/dlna-relay.md`, "Snapcast sessions: devcontainer test"): a Seek to a
-         follower in the master's session (forwarded, late join, realign) starts a
-         feedback loop that moves the session once a second. Pause is harmless. To
-         decide with the user: how the relay learns that a room plays a session
-         (recommended: a vendor value in gmrender's `PlaybackStorageMedium`), then
-         build it;
-      2. host test 30 (step 3 and rediscovery on the host, plus a master that isn't
-         gmrender); the spec is still to be written in `docs/testing-host.md`;
-      3. decide (step 4).
+      **Snapcast sessions: built** (2026-12-12; `docs/dlna-relay.md`, "Snapcast
+      sessions"): a Seek to a follower in the master's session looped (devcontainer).
+      Decided (the user): gmrender reports `PlaybackStorageMedium` `X-SNAPCAST-SESSION`
+      (`aanno/fixes` `fe29a9e`; the vendor extensions are listed in
+      `docs/dlna-snapcast-protocol.md`, "Extensions to UPnP AV"); the relay sends such a
+      follower no Pause and no Seek (`bc26b30`). Devcontainer e2e passed. An upstream
+      fix found on the way (`PlayMedium`), prepared as gmrender branch
+      `aanno/playmedium` (`docs/upstream-prs.md`); the user pushes it. The gmrender
+      submodule pointer is not bumped (the user's).
+      1. host test 30 (step 3, rediscovery and Snapcast sessions on the host, plus a
+         master that isn't gmrender); the spec is still to be written in
+         `docs/testing-host.md`. For sessions, gmrender from `aanno/fixes` (with
+         `fe29a9e`) via `make dlna-build`;
+      2. decide (step 4).
    rupnp fork: submodule `rupnp/` on `aanno/fixes`. Six of the seven fixes are done
    (`docs/dlna-relay.md`, "Fork state"); fix 2, the shared listener, is left. Decided
    (2026-12-05): roxmltree for XML, after generators and rsoap were tried. If rupnp

@@ -13,10 +13,9 @@ the two don't exclude each other.
 a master by gmrender's relay rules (late join, realignment, busy rooms, the mark, two
 relays) and survives a restarted master, follower or relay (devcontainer e2e). Host
 test 29 passed for steps 1 and 2. Rediscovery is built (2026-12-12): followers and a
-master found later or at a new address, `--all`. With Snapcast sessions (devcontainer,
-2026-12-12) a Seek to a follower starts a feedback loop that moves the session for every
-room: **not to be used with sessions yet.** **Next:** decide how the relay learns that a
-room plays a session (see the end), then host test 30.
+master found later or at a new address, `--all`. With Snapcast sessions (2026-12-12): a
+follower in the master's session gets no Pause and no Seek (the gmrender fork reports
+`PlaybackStorageMedium` `X-SNAPCAST-SESSION`; see the end). **Next:** host test 30.
 
 ## Why
 
@@ -494,12 +493,13 @@ failed renewal (the restarted master covers the same path).
 
 1. **Rediscovery: built (2026-12-12)**, see "Rediscovery: built" above. On the host
    still to test (host test 30).
-2. **Snapcast sessions: tested in the devcontainer (2026-12-12), design open** (to
-   discuss with the user). See "Snapcast sessions: devcontainer test" below.
+2. **Snapcast sessions: built (2026-12-12)**, see "Snapcast sessions" below. On the host
+   still to test (host test 30).
 3. **Host test 30:** step 3 on the host (late join, own music, own Stop, a restarted
    follower, master and relay; drift after Pause and Play), rediscovery (a follower
-   switched on later, restarts on another port, `--all`), and a master that isn't
-   gmrender (test 29's step 7).
+   switched on later, restarts on another port, `--all`), Snapcast sessions (gmrender
+   from `aanno/fixes` with `fe29a9e`: Seek and Pause once, a late join without Seek, a
+   follower without sessions), and a master that isn't gmrender (test 29's step 7).
 4. **Limits:** rooms in sync only within about a second (whole-second positions, the
    renderers' start; a drift under 2 s isn't corrected); two `dlna-relay`s on the same
    master aren't detected (same mark, no announcement); two renderers with the same UDN
@@ -561,7 +561,7 @@ sync=true`, `scripts/upnp-ctl.sh`):
 With `--all`, the test played a silent file: the container shares the LAN, and `--all`
 would drive any renderer on it.
 
-## Snapcast sessions: devcontainer test (2026-12-12)
+## Snapcast sessions (2026-12-12)
 
 Host test 29 ran without sessions (the rooms were on the gmrender branch `aanno/relay`).
 With sessions, the master's Pause and Seek already reach the followers through the
@@ -605,4 +605,28 @@ UPnP: the URI stays the `http://` item, and `controls_are_shared()` is internal.
 - **D. A capability in the device description** (like `<gmr:relay>`): says only that a
   renderer *can* play sessions, not that it plays one (the server may offer none).
 
-Recommendation: A.
+Recommendation: A. **Decided (the user, 2026-12-12): A.**
+
+### Built (2026-12-12)
+
+- **gmrender** (`aanno/fixes`): `f2a0433` (an upstream bug: `GetMediaInfo` answered
+  `PlayMedium` with `PossibleRecordStorageMedia`; prepared for upstream on the branch
+  `aanno/playmedium`, `docs/upstream-prs.md`), `fe29a9e` (`PlaybackStorageMedium` is
+  `X-SNAPCAST-SESSION` while `controls_are_shared()`, else `UNKNOWN`, set with every
+  transport state change, so it comes in `LastChange` with the state).
+- **dlna-relay** `bc26b30`: `Transport::shared` (the follower's `PlayMedium`) and
+  `MasterView::shared` (the master's evented `PlaybackStorageMedium`). A follower in the
+  group for which both are true gets neither the master's Pause and Seek, nor a late
+  join's Seek, nor a realignment. Play, Stop and the items as before. 63 unit tests (4
+  new).
+- The extension is listed with the project's others in `docs/dlna-snapcast-protocol.md`,
+  "Extensions to UPnP AV".
+
+Devcontainer e2e with the new gmrender (same setup):
+
+| Case | Result |
+|---|---|
+| Seek on the master to 5:00 | `in the master's session: it got it from there`; the session got one `setPosition`; both 5:06 |
+| Pause, Play on the master | the follower got Play only; the session one `pause`, one `play` |
+| The follower restarts (late join) | item and Play, `in the master's session: no Seek`; both 5:32 |
+| The follower without `--snapcast-sessions` (plays the file) | late join with Seek, then the master's Seek, Pause and Play: 7:05 / 7:04 |

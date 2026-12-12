@@ -280,13 +280,36 @@ Pause and seek take effect after up to the Snapcast buffer (`buffer-ms`, default
    also go downstream as tags (since 2026-11-29), so a player that handles tag
    messages (gmrender does) shows them without knowing about sessions.
 
-The gmrender fork does all three: `dlna/gmrender-resurrect/README-snapcast.md`, "How
-gmrender plugs into gstreamer-snapcast-rs".
+4. Optional, for relays: while Pause and Seek go to the session, report the vendor-defined
+   `PlaybackStorageMedium` value `X-SNAPCAST-SESSION` (see "Extensions to UPnP AV"), so
+   that a control point that relays this renderer to others doesn't send a second Pause
+   or Seek, which would move the session for every room again.
+
+The gmrender fork does all four: `dlna/gmrender-resurrect/README-snapcast.md`, "How
+gmrender plugs into gstreamer-snapcast-rs" and "With the relay".
 
 ## 7. Security
 
 The Snapcast control port has no authentication: anyone who reaches it can control the
 server. The PoC is meant for a home network, like DLNA itself.
+
+## Extensions to UPnP AV
+
+What this project adds to UPnP AV / DLNA, in one place. Each one stays within what the
+specs allow (content negotiation, vendor-defined values, elements in our own XML
+namespaces), so control points, servers and renderers that don't know it are not
+disturbed: they ignore it or show it as it is.
+
+| Extension | Where | Written by | Read by | For |
+|---|---|---|---|---|
+| **Session negotiation:** `Accept: audio/x-snapcast-tcp` (and the other transports) on the item's resource URL, answered with a `snapcast-tcp://` URI | HTTP, sections 2 and 3 | renderer (asks), media server (answers) | the same | Snapcast sessions (this document) |
+| **`PlaybackStorageMedium` = `X-SNAPCAST-SESSION`** (since 2026-12-12) | AVTransport state variable: `GetMediaInfo` `PlayMedium`, and `LastChange` with the transport state. The AVTransport spec allows vendor-defined values there | the gmrender fork, while Pause and Seek go to a session (`controls_are_shared()`); `UNKNOWN` otherwise, as upstream | `dlna-relay` (master and followers) | a relay sends a follower in the master's session no Pause and no Seek (`docs/dlna-relay.md`, "Snapcast sessions") |
+| **`<gmr:relay>`** (namespace `urn:schemas-gmrender-resurrect:relay-1-0`), the time the relay started | the renderer's device description | gmrender with `--relay` (branch `aanno/relay`) | gmrender's relay, `dlna-relay` | no commands from two relays: of two gmrender relays the later one follows; `dlna-relay` refuses such a master and leaves out such a follower |
+| **The item mark** `<desc id="relay" nameSpace="…">ID</desc>`: `urn:gmrender-resurrect:relay` (gmrender's relay) or `urn:gstreamer-snapcast-rs:dlna-relay` (`dlna-relay`), with the master's UDN | DIDL-Lite of the items a relay sends (`<desc>` is DIDL-Lite's place for vendor metadata) | the relays | the same relay, after a restart | a restarted relay recognizes followers that play what it sent them |
+
+Related, but no extension of the protocols: Snapcast's own `Stream.Control` and stream
+properties (section 4), and the daemon's socket protocol for media servers
+(`dlna/dms/README-snapcast.md`).
 
 ## Implementations
 

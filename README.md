@@ -85,7 +85,8 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   (`run --follower …`, or `--all`). Tested in the devcontainer and on the host (two
 >   rooms, BubbleUPnP). It follows gmrender's relay rules (idle rooms only, late join,
 >   realignment) and finds renderers again (switched on later, restarted on another
->   port); the Snapcast-session case is next.
+>   port), and with Snapcast sessions leaves Pause and Seek to the session; host test 30
+>   is next.
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
