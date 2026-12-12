@@ -1,0 +1,189 @@
+# Multiroom sources in GStreamer: conventions, and snapsrc's session control
+
+Status: **design, decided in its main points** (the user, 2026-12-12); nothing built.
+Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
+a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
+like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
+
+## 1. What this defines
+
+A **multiroom source** is a live GStreamer source whose stream a group of players plays
+in sync, and which is controlled for the whole group: Pause in one room pauses every
+room, as with Sonos speakers. A Snapcast session (`snapsrc` playing a
+`snapcast-tcp://` URI with a control port) is one. A Squeezebox (slimproto) client, an
+AirPlay 2 receiver or an RTP stream with a shared clock could be others.
+
+This document defines **conventions between such a source and the player that uses
+it**: what each side does, with names and meanings agreed on top of what GStreamer
+already has (state changes, events, queries, messages, contexts, tags). Nothing in them
+is Snapcast-specific. The player needs no knowledge of any multiroom system: it follows
+the conventions, and whichever source playbin picked for the URI does the rest.
+
+- **The first source:** `snapsrc` (this repository).
+- **The first player:** gmrender-resurrect. Today its fork has about 870 lines of
+  Snapcast code in its GStreamer output (`aanno/fixes`); with these conventions,
+  upstream gmrender needs only small general changes and no Snapcast code
+  (`docs/upstream/gmrender-representations-plan.md`, B).
+- **Not part of the conventions:** how the player finds a multiroom stream (for DLNA:
+  the representation negotiation, gmrender PR #303), and each system's URI scheme and
+  MIME type.
+
+**Neither side may assume the other follows the conventions.** A source must work in
+`gst-launch-1.0`; a player must work with ordinary sources. So every convention says
+what happens without it (section 2).
+
+## 2. The conventions
+
+| # | Convention | Direction | With the convention | Without it (the source doesn't follow it, or the player ignores it) |
+|---|---|---|---|---|
+| 1 | **State changes act on the group:** the user's Pause (PLAYING → PAUSED) pauses the group, Play (PAUSED → PLAYING) resumes it; other state changes don't (section 4) | player → source | Pause on one room pauses every room; Play resumes all in sync | Only this room's pipeline pauses; a live source drops or buffers meanwhile; the other rooms play on, and this room is out of step afterwards |
+| 2 | **A seek event seeks the group** | player → source | Every room jumps together | A live source refuses the seek: the player reports an error, or this room alone jumps and is out of step |
+| 3 | **Position and duration queries** are answered from the group's timeline | player → source | The control point shows the track's position and length | `0:00:00` (seen with PR #303 alone); control points may take the track for ended or unseekable |
+| 4 | **`request-state` when paused or resumed elsewhere** (`GST_MESSAGE_REQUEST_STATE` with PAUSED or PLAYING) | source → player | The player shows the pause another room or a group controller made, and its pipeline follows | The player keeps showing PLAYING while the room is silent (or PAUSED while it plays); control points show the wrong state |
+| 5 | **`transport-controls` element message**, field `shared` (boolean) | source → player | The player reports it (gmrender: `PlaybackStorageMedium`), and a relay sends this room no second Pause or Seek | The player counts the controls as not shared: a relay forwards Pause and Seek, which then reach the group twice; a second Seek moves the group again, possibly in a loop (seen on 2026-12-12). **The dangerous case:** a source that follows 1 or 2 must follow 5 |
+| 6 | **`renderer-identity` GstContext**, fields `name` and `id` | player → source (asked by the source) | The group's controllers (Snapweb) show the room's name; rooms on one host stay apart (names, volumes) | The source falls back to its own settings or defaults (the host name); rooms on one host may share an identity, and so a volume |
+| 7 | **Tags** for the current item: title, artist, album (standard tags) | source → player | The control point shows what the group plays, also after another room changed it | No title, or the old item's |
+| 8 | **`GST_MESSAGE_REDIRECT`** with the new item's URL when a group controller moves the room to another stream | source → player | The player follows it (new URI, its negotiation, the new stream): the URI it reports is right, and a relay notices | The room plays the new stream but reports the old item; a relay doesn't notice the move |
+| 9 | **Volume:** the source's `volume`/`mute` (with notify) is the room's volume in the group | both | One volume per room: control point, group controller and desktop mixer agree | Two volumes (the group's and the sink's) drift apart; changes in the group controller don't show in the control point |
+
+## 3. The conventions in detail
+
+### 3.1 State changes (1) and seeks (2)
+
+- The source acts on **the user's** Pause and Play only. Section 4 says how it tells
+  them from the state changes GStreamer makes for other reasons.
+- **No echoes:** the source sends a command only if the group isn't in that state
+  already. A Pause that answers its own `request-state` (4) sends nothing.
+- **Play joins:** PAUSED → PLAYING while the group is paused resumes the group. That is
+  the protocol's meaning of Play on a room (`docs/dlna-snapcast-protocol.md`, section
+  4): the user pressed Play in this room.
+- **Seek:** the source answers a seek event by seeking the group and reports itself
+  seekable while it plays a group stream. A flushing seek flushes this room's pipeline
+  as usual; the group's audio after the seek arrives with the group's timing, so the
+  room lands in sync with the others.
+
+### 3.2 Position and duration (3)
+
+Answered from the group's timeline: the last known position plus the time since, while
+the group plays; the duration of the group's current item. Format `TIME`. Until the
+source knows them, it answers as an ordinary live source does.
+
+### 3.3 Paused or resumed elsewhere (4)
+
+When the group pauses or resumes and this room didn't ask for it, the source posts
+`GST_MESSAGE_REQUEST_STATE` (a standard message: "please set the pipeline to this
+state"). The player sets the state (and shows it to its control point); by 3.1 that
+sends nothing back. A player that ignores the message keeps its state; the source then
+plays silence or holds, as it does today.
+
+### 3.4 Shared controls (5)
+
+- **Element message** `transport-controls` on the bus, fields:
+  - `shared` (boolean): Pause, Play and Seek on this pipeline reach the whole group;
+  - `playback-medium` (string, optional): the value a UPnP renderer may report as
+    `PlaybackStorageMedium` while `shared` is true; `snapsrc`: `X-SNAPCAST-SESSION`
+    (what `dlna-relay` reads). A player without it reports a value of its own.
+- **When:** at READY → PAUSED, before any data, with an explicit true or false, and
+  again whenever it changes (session control switched off, the session ended). The
+  player **resets to not shared for every new URI** and updates what it reports as
+  soon as a message arrives.
+- **The small window:** a player may report PLAYING a few milliseconds before the
+  message arrives. `dlna-relay` waits until a follower really plays before a late
+  join's Seek; forwarded Seeks in that window are the remaining risk, to measure in the
+  host test.
+- Why a message and not a property or a query (decided 2026-12-12): it is pushed, in
+  order with the state changes that caused it, and it is how `snapsrc` already talks to
+  its player (`snapcast-session`). A property needs the player to find the source; a
+  custom query needs every element in between to forward it.
+
+### 3.5 Identity (6)
+
+- The source posts `need-context` for the context type `renderer-identity` at NULL →
+  READY. The player answers (bus sync handler, `gst_element_set_context`) with a
+  context whose structure has `name` (what controllers show, e.g. the UPnP friendly
+  name) and `id` (stable per room, e.g. the UPnP UUID).
+- `snapsrc` maps them to `display-name` and `host-id`. **Properties set explicitly
+  win** over the context.
+- Why a context (decided 2026-12-12): it is GStreamer's way for an element to ask the
+  application for something, at whatever moment the element is created; the player
+  needs no knowledge of the source. `g_get_application_name()` would give only a name.
+
+### 3.6 Tags (7) and redirect (8)
+
+- **Tags:** standard tags (title, artist, album) when the group's item changes;
+  `snapsrc` does that already, and upstream gmrender already shows tags.
+- **Redirect:** when a group controller (Snapweb) moves the room to another stream,
+  the source posts `GST_MESSAGE_REDIRECT` with the new item's URL (for `snapsrc`: the
+  session's metadata `url`, the item's `http://` URL at the media server). The player
+  treats it like a new item from its control point: it reports the URL, sets it
+  (gmrender: the representation negotiation finds the stream again) and plays. Cost: a
+  gap of about a second when a room is moved. Decided 2026-12-12 (the user: "very
+  fitting").
+- A redirect without a URL the player can use (no metadata `url`): no message; tags
+  only.
+
+### 3.7 Volume (9)
+
+To be detailed when it is built: today's "one volume per room" lives in the gmrender
+fork (about 300 lines: the sink's stream volume ↔ the server's client volume) and moves
+into `snapsrc` (`volume`, `mute`, `apply-volume`, `adjust-sink` exist already). The
+player shows changes of playbin's volume and mute in its control point (general: the
+desktop mixer changes them too).
+
+## 4. The open point: the user's Pause versus other state changes
+
+A pipeline passes PLAYING → PAUSED not only when the user pauses:
+
+| Sequence | Cause | Must the group pause? |
+|---|---|---|
+| PLAYING → PAUSED, stays | the user's Pause | **yes** |
+| PLAYING → PAUSED → READY (→ NULL) | Stop: only this room leaves (protocol) | no |
+| PLAYING → PAUSED → READY → … new URI | a new track | no |
+| PLAYING → PAUSED → PLAYING within milliseconds | lost clock, or the application's buffering handling | no |
+| PAUSED → PLAYING at the start (after preroll) | Play on this room | yes: Play (joins, 3.1) |
+
+**Options:**
+- **A. The pipeline's target state.** In its PLAYING → PAUSED transition, the source
+  looks at the top-level pipeline's target state (`GST_STATE_TARGET`): `set_state` sets
+  it before the children change. PAUSED: the user's Pause; READY or NULL: Stop or a
+  new track. Deterministic, no timer. To verify: that playbin and `gst_bin` set the
+  target before the children's transitions in every case we care about, and that
+  reading an ancestor's state from a child's `change_state` is safe (object lock).
+- **B. A grace period.** Pause the group only if the pipeline is still PAUSED after,
+  say, 100 ms; cancel on PAUSED → READY or → PLAYING. Simple, covers the bounce, but a
+  heuristic, and it delays every Pause.
+- **C. The player says it.** A custom event or a property set by the player before
+  its Pause. Exact, but a convention a player must follow for the most basic action;
+  without it, a Pause wouldn't reach the group at all.
+
+**Recommendation: A, with B's grace only as a fallback** if A turns out unreliable in a
+case. To settle before code: a test pipeline per sequence of the table (playbin with
+`snapsrc`), logging what the source sees.
+
+**Also open:**
+- **Default on or off?** Whether `snapsrc` follows conventions 1–4 by default for a
+  session URI (with a control port), or only with a property (`session-control`). On:
+  any convention-following player works out of the box, but an application that
+  pauses for its own reasons pauses the group. Off: safe, but every player must know a
+  Snapcast property, which the conventions want to avoid. Leaning: on for session URIs,
+  with a property to switch it off.
+- **The redirect's URL:** whether every session carries the item's URL in its metadata
+  (dms's sessions do; a session from another media server may not).
+
+## 5. Building it
+
+In `snapsrc` first (this repository, with tests), then the matching general changes in
+gmrender (one PR each, after #303's outcome), with `aanno/fixes` following each step so
+the fork keeps working on the host:
+
+| Step | `snapsrc` | gmrender (general) | Risk |
+|---|---|---|---|
+| 1 | position and duration queries (3); `transport-controls` (5); the `renderer-identity` context (6) | report `transport-controls`; answer `need-context` | low |
+| 2 | seek → the group's seek (2) | nothing | low |
+| 3 | section 4 settled; Pause and Play (1); `request-state` (4) | handle `request-state` | **the hard part** |
+| 4 | redirect (8) | follow a redirect | medium (a gap on a move) |
+| 5 | volume (9) | show playbin's volume and mute | medium (the fork's 300 lines) |
+
+Tests per step: `snapsrc` integration tests against an embedded server with a session
+(control API), as far as possible without sound devices; the host test with two rooms
+and `dlna-relay` at the end of steps 3 and 5.

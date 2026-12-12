@@ -13,6 +13,17 @@ options (section 3), at least for now. B not started. Agreed (the user, 2026-12-
 - **Post A soon**, to learn how upstream reacts, also while #301 and #302 are open.
 - Decided: option 1 of section 2; no registry, no `--enable-*` (section 3).
 
+## What B really defines: GStreamer conventions for multiroom sources
+
+Added 2026-12-12 (the user): **B isn't "gmrender's Snapcast code moved into `snapsrc`".
+It defines GStreamer conventions between a multiroom source element and the player
+that uses it** (state changes and seeks that act on the group, position queries,
+`request-state`, a `transport-controls` message, a `renderer-identity` context, tags, a
+redirect, the volume). Snapcast (`snapsrc`) is the first source, gmrender the first
+player; other systems could follow them. The conventions, what happens without each
+of them, and the design: `docs/snapsrc-session-control.md`. Later a protocol document
+of its own.
+
 ## 1. What the fork has, sorted by where it should go
 
 `aanno/fixes` on the gmrender fork: 24 commits, about 1,640 lines on upstream's
@@ -181,29 +192,33 @@ mechanism, each with tests in this repository, then the matching general gmrende
 | Position, duration | answers position and duration queries from the session's properties | nothing: it already queries playbin |
 | Paused or resumed elsewhere | posts `request-state` (PAUSED / PLAYING) | handles `GST_MESSAGE_REQUEST_STATE` and shows the new state in AVTransport (general: any element may ask) |
 | Volume | one volume per room inside `snapsrc` (server ↔ sink stream volume) | shows playbin's volume/mute changes in RenderingControl (general: e.g. the desktop's mixer) |
+| Shared controls | posts `transport-controls` (`shared`) | reports it (`PlaybackStorageMedium`) |
+| Room name and UUID | asks for the `renderer-identity` context | answers `need-context` with its friendly name and UUID |
+| A moved room | posts `GST_MESSAGE_REDIRECT` with the new item's URL | follows a redirect (general: any element may post one) |
 
 The hard part, as README-snapcast.md warns: a state change of one room's pipeline must
 mean "pause the session" only when the user paused this room, not when GStreamer
 changes state for other reasons (preroll, a new track, buffering). The design note
 must settle that before any code.
 
-### 4.3 Open for B
+### 4.3 Decided for B (the user, 2026-12-12)
 
-- **Shared controls** (`PlaybackStorageMedium` for the relay): how `snapsrc` tells the
-  player "Pause and Seek reach every room"; candidates: a custom query, an element
-  message, a read-only property found through `source-setup`. gmrender would report it
-  generally ("this output's controls are shared").
-- **The room's name and UUID** for the Snapcast client: today gmrender sets them on
-  `snapsrc` in `source-setup`, which needs Snapcast knowledge; candidates:
-  `g_get_application_name()`, a `GstContext`, an environment variable.
-- **A moved room** (a Snapcast controller moves it to another stream): today gmrender
-  shows the new item; whether a general mechanism exists (a tag with the new URL?) is
-  open.
+The three points that were open:
+- **Shared controls:** the `transport-controls` element message (field `shared`),
+  posted at READY → PAUSED and on every change, reset for every new URI; gmrender
+  reports it as `PlaybackStorageMedium`.
+- **The room's name and UUID:** the `renderer-identity` GstContext (fields `name`,
+  `id`), asked for by `snapsrc` with `need-context`, answered by gmrender.
+- **A moved room:** tags for the display (they work already); `GST_MESSAGE_REDIRECT`
+  with the new item's URL, which gmrender follows.
+
+Conventions 5, 6 and 8 of `docs/snapsrc-session-control.md`, which has the details
+and the open point (a state change that isn't the user's Pause).
 
 ### 4.4 Order and dependencies
 
-1. Decide section 2 and 3 (the user).
-2. PR A, posted soon (no dependency on B).
+1. Decide section 2 and 3 (the user): done.
+2. PR A, posted soon (no dependency on B): draft PR #303.
 3. B's design note, then `snapsrc` changes (here, independent of upstream).
 4. gmrender PRs for B's general parts, one per mechanism, after A's outcome.
 5. `aanno/fixes` follows each step, so the fork keeps working on the host.

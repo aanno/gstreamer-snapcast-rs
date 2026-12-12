@@ -194,6 +194,7 @@ first).
 │   ├── shared-server.md       # design draft: one server per user across processes
 │   ├── dlna*.md               # DLNA PoC: design, protocol, tests
 │   ├── session-sender.md      # gst-snapcast-session: line protocol, control path, future
+│   ├── snapsrc-session-control.md # GStreamer conventions for multiroom sources (design)
 │   └── claude/memory*.md      # current state, decisions, limitations, plan; history
 └── .devcontainer/             # VS Code devcontainer (Rust + GStreamer dev packages)
 ```
