@@ -202,7 +202,11 @@ pub async fn run(
                                 if let Some(medium) = vars.get("PlaybackStorageMedium") {
                                     let now = medium == SHARED_MEDIUM;
                                     if std::mem::replace(&mut shared, now) != now {
-                                        tracing::info!(t = secs(at), shared = now, "the master's Pause and Seek reach every room (a Snapcast session)");
+                                        if now {
+                                            tracing::info!(t = secs(at), "the master's Pause and Seek reach every room (a Snapcast session)");
+                                        } else {
+                                            tracing::info!(t = secs(at), "no Snapcast session (any more): the master's Pause and Seek go to each room");
+                                        }
                                     }
                                 }
                                 let was_active = active(&inference);
