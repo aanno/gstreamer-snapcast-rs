@@ -591,7 +591,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       GStreamer's default output, and each track opens a new audio stream. Name
       the output on gmrender's command line (steps 1 and 2), and **turn off
       WirePlumber's saved outputs once** (`wpctl settings --save
-      node.stream.restore-target false`, step 4; the README explains the two
+      node.stream.restore-target false`, step 4; `docs/pipewire.md`, section 4, explains the two
       values). Without that, an output once picked by hand in pwvucontrol or
       pavucontrol comes back at every track and beats the command line (step 3).
       Check with pavucontrol or `pactl list short sink-inputs`, not pwvucontrol

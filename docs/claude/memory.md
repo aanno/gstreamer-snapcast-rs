@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-12 (gmrender PR A, representations, posted as draft PR #303, the submodule back on `aanno/fixes`; B's design note: GStreamer conventions for multiroom sources; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (the documentation reorganised by readers: overview README, guides, crate READMEs; this repo on `main`; before: B's Pause detection, default and redirect decided, still planning; before: gmrender PR A, representations, posted as draft PR #303, the submodule back on `aanno/fixes`; B's design note: GStreamer conventions for multiroom sources; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -318,6 +318,15 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   representations** (`aanno/representation`, dms PR #205): a general feature first,
   no Snapcast in it (A), then the session control into `snapsrc` (B), not a Snapcast
   module in gmrender. Plan: `docs/upstream/gmrender-representations-plan.md`.
+- 2026-12-12 (user): **the documentation is sorted by its readers**, every fact in one
+  home: `README.md` (overview, "What works today"), short guides `README-gstreamer.md`,
+  `README-dlna.md`, `README-protocols.md` that point into `docs/`, a `README.md` per
+  crate (properties, flags, features), `docs/install.md`, `docs/development.md`;
+  `docs/dlna.md` renamed to `docs/dlna-design.md` (a stub stays for old links). MPD
+  only as an example in one sentence. Rules: `CLAUDE.md`, "Documentation".
+- 2026-12-12 (user): **this repo works on `main`**: fast-forwarded from `aanno/fixes`,
+  which is deleted locally (the user pushes `main` and deletes the remote branch). The
+  forks keep their `aanno/fixes`.
 
 ## Known limitations (open)
 

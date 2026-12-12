@@ -4,8 +4,10 @@ Guidance for Claude Code (and other agents) working in this repository.
 
 ## What this is
 
-Two GStreamer plugins in Rust that bridge GStreamer and Snapcast multiroom audio,
-built on the embeddable engines of the `snapcast-rs` submodule:
+Snapcast multiroom audio made easy, for GStreamer apps and DLNA/UPnP AV (other
+protocols, e.g. MPD, can follow), built in Rust on the embeddable engines of the
+`snapcast-rs` submodule. Readers and their entry points: `README.md` (overview),
+`README-gstreamer.md`, `README-dlna.md`, `README-protocols.md`. The crates:
 
 - `snapsink` (`crates/gst-plugin-snapsink`, `GstBaseSink`): PCM in, embedded Snapcast **server** stream out.
 - `snapsrc` (`crates/gst-plugin-snapsrc`, live `GstPushSrc`): embedded Snapcast **client** in, timestamped PCM out.
@@ -36,49 +38,24 @@ PipeWire, the session helper, Snapweb for DLNA) and
 `docs/claude/memory-old-relay-2026-12-12.md` (`dlna-relay`'s development: design
 reasons, measurements, library search, steps 1–3, host test 30).
 
-Short version (2026-11-22): the **feasibility prototype is done, with a go** (P4,
-`docs/evaluation.md`, agreed by the user). Loopback, C++ interop both ways, timing within
-~1 ms of the server (aloop tests), an hour of endurance, gap filling, mDNS, reconnect,
-volume/mute, logging, and the control plane (JSON-RPC and Snapweb served by `snapsink`)
-work. L1 is done: several `snapsink` streams share a server port within one process
-(runtime streams in the fork). The per-user shared server daemon across processes is
-done (`docs/shared-server.md`): `gst-snapcast-daemon`, autospawned by `snapsink`
-(`mode=auto`, the default; `shared`, `embedded`), lean default build without the control
-API, crash reconnect, metadata and `Stream.Control`, `make test-aloop-shared`. Open timing item: the occasional
-snapsrc wander (±1.5…3 ms). DLNA PoC (2026-11-27, `docs/dlna-design.md`,
-`docs/dlna-snapcast-protocol.md`): steps 1–4 done, step 5 under way (2026-11-28: two
-rooms in sync on the host, a released stream lingers 60 s, findings in
-`docs/dlna-tests.md`; following a room designed, not built). A renderer (gmrender fork) negotiates a
-Snapcast session with the media server (dms fork) on the ordinary resource URL, `snapsrc`
-plays `snapcast-tcp://` URIs as shared sessions, and dms feeds one per item.
-2026-11-29 (`docs/pipewire.md`): `pulsesink` recommended again; `snapsrc` sends the
-session's title/artist/album as tags; one volume per room with `pulsesink` (BubbleUPnP,
-Snapweb and pavucontrol in step; `snapsrc` `apply-volume`). 2026-11-30: the
-`pipewiresink` tags patch is PipeWire MR 3210 (merged 2026-12-02); the volume patch is
-MR 3224 (opened 2026-12-05). Upstream contributions and their state:
-`docs/upstream-prs.md`. 2026-12-02: dms's helper is a tool of its own, `gst-snapcast-session` (a
-versioned line protocol, installed and shipped), and the daemon starts and supervises
-it (`OpenSession`; sessions outlive dms). 2026-12-03: the daemon serves Snapweb, rooms
-show their names in groups of their own, and a room moved in Snapweb follows (gmrender
-shows the new item). dms has no GStreamer in it: the daemon's socket is the integration
-point for media servers (`dlna/dms/README-snapcast.md`; gmrender's side:
-`dlna/gmrender-resurrect/README-snapcast.md`). 2026-12-04: upstream PRs to dms and
-gmrender go through an extension interface in each (both READMEs, "Before a pull
-request upstream"). 2026-12-04: host tests 24 and 25 done (25 step 5 deferred); the
-gmrender relay (`--relay`: the same music on other renderers) is built on the gmrender
-branch `aanno/relay`, without Snapcast (`docs/dlna-design.md`, "Built"); frozen since
-2026-12-12, replaced by `dlna-relay`.
-2026-12-05: a standalone Rust relay for any master renderer, as a PoC
-(`crates/dlna-relay`, `docs/dlna-relay.md`). Steps 1 and 2 are built: `dlna-relay
-observe` deduces the master's commands from its events and position, and `dlna-relay
-run` gives them to followers. Host test 29 passed (2026-12-11). Step 3 is built
-(2026-12-11): gmrender's relay rules (join idle rooms, late join, realign, item mark,
-adopt), the master resubscribed after a restart. Rediscovery built (2026-12-12; `--all`). With Snapcast
-sessions, a follower in the master's session gets no Pause or Seek (gmrender reports
-`PlaybackStorageMedium` `X-SNAPCAST-SESSION`, 2026-12-12). Host test 30 passed (2026-12-12;
-a master that isn't gmrender deferred). Decided (the user, 2026-12-12): the standalone
-relay is the way, from PoC to tool (installed and shipped); the gmrender relay is frozen
-on `aanno/relay`.
+Short version (2026-12-12): the feasibility prototype ended with a go (2026-11-22,
+`docs/evaluation.md`); `snapsink`, `snapsrc` and the shared server daemon work (C++
+interop, ~1 ms timing, an hour of endurance, Snapweb). DLNA: a proof of concept with
+Snapcast sessions in the dms and gmrender forks (`docs/dlna-design.md`), upstream PRs
+open (`docs/upstream-prs.md`); `dlna-relay` is a shipped tool (the gmrender relay is
+frozen on `aanno/relay`). Next: B, the GStreamer multiroom conventions in `snapsrc`
+(`docs/snapsrc-session-control.md`, still planning). The table "What works today" in
+`README.md` is the public status; `docs/claude/memory.md` the detailed one.
+
+## Documentation
+
+Sorted by readers (2026-12-12): overview `README.md`; guides `README-*.md` (short, they
+point into `docs/` and the crate READMEs); reference `crates/*/README.md` (properties,
+flags, features); design and protocols in `docs/`; development in
+`docs/development.md`, `docs/testing*.md`. **Every fact has one home**; other files
+link to it. A new property or flag goes into its crate README; a state change into
+`docs/claude/memory.md` and, if public, the status table in `README.md`. `docs/dlna.md`
+is only a stub for old links (the design is `docs/dlna-design.md`).
 
 ## Commands
 

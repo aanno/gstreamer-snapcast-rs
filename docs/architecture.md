@@ -411,7 +411,7 @@ Not planned now; this records what it would take. **Not ready**, in order of wei
    only the two plugins. All names are free on crates.io (checked 2026-11-21).
 3. **Maturity and semver:** a feasibility prototype; P2 and P4 are open. Publishing means
    committing to an API (the engine's is internal so far) and to maintenance.
-4. **Housekeeping:** remove `publish = false`; keywords, categories, a README per crate;
+4. **Housekeeping:** remove `publish = false`; keywords, categories (a README per crate exists since 2026-12-12);
    check that docs.rs can build against GStreamer. `gst-plugin-version-helper` handles
    builds from a crates.io tarball; path dev-dependencies are dropped on publish.
 5. **Distribution is mostly elsewhere.** crates.io serves Rust applications that link
