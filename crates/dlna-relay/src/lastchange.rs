@@ -13,7 +13,7 @@
 //! Read with roxmltree, not with a schema: every child of the `InstanceID` becomes name →
 //! `val`, whatever its namespace (renderers use `…/AVT/`, `…/AVT_RCS` and others) and
 //! whether the official schema knows it (it lacks `AVTransportURIMetaData`;
-//! `docs/dlna-relay.md`, "Generators tried").
+//! `docs/claude/memory-old-relay-2026-12-12.md`, "Generators tried").
 
 use std::collections::HashMap;
 

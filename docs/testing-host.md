@@ -1446,7 +1446,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       while room 1 played the session. Room 1's Pauses (14:35:05, 14:35:47) and Seek
       (14:35:43) didn't reach room 2; Play (14:35:23) and Stop (14:35:58) did.
       **Test 28 passed** (all nine steps).
-29. **The standalone relay, `dlna-relay`** (2026-12-05; `docs/dlna-relay.md`, steps 1
+29. **The standalone relay, `dlna-relay`** (2026-12-05; `docs/claude/memory-old-relay-2026-12-12.md`, steps 1
     and 2). A control point of its own: it watches a master renderer and drives the
     followers, deducing the commands from the master's events and position. The
     rooms play the plain files, in step but not in sync (as in test 26). This test
@@ -1521,7 +1521,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          trouble. Its `RelTime` has no fractions. Still open: a master that isn't
          gmrender (BubbleUPnP's local renderer, a TV).
 
-      **Findings** (step 3 in `docs/dlna-relay.md`):
+      **Findings** (step 3 in `docs/claude/memory-old-relay-2026-12-12.md`):
       - **Out of step after Pause and Play:** after a pause of 2.8 s, room 2 was
         about a second further on than room 1 (from 0.4–1.8 s behind to 0.1–1.6 s
         ahead, read from both rooms' whole-second positions). The relay sent each
@@ -1544,7 +1544,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         `wpctl set-log-level 4` before killing it.
 
 30. **`dlna-relay` on the host: its rules, rediscovery, and Snapcast sessions**
-    (2026-12-12; `docs/dlna-relay.md`, "Step 3: built", "Rediscovery: built", "Snapcast
+    (2026-12-12; `docs/claude/memory-old-relay-2026-12-12.md`, "Step 3: built", "Rediscovery: built", "Snapcast
     sessions"). Test 29 checked the inference; this test checks what was built since,
     with real sinks and BubbleUPnP. Part A without Snapcast (the rooms in step), part B
     with sessions (the rooms in sync; only there may the relay send room 2 neither Pause
@@ -1711,7 +1711,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         **The user sent neither the Stop nor the Pause** (BubbleUPnP has no stop
         button; a Stop needs an emptied playlist): BubbleUPnP sent both by itself
         after room 1 came back.
-      - **Changes after run 1** (`docs/dlna-relay.md`, "Host test 30"): late joins and
+      - **Changes after run 1** (`docs/claude/memory-old-relay-2026-12-12.md`, "Host test 30"): late joins and
         realignments aim about 1 s ahead (`7cf9839`); the audible track start of A5 is
         recorded as a limit. Redo from A1.
     - **Run 2, part A, 2026-12-12 (with `7cf9839`; BubbleUPnP): A1–A11 passed (A11's

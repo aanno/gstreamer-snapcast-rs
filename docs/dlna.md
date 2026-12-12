@@ -584,6 +584,10 @@ session) and in testing.
 
 ### Alternative: a relay in gmrender
 
+**Frozen (the user, 2026-12-12):** the standalone `dlna-relay` replaces it
+(`docs/dlna-relay.md`, part 3 compares the two); `aanno/relay` stays as it is, and
+isn't offered upstream for now. The rest of this section is its history.
+
 Proposed by the user (2026-11-28). It fits the idea of DLNA: a home audio and video
 setup made of plain devices that work together.
 
@@ -831,7 +835,7 @@ its README, "Why there is more code here than in dms"):
 
 | Change | Useful without Snapcast? | How to offer |
 |---|---|---|
-| **The relay** (`--relay`) | yes: the same music in several rooms (above) | the first PR, separate from everything else; built on `aanno/relay` (2026-12-04) |
+| **The relay** (`--relay`) | yes: the same music in several rooms (above) | not offered: frozen on `aanno/relay` (2026-12-12), `dlna-relay` instead |
 | Hooks from the output to the UPnP layer (paused or resumed elsewhere, volume, URI) | yes: any output whose state changes from outside | a small PR |
 | The extension interface with the negotiation (`Accept`, HEAD/GET) | yes, as "ask the server for a better representation" | a PR if upstream is interested; off by default, needs only GIO |
 | The Snapcast extension (Pause, Seek, position and volume through a session; room names; a moved room) | no | only if upstream wants Snapcast support; smaller if parts move into `snapsrc` (position queries, one volume per room) |

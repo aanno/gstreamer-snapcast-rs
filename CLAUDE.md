@@ -31,8 +31,10 @@ The original design rationale is in `docs/gstreamer-plugins/dlna-rs-gstreamer-2.
 the open limitations and the plan. Keep it up to date: update State and Plan when a step
 is done, and record new decisions with a date. History, frozen, read only when needed:
 `docs/claude/memory-old-2026-11-22.md` (the prototype P1–P4, fixed limitations, all
-measurements) and `docs/claude/memory-old-2026-12-04.md` (the daemon, the DLNA PoC,
-PipeWire, the session helper, Snapweb for DLNA).
+measurements), `docs/claude/memory-old-2026-12-04.md` (the daemon, the DLNA PoC,
+PipeWire, the session helper, Snapweb for DLNA) and
+`docs/claude/memory-old-relay-2026-12-12.md` (`dlna-relay`'s development: design
+reasons, measurements, library search, steps 1–3, host test 30).
 
 Short version (2026-11-22): the **feasibility prototype is done, with a go** (P4,
 `docs/evaluation.md`, agreed by the user). Loopback, C++ interop both ways, timing within
@@ -64,8 +66,8 @@ point for media servers (`dlna/dms/README-snapcast.md`; gmrender's side:
 gmrender go through an extension interface in each (both READMEs, "Before a pull
 request upstream"). 2026-12-04: host tests 24 and 25 done (25 step 5 deferred); the
 gmrender relay (`--relay`: the same music on other renderers) is built on the gmrender
-branch `aanno/relay`, without Snapcast, as an upstream candidate (`docs/dlna.md`,
-"Built"). Next: host test 26, then the merge into `aanno/fixes`.
+branch `aanno/relay`, without Snapcast (`docs/dlna.md`, "Built"); frozen since
+2026-12-12, replaced by `dlna-relay`.
 2026-12-05: a standalone Rust relay for any master renderer, as a PoC
 (`crates/dlna-relay`, `docs/dlna-relay.md`). Steps 1 and 2 are built: `dlna-relay
 observe` deduces the master's commands from its events and position, and `dlna-relay

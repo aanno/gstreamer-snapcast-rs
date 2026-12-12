@@ -4,7 +4,7 @@
 //! master's events (`LastChange`) and, by polling, its position (`GetPositionInfo`).
 //! [`Inference`] turns both into [`Command`]s, the ones the followers would need.
 //! Seen: a new item, a next item, Play and Pause. Deduced (`docs/dlna-relay.md`, "The
-//! biggest risk: inference"):
+//! master: seen and deduced"):
 //! - **Stop or end of track:** both report `STOPPED`; it is the end of the track if the
 //!   position was within [`Settings::end_margin`] of the duration.
 //! - **Seek:** the position moved by more than [`Settings::seek_threshold`] beyond what
