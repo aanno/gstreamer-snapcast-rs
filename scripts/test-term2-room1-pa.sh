@@ -13,4 +13,4 @@ SINK2=alsa_output.pci-0000_01_00.1.hdmi-stereo
 target/dlna/gmediarender -f "room 1" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c01 -p 49500 \
     --snapcast-sessions --logfile stdout \
     --gstout-audiopipe "pulsesink device=$SINK1 client-name=\"room 1\"" \
-    2>&1 | tee target/dlna-logs/room1.log
+    2>&1 | tee -a target/dlna-logs/room1.log

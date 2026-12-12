@@ -14,4 +14,4 @@ export MUSIC=~/mnt/musik/Alice
 #   -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"
 target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
     -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-    2>&1 | tee target/dlna-logs/dms.log
+    2>&1 | tee -a target/dlna-logs/dms.log
