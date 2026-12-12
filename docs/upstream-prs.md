@@ -21,6 +21,7 @@ commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12.
 | dms | PR #205, representations (content negotiation, no Snapcast code) | open since 2026-12-05 | awaiting review; CI not run yet |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
 | gmrender-resurrect | PR #302, `GetMediaInfo` `PlayMedium` fix (branch `aanno/playmedium`) | open since 2026-12-12 | no answer yet |
+| gmrender-resurrect | representations, branch `aanno/representation` (`bb94882`) | prepared 2026-12-12, not pushed | the user pushes and posts it (`docs/upstream/gmrender-pr-representations.md`) |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
 | rupnp | issue #20, the fork's patches (subscriptions, actions, errors) | open since 2026-12-05 | no answer yet |
 | pwvucontrol | issue #125, the wrong output shown | open since 2026-11-30 | no answer yet |
@@ -231,7 +232,17 @@ these branches:
   standalone `dlna-relay` is the way; no upstream PR for it for now);
 - `aanno/fixes-and-relay`: a test merge of the two;
 - `aanno/issue-296`;
-- `aanno/playmedium`: the `PlayMedium` fix below, on upstream's `master`.
+- `aanno/playmedium`: the `PlayMedium` fix below, on upstream's `master`;
+- `aanno/representation`: representations (the renderer's side of dms PR #205), on
+  upstream's `master`, prepared 2026-12-12 (below).
+
+### Prepared: "Ask media servers for other representations of an item (--representation)" (2026-12-12)
+
+Branch `aanno/representation` (commit `bb94882`) on upstream's `master` `8a99c64`; not
+pushed. `--representation <mime-type>`: `HEAD`/`GET` with `Accept`, the answered URI
+played if the output can play its scheme; no Snapcast code. Plan:
+`docs/upstream/gmrender-representations-plan.md` (PR A); PR text:
+`docs/upstream/gmrender-pr-representations.md`.
 
 ### Issue #301: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
 

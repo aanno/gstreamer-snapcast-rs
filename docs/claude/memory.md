@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-12 (step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (gmrender PR A, representations, built on `aanno/representation`, the submodule is checked out there; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -350,8 +350,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      `Representation` interface with the negotiation; **gmrender's side the same
      way**: plan in `docs/upstream/gmrender-representations-plan.md` (2026-12-12;
      agreed: A, a general "representations" PR, posted soon, then B, the session
-     control moved into `snapsrc`; open: which types gmrender asks for, and
-     compile-time plugins as in rmpd); the Snapcast parts only if
+     control moved into `snapsrc`; decided: `--representation <mime-type>`, no plugin
+     registry, no `--enable-*`). **PR A built** (2026-12-12, gmrender branch
+     `aanno/representation`, `bb94882`, not pushed; PR text
+     `docs/upstream/gmrender-pr-representations.md`): the user pushes and posts it.
+     Next: B's design note (`docs/snapsrc-session-control.md`); the Snapcast parts only if
      upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and

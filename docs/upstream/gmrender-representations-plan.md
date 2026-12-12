@@ -1,7 +1,9 @@
 # Plan: gmrender's Snapcast support upstream, the way of dms's representations
 
-Status: **plan, under discussion** (2026-12-12). Nothing built yet. Agreed so far (the
-user, 2026-12-12):
+Status (2026-12-12): **PR A built**, not posted: gmrender fork branch
+`aanno/representation`, `bb94882`; PR text in `docs/upstream/gmrender-pr-representations.md`.
+Decided (the user, 2026-12-12): section 2's option 1, no registry and no `--enable-*`
+options (section 3), at least for now. B not started. Agreed (the user, 2026-12-12):
 - **A, then B.** First a general "representations" feature in gmrender, the renderer's
   side of dms PR #205, without a Snapcast word (A). Then move the session control from
   gmrender into `snapsrc`, behind standard GStreamer mechanisms, so that upstream
@@ -9,8 +11,7 @@ user, 2026-12-12):
   `dlna/gmrender-resurrect/README-snapcast.md` ("Before a pull request upstream", C)
   is dropped in favour of B.
 - **Post A soon**, to learn how upstream reacts, also while #301 and #302 are open.
-- Open: how gmrender decides which representations to ask for (section 2), and
-  whether compile-time plugins in the manner of rmpd are the way (section 3).
+- Decided: option 1 of section 2; no registry, no `--enable-*` (section 3).
 
 ## 1. What the fork has, sorted by where it should go
 
@@ -134,6 +135,16 @@ end of B, if something Snapcast-specific is left in gmrender that `snapsrc` can'
 ## 4. The steps
 
 ### 4.1 PR A: representations (gmrender)
+
+**Built (2026-12-12, `bb94882`):** as below, with these details: an optional
+`can_play_uri` in `struct output_module` (the GStreamer output:
+`gst_uri_protocol_is_supported()`), so the negotiation itself has no GStreamer in
+it; GLib >= 2.66 (`GUri`) and GIO; docs in `INSTALL.md` and the manpage (upstream's
+`README.md` has no option list); 11 `g_test` cases against a fake server on the
+loopback (clean under ASan/UBSan); live in the devcontainer against dms with
+sessions (the `snapcast-tcp://` URI played through `snapsrc`) and without (the
+media). Not in A: the position in a session reads 0:00:00 (upstream gmrender asks
+playbin; `snapsrc` doesn't answer position queries yet: B).
 
 1. Branch `aanno/representation` in the gmrender fork, from upstream's `master`
    (`8a99c64`, or newer when we start).
