@@ -85,11 +85,11 @@ pub async fn run(
     poll: Duration,
     settings: Settings,
 ) -> Result<(), BoxError> {
-    let service = master
+    let mut service = master
         .find_service(&AV_TRANSPORT)
         .ok_or("the master has no AVTransport service")?
         .clone();
-    let url = master.url().clone();
+    let mut url = master.url().clone();
     let name = master.friendly_name();
     // The first subscription must work: a master that can't be subscribed to at the
     // start is most likely the wrong one.
@@ -147,8 +147,21 @@ pub async fn run(
             _ = tokio::signal::ctrl_c() => break,
             news = news.recv(), if discovering => match news {
                 Some(News::Renderer(device)) => {
-                    if let Some(device) = group.offer(*device) {
-                        tracing::debug!(%url, new = %device.url(), "the master answered a search");
+                    // A restarted master on another port: subscribed to there.
+                    if let Some(device) = group.offer(*device)
+                        && device.url() != &url
+                        && let Some(new) = device.find_service(&AV_TRANSPORT)
+                    {
+                        tracing::info!(t = secs(start.elapsed()), old = %url, new = %device.url(), "the master answers at a new address; subscribing there");
+                        end(&service, &url, &mut subscription).await;
+                        service = new.clone();
+                        url = device.url().clone();
+                        // A query to the old address is of no use; the new address
+                        // answered, so the resubscription isn't repeated.
+                        query = None;
+                        reachable = true;
+                        resubscribe_at = Some(Instant::now());
+                        ticks.reset();
                     }
                 }
                 Some(News::SearchDone) => {}
