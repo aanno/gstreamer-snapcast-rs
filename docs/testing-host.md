@@ -1607,7 +1607,10 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        something of its own`. Pause, Play and a Seek on room 1 don't reach room 2
        (`r2` shows nothing new). Stop room 2's own music: within about 5 s it joins
        again at room 1's position.
-    4. **Room 2's own Stop sticks:** `$C "$ROOM2" stop` while both play. The relay:
+    4. **Room 2's own Stop sticks:** first wait until room 2 is back in the group
+       after step 3 (the relay logged its join, `r2` shows the item). A Stop while it
+       is still out of the group finds an idle room, which joins at once (step 3's
+       rule; run 2). Then `$C "$ROOM2" stop` while both play. The relay:
        `stopped by its own control point`. Pause, Play and a Seek on room 1 leave
        room 2 stopped. At room 1's next track, room 2 plays again.
     5. **Room 2 restarts on the same port:** Ctrl-C in terminal 3, start it again.
@@ -1627,18 +1630,23 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        address; subscribing there`, then `the master has forgotten its item
        (restarted?): the followers play on`. Room 2 plays on. Pick room 1 again in
        BubbleUPnP if needed and play a track: room 2 follows. Note whether BubbleUPnP
-       found room 1 again by itself. Afterwards back to 49500.
+       found room 1 again by itself. Afterwards back to 49500. A restarted master has
+       no item until the control point sends one, so room 2 plays its track to the end
+       and then waits: it follows at the next item (run 2: as expected).
     9. **The master is started after the relay:** Ctrl-C room 1 and the relay. Start
        the relay (`not found yet: waiting for it up to 60s`), start room 1 within the
        minute: the relay subscribes. (Without room 1, the relay ends after 60 s with
-       `no renderer named "room 1" answered`.)
+       `no renderer named "room 1" answered`.) Room 2 follows at the first item
+       room 1 gets (a fresh master has none).
     10. **The relay restarts** while both play: Ctrl-C, start it again. `plays the
         master's item: in the group again`, and room 2 isn't restarted (no
         `SetAVTransportURI` in `r2`).
     11. **`--all`:** `target/dlna/dlna-relay list` first. **Every renderer it lists
         follows with `--all`**: give each one that isn't a room `--except "<name>"`
         (a TV would start playing). Then `run "room 1" --all --except …`: the relay
-        logs `following` for room 2 only, and steps 1 and 7 work as before.
+        logs `following` for room 2 only, and steps 1 and 7 work as before. With
+        `--all` the relay searches every 5 s all the time, so in step 7 room 2 joins
+        within about 5 s of starting (until `99c7dd2`: up to 60 s).
     12. **A master that isn't gmrender** (test 29's step 7, still open): BubbleUPnP's
         local renderer on the phone, or a TV or speaker. `observe "<its name>" -v`,
         then `run "<its name>" --follower "room 1" --follower "room 2"`, and steps 1–3
@@ -1706,6 +1714,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       - **Changes after run 1** (`docs/dlna-relay.md`, "Host test 30"): late joins and
         realignments aim about 1 s ahead (`7cf9839`); the audible track start of A5 is
         recorded as a limit. Redo from A1.
+    - **Run 2, part A, 2026-12-12 (with `7cf9839`; BubbleUPnP): A1–A10 passed, A11
+      repeat 7 failed (fixed), A12 deferred.**
+      - Sync: A1 `pp` 0:22 / 0:22.012; A7 1:16 / 1:15. A2: after pauses room 2 read
+        1–2 s *ahead* (the sink after a resume; under the 2 s tolerance).
+      - A3, A5, A6, A10: as expected.
+      - **A4: room 2 joined on the current track**, not the next one. Spec order: the
+        Stop reached room 2 while it was still out of the group after A3, so it was an
+        idle room and joined at once (A3's rule), as designed. The step now waits for
+        the join first.
+      - **A8, A9: room 2 followed only after a track change** (BubbleUPnP's "next";
+        the same after the port change). As designed: a restarted or fresh master has
+        no item, and the relay has nothing to hand on until the control point sends
+        one. Now stated in both steps.
+      - A11: `list` showed room 1 (49510), room 2 and `unke`; `run "room 1" --all
+        --except "unke"`. Repeat of A1: passed. **Repeat of A7: room 2 didn't join the
+        current track, and the next track had problems too.** Room 2 registered at
+        11:04:44 UTC and was found at the 60 s search, 11:05:36: `--all` had no
+        missing follower, so the calm interval applied. By then BubbleUPnP had sent
+        room 1 Play, Pause and Pause by itself on the new item, so the master stood
+        paused and there was nothing to join. Fixed in `99c7dd2`: with `--all` the
+        relay always searches every 5 s. **Redo A11's repeat of A7.**
+      - A12: deferred (no renderer other than gmrender at hand).
 
 ## Gotchas
 

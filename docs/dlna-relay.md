@@ -524,7 +524,9 @@ restart often comes back on a new port (libupnp takes the next free one from 491
 
 - **Search again periodically** (`discovery.rs`, M-SEARCH): every 60 s while everything
   wanted is there, every 5 s while something is missing (a named follower not found yet,
-  one forgotten after 3 failures, a master that doesn't answer). **No
+  one forgotten after 3 failures, a master that doesn't answer), and always with
+  `--all`, since any new renderer is wanted (`99c7dd2`; host test 30, run 2: a room
+  switched on later was found only after 52 s). **No
   `ssdp:alive`/`byebye` listener** (no fork of `ssdp-client`): failures plus the 5 s
   search find a restart about as fast.
 - **Renderers are known by UDN**, not by address (`group.rs`, `Selection`). A search
@@ -656,3 +658,10 @@ restart; the relay passed them on as it should).
   gets no Seek, so there is nothing to hide; and the mute shows in control points and
   pavucontrol, touches the one volume per room, and would stay on if the relay died in
   between.
+
+Run 2, part A: A1–A10 passed (A4, A8, A9 as designed; the spec now says so), A12
+deferred (no master other than gmrender at hand). **A11's repeat of A7 failed:** with
+`--all` nothing counted as missing, so a room switched on later waited for the 60 s
+search, and by then BubbleUPnP had paused the master (Play, Pause, Pause by itself on
+the new item). **Fix 3, built (`99c7dd2`):** with `--all` the relay searches every 5 s
+all the time.
