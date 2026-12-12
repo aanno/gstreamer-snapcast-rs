@@ -1735,7 +1735,11 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         room 1 Play, Pause and Pause by itself on the new item, so the master stood
         paused and there was nothing to join. Fixed in `99c7dd2`: with `--all` the
         relay always searches every 5 s. **Redone with `99c7dd2`: passed**, room 2
-        joined within seconds.
+        joined within seconds (11:15–11:17 UTC; the relay log: room 2's gmrender up
+        at 11:17:19.5, found at 11:17:20.9, item and Play at once, the Seek 1.6 s
+        later, after it played, to 0:00:40.660 against the master's 0:40 reading;
+        before it, the room's own Stop at 11:16:52 seen at 11:16:58.7, and a forwarded
+        Pause, Play, Seek and next track as in A1–A3).
       - A12: deferred (no renderer other than gmrender at hand).
 
 ## Gotchas
