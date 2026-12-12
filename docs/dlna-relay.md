@@ -12,7 +12,7 @@ the two don't exclude each other.
 **State (2026-12-11):** steps 1–3 of the [plan](#plan) are built. `dlna-relay run` follows
 a master by gmrender's relay rules (late join, realignment, busy rooms, the mark, two
 relays) and survives a restarted master, follower or relay (devcontainer e2e). Host
-test 29 passed for steps 1 and 2. **Next:** discuss rediscovery (below, "Open"), then
+test 29 passed for steps 1 and 2. **Next:** rediscovery (decided 2026-12-12, below, "Open"), then
 host test 30 (step 3 on the host), and the same with Snapcast sessions.
 
 ## Why
@@ -20,6 +20,43 @@ host test 30 (step 3 on the host), and the same with Snapcast sessions.
 A relay for every renderer, not only for gmrender. Nothing to upstream into a renderer, no
 renderer changes. We already know what the rules have to do: the gmrender relay has them,
 with 24 unit tests and host tests 26 and 28 behind it.
+
+## Why a master, and why the relay isn't it (2026-12-12)
+
+In gmrender's relay (`--relay`) the relay **is** the master: the control point plays on
+that gmrender, and the same process passes what it is told on to the others. It sees the
+commands, so it needs no inference. This relay is a different design: **a control point
+next to the renderers**, not a renderer. It doesn't appear in the control point's list;
+the user picks a real renderer there, and that renderer is the master.
+
+Why a master at all:
+1. **The control point talks to exactly one renderer.** UPnP AV has no groups: BubbleUPnP
+   and the like pick one renderer and send it SOAP commands. Whatever the relay does, one
+   device receives the user's commands. That device is the master.
+2. **The relay can't intercept those commands.** They go from the control point straight
+   to the renderer over HTTP; the relay is not on that path. It can only read what the
+   master reports afterwards (events and the position), hence the inference.
+3. **One source, one direction.** Commands go from the master to the followers, never
+   back. A room that is controlled directly (own music, own Stop) leaves the group rather
+   than steering the others (gmrender's busy-room rules). Without one source, two rooms
+   changed at the same time would contradict each other, and a relay that mirrored every
+   change both ways would echo its own commands.
+4. **A reference for the position.** Late join and realignment need a clock to align to:
+   the master's `RelTime`. Followers are aligned to it, not to each other.
+5. **The master plays too.** It is one of the rooms, with its own sound, volume and queue
+   as the control point shows them.
+
+Why the relay isn't the renderer the control point sees (a "group renderer" that plays
+nothing itself and fans out to all rooms):
+- It would have to be a complete MediaRenderer (AVTransport, RenderingControl,
+  ConnectionManager, GENA `LastChange`, position reporting) and pass every control point's
+  quirks. That is gmrender's work again, without the sound.
+- Its position and state would still come from one real renderer: a hidden master.
+- **The goal is any renderer as the master** (above, "Why"), unchanged: a TV, a DLNA
+  speaker, BubbleUPnP's local renderer. Where commands should be seen, not deduced, the
+  gmrender relay already does that, and the fallback is a master interface (below).
+- The same reasoning rejected gmrender with `snapsink` as a "virtual renderer"
+  (`docs/dlna.md`, principle 1): it works around DLNA instead of using it.
 
 ## The biggest risk: inference
 
@@ -449,15 +486,32 @@ failed renewal (the restarted master covers the same path).
 
 ### Open
 
-1. **Rediscovery** (to discuss with the user first). Today the relay looks for renderers
-   once, at its start; a known follower that restarts on the same address is handled
-   (above), a new one or one on a new address is not. Questions:
-   - search again periodically (M-SEARCH; `ssdp-client` has no listener for
-     `ssdp:alive`/`byebye`), or fork `ssdp-client` to listen;
-   - which renderers follow: only `--follower` names (found again by name or UDN), or
-     all but the master, as gmrender's `--relay` (then `--except`);
-   - a master on a new address after its restart (description URL by UDN);
-   - a renderer that is gone: drop its task, or keep it waiting.
+1. **Rediscovery: decided (the user, 2026-12-12), not built.** Today the relay looks for
+   renderers once, at its start; a known follower that restarts on the same address is
+   handled (above), a new one or one on a new address is not. A restart often comes back
+   on a new port (libupnp takes the next free one from 49152). The scheme:
+   - **Search again periodically** (M-SEARCH): every 60 s while everything wanted is
+     there, every 5 s while something is missing (a named follower not found yet, one
+     forgotten after 3 failures, a master that doesn't answer). **No `ssdp:alive`/`byebye`
+     listener** (no fork of `ssdp-client`): failures plus the 5 s search find a restart
+     about as fast.
+   - **Renderers are known by UDN**, not by address. A search answer is matched by USN
+     and LOCATION; a description is read only for an unknown UDN or a new LOCATION (so
+     the 5 s search stays cheap; `ssdp-client` directly, rupnp's `discover` reads every
+     description). New renderers pass the existing checks (relays itself, named twice).
+   - **New addresses go to the running tasks:** a follower gets the new renderer,
+     forgets its state and joins late; the master is subscribed to at the new address
+     (the resubscribe path).
+   - **A renderer that is gone keeps its task**, tried less often while forgotten; the
+     search finds it again.
+   - **`--all`** as gmrender's `--relay`: every renderer but the master and those that
+     relay themselves, with `--except <renderer>`. In addition to `--follower`.
+   - **At the start, missing renderers are waited for:** followers as long as the relay
+     runs; the master for about 60 s (the calm search interval), then an error. Typos that
+     can't wait (a name given twice, a renderer that relays itself) stay errors.
+
+   Build order, a commit each: discovery task with UDN matching; new addresses for
+   followers; for the master; waiting at the start; `--all`/`--except`.
 2. **Snapcast sessions:** host test 29 ran without them (the rooms were on the gmrender
    branch `aanno/relay`). With sessions, the master's Pause and Seek already reach the
    followers through the session; gmrender's relay then doesn't forward them

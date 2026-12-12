@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-11 (dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (dlna-relay rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -302,6 +302,10 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   isn't good enough, an interface to the master renderer. **Not** inside the Snapcast
   daemon (it would help only with sessions). Library: `rupnp`; **fixes go into a fork
   (`aanno/rupnp`, submodule) and are offered upstream**, as with snapcast-rs.
+- 2026-12-12 (user): **dlna-relay rediscovery scheme** (`docs/dlna-relay.md`, "Open",
+  1) and **why the relay is a control point next to a master, not the renderer the
+  control point sees** (`docs/dlna-relay.md`, "Why a master"): in gmrender's `--relay`
+  the relay is the master; here any unchanged renderer is.
 
 ## Known limitations (open)
 
@@ -375,10 +379,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       by gmrender's rules (join idle rooms only, late join, realign at most twice per
       item, own Stop sticks, gapless, item mark, adopt, two relays refused), the master
       resubscribed after a restart. All devcontainer e2e cases passed, without Snapcast.
-      **Not built: rediscovery** (the user wants to discuss it first).
-      **Next, in this order** (2026-12-11):
-      1. discuss rediscovery with the user (open questions in `docs/dlna-relay.md`,
-         "Open", 1);
+      **Not built: rediscovery**, decided 2026-12-12 (the user; `docs/dlna-relay.md`,
+      "Open", 1: search every 60 s / 5 s while something is missing, no alive/byebye
+      listener, UDN matching, `--all`/`--except`, the master waited for about 60 s).
+      **Next, in this order** (2026-12-12):
+      1. build rediscovery (five commits, order in `docs/dlna-relay.md`, "Open", 1);
       2. the Snapcast-session case: retest with gmrender on `aanno/fixes` (test 29 ran
          on `aanno/relay`, without sessions), and design how the relay learns that a
          session plays (gmrender's `controls_are_shared()` is not ported: Pause and
