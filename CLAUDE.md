@@ -18,7 +18,7 @@ built on the embeddable engines of the `snapcast-rs` submodule:
   server, a GStreamer-free binary around the engine (design: `docs/shared-server.md`).
 - `gst-snapcast-session` (`crates/gst-snapcast-session`): a media file as a Snapcast
   session in that server, dms's session feeder (`docs/session-sender.md`).
-- `dlna-relay` (`crates/dlna-relay`): the standalone DLNA relay PoC, a UPnP control point
+- `dlna-relay` (`crates/dlna-relay`): the standalone DLNA relay, a UPnP control point
   without GStreamer and Snapcast, on the `rupnp/` submodule (fork, fixes go upstream like
   snapcast-rs's; `docs/dlna-relay.md`).
 
@@ -74,7 +74,9 @@ run` gives them to followers. Host test 29 passed (2026-12-11). Step 3 is built
 adopt), the master resubscribed after a restart. Rediscovery built (2026-12-12; `--all`). With Snapcast
 sessions, a follower in the master's session gets no Pause or Seek (gmrender reports
 `PlaybackStorageMedium` `X-SNAPCAST-SESSION`, 2026-12-12). Host test 30 passed (2026-12-12;
-a master that isn't gmrender deferred). Next: decide step 4.
+a master that isn't gmrender deferred). Decided (the user, 2026-12-12): the standalone
+relay is the way, from PoC to tool (installed and shipped); the gmrender relay is frozen
+on `aanno/relay`.
 
 ## Commands
 

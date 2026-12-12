@@ -7,7 +7,7 @@ PLUGINS := libgstsnapsink.so libgstsnapsrc.so
 DAEMON := gst-snapcast-daemon
 # Installed and shipped binaries: the daemon, and the session tool (dms's session
 # feeder, docs/session-sender.md).
-BINS := $(DAEMON) gst-snapcast-session
+BINS := $(DAEMON) gst-snapcast-session dlna-relay
 RELEASE_DIR := $(CURDIR)/target/release
 
 # Per-user GStreamer plugin directory (scanned automatically, no root needed).
@@ -60,8 +60,10 @@ release:
 	cargo build --release -p gst-plugin-snapsrc
 	cargo build --release -p gst-snapcast-daemon
 	cargo build --release -p gst-snapcast-session
+	cargo build --release -p dlna-relay
 
-## A tarball for users: plugins, daemon, session tool, install.sh, README.txt (target/dist/<name>.tar.gz).
+## A tarball for users: plugins, daemon, session tool, DLNA relay, install.sh, README.txt
+## and an example systemd unit for the relay (target/dist/<name>.tar.gz).
 ## Unpack it and run ./install.sh (no root) or sudo ./install.sh --system.
 DIST_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST_COMMIT = $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD -- || echo -dirty)
@@ -75,6 +77,7 @@ dist: release
 	install -m 0755 scripts/dist-install.sh $(DIST_STAGE)/install.sh
 	install -m 0755 scripts/fetch-snapweb.sh $(DIST_STAGE)/
 	install -m 0644 scripts/dist-README.txt $(DIST_STAGE)/README.txt
+	install -m 0644 scripts/dlna-relay.service $(DIST_STAGE)/
 	install -m 0644 LICENSE $(DIST_STAGE)/
 	scripts/dist-build-info.sh "$(DIST_VERSION)" "$(DIST_COMMIT)" "$(SNAPSINK_FEATURES)" > $(DIST_STAGE)/BUILD-INFO
 	tar -C $(DIST_DIR) -czf $(DIST_STAGE).tar.gz $(DIST_NAME)
@@ -89,9 +92,9 @@ inspect: build
 submodule:
 	git submodule update --init --recursive
 
-## Install the release plugins (into PLUGIN_DIR), the shared server daemon and the
-## session tool (into BIN_DIR, which must be on PATH for snapsink to start the
-## daemon) for the current user
+## Install the release plugins (into PLUGIN_DIR), the shared server daemon, the
+## session tool and the DLNA relay (into BIN_DIR, which must be on PATH for snapsink
+## to start the daemon) for the current user
 install: release
 	install -d $(PLUGIN_DIR) $(BIN_DIR)
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(PLUGIN_DIR)/

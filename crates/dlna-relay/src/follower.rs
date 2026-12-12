@@ -1,5 +1,5 @@
 //! The followers: renderers that play what the master plays (`docs/dlna-relay.md`,
-//! steps 2 and 3).
+//! "How it works").
 //!
 //! Every follower has a task of its own with a queue, so a slow or absent follower
 //! doesn't hold up the others, and each follower gets its actions in order. When there

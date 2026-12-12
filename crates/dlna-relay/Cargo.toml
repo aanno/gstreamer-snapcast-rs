@@ -1,6 +1,6 @@
 [package]
 name = "dlna-relay"
-description = "A UPnP control point that makes DLNA renderers follow a master renderer (PoC, no GStreamer)"
+description = "A UPnP control point that makes DLNA renderers follow a master renderer (no GStreamer, no Snapcast needed)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

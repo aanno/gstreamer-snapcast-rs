@@ -1,0 +1,26 @@
+# An example systemd user unit for dlna-relay: the relay runs while you are logged in
+# (or always, with `loginctl enable-linger`).
+#
+# 1. Find your renderers' names:  dlna-relay list
+# 2. Copy this file to ~/.config/systemd/user/dlna-relay.service and set the master
+#    (and followers) in ExecStart. Quote names with spaces: "room 1".
+# 3. systemctl --user daemon-reload
+#    systemctl --user enable --now dlna-relay
+#    journalctl --user -u dlna-relay -f        # its log
+#
+# For a system install (install.sh --system), use /usr/local/bin/dlna-relay.
+
+[Unit]
+Description=DLNA relay: renderers follow a master renderer
+Documentation=https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna-relay.md
+
+[Service]
+# Every other renderer follows "room 1", except "kitchen tv":
+ExecStart=%h/.local/bin/dlna-relay run "room 1" --all --except "kitchen tv"
+# Or named followers only:
+# ExecStart=%h/.local/bin/dlna-relay run "room 1" --follower "room 2" --follower "room 3"
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

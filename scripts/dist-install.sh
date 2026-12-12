@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installs gstreamer-snapcast-rs from a release tarball (`make dist`): the GStreamer
-# plugins snapsink and snapsrc, the shared server daemon gst-snapcast-daemon, and
-# the session tool gst-snapcast-session (a media server's session feeder).
+# plugins snapsink and snapsrc, the shared server daemon gst-snapcast-daemon, the
+# session tool gst-snapcast-session (a media server's session feeder), and the DLNA
+# relay dlna-relay (renderers follow a master renderer; dlna-relay.service is an
+# example systemd user unit for it, not installed).
 # Packed into the tarball as install.sh; run it from the unpacked directory.
 #
 # Usage: ./install.sh              for the current user (no root):
@@ -32,7 +34,7 @@ done
 here=$(cd "$(dirname "$0")" && pwd)
 plugins=(libgstsnapsink.so libgstsnapsrc.so)
 daemon=gst-snapcast-daemon
-bins=("$daemon" gst-snapcast-session)
+bins=("$daemon" gst-snapcast-session dlna-relay)
 
 if [ "$system" = 1 ]; then
     if [ -z "${PLUGIN_DIR:-}" ]; then

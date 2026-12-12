@@ -1,11 +1,12 @@
-//! A standalone DLNA relay (proof of concept, `docs/dlna-relay.md`): a UPnP control
-//! point that watches one renderer, the master, and later drives others to play the
-//! same. GStreamer-free, and without Snapcast.
+//! A standalone DLNA relay (`docs/dlna-relay.md`): a UPnP control point that watches
+//! one renderer, the master, and drives others, the followers, to play the same.
+//! GStreamer-free, and without Snapcast (it uses Snapcast sessions when the renderers
+//! play them).
 //!
 //! [`master`] finds renderers and watches the master, [`lastchange`] reads its events,
-//! [`discovery`] finds renderers again (new ones, restarted ones), [`infer`] deduces the commands it was given (step 1 of the plan), and [`follower`]
-//! gives them to the followers by gmrender's relay's rules (steps 2 and 3), through
-//! [`renderer`].
+//! [`discovery`] finds renderers again (new ones, restarted ones), [`infer`] deduces
+//! the commands it was given, and [`follower`] gives them to the followers by
+//! gmrender's relay's rules, through [`renderer`].
 
 pub mod discovery;
 pub mod follower;

@@ -146,10 +146,11 @@ pub async fn run(
         Pin<Box<dyn Future<Output = (Instant, Instant, Result<Position, BoxError>)> + Send>>;
     let mut query: Option<Query> = None;
     let mut discovering = true;
+    let mut stop = Stop::new();
 
     loop {
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => break,
+            _ = stop.requested() => break,
             news = news.recv(), if discovering => match news {
                 Some(News::Renderer(device)) => {
                     // A restarted master on another port: subscribed to there.
@@ -300,6 +301,45 @@ pub async fn run(
 
     end(&service, &url, &mut subscription).await;
     Ok(())
+}
+
+/// How the relay is told to end: Ctrl-C, or SIGTERM (a service manager's stop, e.g.
+/// systemd's). Either way it unsubscribes from the master first.
+struct Stop {
+    #[cfg(unix)]
+    term: Option<tokio::signal::unix::Signal>,
+}
+
+impl Stop {
+    fn new() -> Self {
+        Stop {
+            // Registered once, so that a SIGTERM between two waits isn't lost.
+            #[cfg(unix)]
+            term: tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .inspect_err(|e| {
+                    tracing::warn!("SIGTERM: {e}; only Ctrl-C stops the relay cleanly")
+                })
+                .ok(),
+        }
+    }
+
+    async fn requested(&mut self) {
+        #[cfg(unix)]
+        let term = async {
+            match self.term.as_mut() {
+                Some(term) => {
+                    term.recv().await;
+                }
+                None => std::future::pending().await,
+            }
+        };
+        #[cfg(not(unix))]
+        let term = std::future::pending::<()>();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term => {}
+        }
+    }
 }
 
 /// Whether the master plays or pauses: its position is sampled every poll interval.

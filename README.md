@@ -79,14 +79,15 @@ publishing: [docs/architecture.md](docs/architecture.md).
 >   title and artist (`snapsrc` sends them as tags), and a room on `pulsesink` has
 >   one volume: the control point, Snapweb and pavucontrol show and set the same
 >   (`snapsrc` `apply-volume`).
-> - **A standalone DLNA relay (proof of concept, started 2026-12-05,
+> - **A standalone DLNA relay (started 2026-12-05, a tool since 2026-12-12,
 >   `docs/dlna-relay.md`):** `dlna-relay` watches any renderer as the master and
 >   deduces the commands it was given (`observe`), and gives them to other renderers
 >   (`run --follower …`, or `--all`). Tested in the devcontainer and on the host (two
 >   rooms, BubbleUPnP). It follows gmrender's relay rules (idle rooms only, late join,
 >   realignment) and finds renderers again (switched on later, restarted on another
 >   port), and with Snapcast sessions leaves Pause and Seek to the session; host test 30
->   passed (2026-12-12; a master that isn't gmrender still to test).
+>   passed (2026-12-12; a master that isn't gmrender still to test). Installed and
+>   shipped with the rest; an example systemd user unit is in the tarball.
 > - **Install:** `make install`, or a tarball with `install.sh` (`make dist`).
 >
 > Limitations: S16LE/S32LE input only; no authentication on the control API; Snapweb's
@@ -180,7 +181,7 @@ first).
 │   │                          #   feeder (DLNA PoC, docs/session-sender.md)
 │   ├── gst-plugin-snapsink/   # -> libgstsnapsink.so  (element: snapsink)
 │   ├── gst-plugin-snapsrc/    # -> libgstsnapsrc.so   (element: snapsrc)
-│   └── dlna-relay/            # standalone DLNA relay, PoC (docs/dlna-relay.md; no GStreamer, no Snapcast)
+│   └── dlna-relay/            # standalone DLNA relay (docs/dlna-relay.md; no GStreamer, no Snapcast)
 ├── snapcast-rs/               # git submodule (fork of metaneutrons/snapcast-rs), own Cargo workspace
 ├── rupnp/                     # git submodule (fork of jakobhellermann/rupnp, UPnP), own Cargo workspace
 ├── reference/                 # read-only submodules, not fetched by default: C++ snapcast, snapweb

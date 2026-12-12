@@ -7,11 +7,15 @@ gstreamer-snapcast-rs: Snapcast multiroom audio as GStreamer elements
                         that pipelines in several processes share one server
   gst-snapcast-session  plays a media file as a Snapcast session in that server and
                         obeys play/pause/seek (a media server's feeder, e.g. dms)
+  dlna-relay            a UPnP control point: other DLNA renderers play what one
+                        renderer (the master) plays; needs neither GStreamer nor
+                        Snapcast, and keeps rooms exactly in sync with Snapcast sessions
 
 Contents
   lib/gstreamer-1.0/    libgstsnapsink.so, libgstsnapsrc.so
-  bin/                  gst-snapcast-daemon, gst-snapcast-session
+  bin/                  gst-snapcast-daemon, gst-snapcast-session, dlna-relay
   install.sh            installs them (see ./install.sh --help)
+  dlna-relay.service    an example systemd user unit for dlna-relay (see inside)
   fetch-snapweb.sh      downloads Snapweb, the web UI, to ~/.local/share/snapweb; the daemon
                         serves it on port 1780 (or snapsink http-port/snapweb-dir)
   LICENSE               GPL-3.0
@@ -30,5 +34,7 @@ Try it
   gst-inspect-1.0 snapsink
   gst-launch-1.0 audiotestsrc is-live=true ! audioconvert ! snapsink         # sender
   gst-launch-1.0 snapsrc ! audioconvert ! autoaudiosink                      # receiver
+  dlna-relay list                                                            # renderers
+  dlna-relay run "room 1" --all       # every other renderer follows "room 1"
 
 Documentation, paths and troubleshooting: https://github.com/aanno/gstreamer-snapcast-rs
