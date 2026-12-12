@@ -36,7 +36,7 @@ const IDLE_PROBE: Duration = Duration::from_secs(5);
 
 /// The element in a device description by which gmrender says that it relays itself
 /// (`--relay`; `<gmr:relay>` with the time it started), read from every description.
-const RELAY_ELEMENT: &str = "relay";
+pub const RELAY_ELEMENT: &str = "relay";
 
 /// Whether `device` relays itself (gmrender's `--relay`): its followers would get
 /// what it is sent from two relays.
