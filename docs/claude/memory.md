@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-12 (dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -170,6 +170,7 @@ What works, with the tests that cover it (details in the archives and in
 
 - 25 step 5, and with the rebuilt gmrender the moved room's title (above);
 - 26, the relay without Snapcast (gmrender `aanno/relay`);
+- 30, `dlna-relay` on the host: rules, rediscovery, Snapcast sessions;
 - 1–10, the daemon plan (crash recovery, grace exit, log, option mismatch, port
   conflict, second machine, mixed clients, Bluetooth, tarball, overnight). Two
   streams in one server with Snapweb switching passed 2026-11-24;
@@ -393,10 +394,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       fix found on the way (`PlayMedium`), prepared as gmrender branch
       `aanno/playmedium` (`docs/upstream-prs.md`); the user pushes it. The gmrender
       submodule pointer is not bumped (the user's).
-      1. host test 30 (step 3, rediscovery and Snapcast sessions on the host, plus a
-         master that isn't gmrender); the spec is still to be written in
-         `docs/testing-host.md`. For sessions, gmrender from `aanno/fixes` (with
-         `fe29a9e`) via `make dlna-build`;
+      1. host test 30 (`docs/testing-host.md`, spec written 2026-12-12): part A
+         without Snapcast (rules, rediscovery, `--all`, a master that isn't gmrender),
+         part B with sessions. The gmrender submodule is on `aanno/fixes` since
+         2026-12-12 (the user allowed switching; pointer not committed); the user
+         builds on the host;
       2. decide (step 4).
    rupnp fork: submodule `rupnp/` on `aanno/fixes`. Six of the seven fixes are done
    (`docs/dlna-relay.md`, "Fork state"); fix 2, the shared listener, is left. Decided

@@ -1543,6 +1543,136 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         Not seen again. Next time: stack traces (test 26, step 4) and
         `wpctl set-log-level 4` before killing it.
 
+30. **`dlna-relay` on the host: its rules, rediscovery, and Snapcast sessions**
+    (2026-12-12; `docs/dlna-relay.md`, "Step 3: built", "Rediscovery: built", "Snapcast
+    sessions"). Test 29 checked the inference; this test checks what was built since,
+    with real sinks and BubbleUPnP. Part A without Snapcast (the rooms in step), part B
+    with sessions (the rooms in sync; only there may the relay send room 2 neither Pause
+    nor Seek). Each step names the log lines to look for; note the times of anything odd.
+    - **Setup (both parts):**
+      1. gmrender on `aanno/fixes` (at least `fe29a9e`, the `X-SNAPCAST-SESSION`
+         value; the submodule was switched there on 2026-12-12), built **on the host**
+         with request logging, so that room 2's log shows what the relay sends it:
+
+         ```sh
+         git -C dlna/gmrender-resurrect log --oneline -1    # fe29a9e or later
+         make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING
+         ```
+
+         No devcontainer build during the test.
+      2. The standard DLNA setup, both rooms **without `--relay`** (`dlna-relay` is the
+         relay; `aanno/fixes` has no `--relay` anyway).
+      3. A fifth terminal for the relay (its log is appended, so part A and part B end
+         up in one file; restart it the same way when a step says so):
+
+         ```sh
+         target/dlna/dlna-relay run "room 1" --follower "room 2" -v \
+             2>&1 | tee -a target/dlna-logs/dlna-relay.log
+         ```
+
+      4. A sixth terminal for the checks:
+
+         ```sh
+         ROOM1=$(grep -o 'Registered IPv4 [0-9.:]*' target/dlna-logs/room1.log | tail -1 | cut -d' ' -f3)
+         ROOM2=$(grep -o 'Registered IPv4 [0-9.:]*' target/dlna-logs/room2.log | tail -1 | cut -d' ' -f3)
+         C=scripts/upnp-ctl.sh
+         # the positions of both rooms
+         pp() { $C "$ROOM1" pos; $C "$ROOM2" pos; }
+         # what the relay sent room 2 (not BubbleUPnP's polling)
+         r2() { grep -E "Action '(SetAVTransportURI|SetNextAVTransportURI|Play|Pause|Stop|Seek)';" target/dlna-logs/room2.log | cut -c1-80 | tail -${1:-5}; }
+         # what the session was told (part B): one line per Pause, Play, Seek
+         dc() { grep 'helper=command' "$XDG_RUNTIME_DIR/gst-snapcast/daemon.log" | cut -c1-150 | tail -${1:-5}; }
+         ```
+
+         After a room restarts, set `ROOM1`/`ROOM2` again (the port may change).
+
+    **Part A: without Snapcast.** dms without `-snapcastStream`, both rooms without
+    `--snapcast-sessions` (as `scripts/test-term1-dms.sh`, `-term2-` and `-term3-` are
+    on 2026-12-12). BubbleUPnP plays an album on room 1.
+
+    1. **Late join:** stop the relay (Ctrl-C) and room 2 (`$C "$ROOM2" stop`), start
+       the relay again. Room 2 gets item, Play and Seek (`idle while the master plays:
+       it joins now`, `to the master's position …`) and plays at room 1's position;
+       `pp` within about a second.
+    2. **Realignment after Pause and Play** (test 29's finding: a second off after a
+       pause): Pause on room 1 for about 3 s, then Play; five times. If a room is
+       more than 2 s off, the relay logs `plays the master's item, but off its
+       position` and seeks it, at most twice per track. Note `pp` after each; under
+       2 s nothing is corrected (the known limit).
+    3. **Room 2 plays its own music:** a second control point (a second BubbleUPnP, or
+       tutonaut) plays another track on room 2. The relay: `leaves the group: it plays
+       something of its own`. Pause, Play and a Seek on room 1 don't reach room 2
+       (`r2` shows nothing new). Stop room 2's own music: within about 5 s it joins
+       again at room 1's position.
+    4. **Room 2's own Stop sticks:** `$C "$ROOM2" stop` while both play. The relay:
+       `stopped by its own control point`. Pause, Play and a Seek on room 1 leave
+       room 2 stopped. At room 1's next track, room 2 plays again.
+    5. **Room 2 restarts on the same port:** Ctrl-C in terminal 3, start it again.
+       Within about 10 s: `has no item any more: it joins anew`, room 2 plays at room
+       1's position.
+    6. **Room 2 restarts on another port:** Ctrl-C, start it with `-p 49511` instead of
+       `-p 49501`. After about 10 s (three failed checks): `doesn't answer`, then
+       `found at a new address` and `answers at a new address: it joins anew`; room 2
+       plays at room 1's position. Afterwards back to 49501 (it moves again, the same
+       way).
+    7. **Room 2 switched on later:** Ctrl-C room 2 and the relay. Start the relay: it
+       logs `not found yet: it follows once it answers`. Start room 2 a minute later:
+       within about 5 s `following follower="room 2"`, and it joins.
+    8. **Room 1 (the master) restarts**, while both play: Ctrl-C in terminal 2, start it
+       again (same port), then once more with `-p 49510`. The relay: `the master
+       answers again; subscribing again` (same port) or `the master answers at a new
+       address; subscribing there`, then `the master has forgotten its item
+       (restarted?): the followers play on`. Room 2 plays on. Pick room 1 again in
+       BubbleUPnP if needed and play a track: room 2 follows. Note whether BubbleUPnP
+       found room 1 again by itself. Afterwards back to 49500.
+    9. **The master is started after the relay:** Ctrl-C room 1 and the relay. Start
+       the relay (`not found yet: waiting for it up to 60s`), start room 1 within the
+       minute: the relay subscribes. (Without room 1, the relay ends after 60 s with
+       `no renderer named "room 1" answered`.)
+    10. **The relay restarts** while both play: Ctrl-C, start it again. `plays the
+        master's item: in the group again`, and room 2 isn't restarted (no
+        `SetAVTransportURI` in `r2`).
+    11. **`--all`:** `target/dlna/dlna-relay list` first. **Every renderer it lists
+        follows with `--all`**: give each one that isn't a room `--except "<name>"`
+        (a TV would start playing). Then `run "room 1" --all --except …`: the relay
+        logs `following` for room 2 only, and steps 1 and 7 work as before.
+    12. **A master that isn't gmrender** (test 29's step 7, still open): BubbleUPnP's
+        local renderer on the phone, or a TV or speaker. `observe "<its name>" -v`,
+        then `run "<its name>" --follower "room 1" --follower "room 2"`, and steps 1–3
+        of test 29 (follow; Pause, Play, Stop; Seek).
+
+    **Part B: with Snapcast sessions.** Terminal 0 runs the daemon; dms with
+    `-snapcastStream` and both rooms with `--snapcast-sessions` (the committed
+    versions of the three scripts: `git diff scripts/` shows what to put back).
+    Restart dms and both rooms, then the relay as above.
+
+    0. **Checks at startup:** both rooms log `Asking servers for Snapcast sessions`.
+       Once room 1 plays a session, the relay logs `the master's Pause and Seek reach
+       every room (a Snapcast session)`.
+    1. **One session, in sync:** BubbleUPnP plays an album on room 1. Room 2 joins.
+       Both rooms log `Session snapcast-tcp://… for http://…` with **the same stream**
+       (`…/dms-…?…`). By ear: no echo between the rooms.
+    2. **Pause and Play** on room 1, a few times. Both rooms pause and resume together.
+       `dc`: one `pause` and one `play` per press. `r2`: `Play`, but no `Pause`; the
+       relay log (with `-v`): `in the master's session: it got it from there`.
+    3. **Seek**, big and small, forward and back. Both rooms jump together. `dc`: **one
+       `setPosition` per seek**, not one a second (the loop of 2026-12-12; if it shows,
+       stop the relay at once and note the times). `r2`: no `Seek`.
+    4. **The next track** (at the end, or BubbleUPnP's "next"): both rooms play the
+       next track in one new session (the same stream name in both logs).
+    5. **Room 2 restarts** (as in A5): item and Play, then `in the master's session: no
+       Seek`; by ear in sync at once; `dc` shows no `setPosition`.
+    6. **Room 2 without sessions** (test 28's step 8, now with this relay): restart room
+       2 without `--snapcast-sessions`. It plays the file (`Set uri to 'http://…'` in
+       its log) and gets the master's Pause and Seek from the relay (`r2` shows them);
+       in step, not in sync. `dc`: still one `setPosition` per seek (room 1's).
+    7. **Room 1's restart in a session** (as in A8): room 2 plays on in the session;
+       the next track reaches both.
+
+    - **Afterwards:** keep `target/dlna-logs/dlna-relay.log`, `room1.log`, `room2.log`,
+      and copy the daemon log: `cp "$XDG_RUNTIME_DIR/gst-snapcast/daemon.log"
+      target/dlna-logs/`.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).

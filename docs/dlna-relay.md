@@ -15,7 +15,8 @@ relays) and survives a restarted master, follower or relay (devcontainer e2e). H
 test 29 passed for steps 1 and 2. Rediscovery is built (2026-12-12): followers and a
 master found later or at a new address, `--all`. With Snapcast sessions (2026-12-12): a
 follower in the master's session gets no Pause and no Seek (the gmrender fork reports
-`PlaybackStorageMedium` `X-SNAPCAST-SESSION`; see the end). **Next:** host test 30.
+`PlaybackStorageMedium` `X-SNAPCAST-SESSION`; see the end). **Next:** host test 30
+(`docs/testing-host.md`; spec written 2026-12-12).
 
 ## Why
 
