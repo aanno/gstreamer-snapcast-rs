@@ -19,6 +19,12 @@
 //!   [`MAX_REALIGNS`] times per item.
 //! - Only followers in the group get the master's Play, Pause, Stop and Seek; a Seek
 //!   only if the follower plays or pauses.
+//! - **Sessions:** a follower that plays the master's Snapcast session (both say
+//!   [`crate::renderer::SHARED_MEDIUM`]) gets no Pause and no Seek at all, neither the
+//!   master's nor a late join's nor a realignment's: the session's Pause and Seek
+//!   reach it already, and a second Seek moves the session for every room again
+//!   (devcontainer, 2026-12-12: the relay deduced the next Seek from it, once a
+//!   second). gmrender's `controls_are_shared()`, asked per follower.
 //!
 //! [`plan`] turns a deduced [`Command`] into AVTransport actions; it is pure.
 
@@ -72,6 +78,9 @@ pub struct MasterView {
     pub playing: bool,
     /// Its last position sample: when, and where.
     pub position: Option<(Instant, Duration)>,
+    /// Its Pause and Seek reach every room in its Snapcast session already
+    /// ([`crate::renderer::SHARED_MEDIUM`]).
+    pub shared: bool,
 }
 
 impl MasterView {
@@ -323,6 +332,12 @@ impl<R: Renderer> Follower<R> {
                 .is_some_and(|next| next.accepted && same_item(&next.uri, uri))
     }
 
+    /// Does the follower play the master's Snapcast session? Then the master's Pause and
+    /// Seek reach it through the session.
+    fn shares_session(&self, transport: &Transport) -> bool {
+        transport.shared && self.master.borrow().shared
+    }
+
     /// Does the follower play an item this relay sent it, maybe before the relay was
     /// restarted?
     fn plays_ours(&self, transport: &Transport) -> bool {
@@ -358,10 +373,14 @@ impl<R: Renderer> Follower<R> {
             None
         };
         let idle = transport.as_ref().is_some_and(Transport::is_idle);
+        let shared = transport.as_ref().is_some_and(|t| self.shares_session(t));
         for action in plan(&job.command, self.next.as_ref()) {
             match action {
                 Action::Seek(_) | Action::Stop if idle => {
                     tracing::debug!(follower = self.name(), command = ?job.command, "idle: skipped");
+                }
+                Action::Seek(_) | Action::Pause if shared && !idle => {
+                    tracing::debug!(follower = self.name(), command = ?job.command, "in the master's session: it got it from there");
                 }
                 Action::Seek(to) => self.seek(to, &job).await,
                 // An idle follower was stopped by its own control point while the master
@@ -584,7 +603,14 @@ impl<R: Renderer> Follower<R> {
             return;
         }
         if self.wait_until_playing().await {
-            self.seek_to_master().await;
+            // In the master's session, it is where the master is already.
+            match self.transport().await {
+                Some(transport) if self.shares_session(&transport) => {
+                    tracing::info!(follower = self.name(), "in the master's session: no Seek");
+                }
+                Some(_) => self.seek_to_master().await,
+                None => {}
+            }
         }
     }
 
@@ -665,6 +691,7 @@ impl<R: Renderer> Follower<R> {
                 .as_deref()
                 .is_some_and(|uri| same_item(uri, &transport.uri))
             || self.realigns >= MAX_REALIGNS
+            || self.shares_session(transport)
         {
             return;
         }
@@ -924,6 +951,8 @@ mod tests {
         calls: Vec<String>,
         /// Every call fails.
         fail: bool,
+        /// It plays the master's Snapcast session (`PlayMedium`).
+        shared: bool,
         /// Its position when it last started, paused or seeked, and when that was.
         position: Duration,
         since: Option<Instant>,
@@ -1002,6 +1031,7 @@ mod tests {
                 state: f.state.clone(),
                 uri: f.uri.clone(),
                 meta: f.meta.clone(),
+                shared: f.shared,
             })
         }
 
@@ -1464,6 +1494,79 @@ mod tests {
             calls.starts_with("set_uri http://a; play; seek "),
             "{calls}"
         );
+    }
+
+    /// Snapcast sessions: the master and the follower play one session, so the
+    /// master's Pause and Seek reach the follower through it. Another Seek would move
+    /// the session for every room again (devcontainer, 2026-12-12: a loop).
+    #[tokio::test(start_paused = true)]
+    async fn follower_in_the_master_s_session_gets_no_pause_or_seek() {
+        let f = Fake::new("STOPPED", "");
+        f.with(|f| f.shared = true);
+        let g = Group::new(&f).await;
+        g.master.send_modify(|view| view.shared = true);
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+
+        g.command(Command::Pause);
+        g.command(Command::Seek {
+            to: secs(60),
+            jump_secs: 60.0,
+        });
+        g.command(Command::Play);
+        g.command(Command::Stop);
+        flush().await;
+        assert_eq!(f.calls(), "play; stop", "Play and Stop are its own");
+    }
+
+    /// The same without a session on the follower (no `--snapcast-sessions`): it plays
+    /// the file and needs the master's Pause and Seek.
+    #[tokio::test(start_paused = true)]
+    async fn follower_without_the_session_gets_pause_and_seek() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.master.send_modify(|view| view.shared = true);
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        g.command(Command::Pause);
+        g.command(Command::Seek {
+            to: secs(60),
+            jump_secs: 60.0,
+        });
+        flush().await;
+        assert_eq!(f.calls(), "pause; seek 0:01:00.000");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn late_joiner_in_the_master_s_session_gets_no_seek() {
+        let f = Fake::new("STOPPED", "");
+        f.with(|f| f.shared = true);
+        let master = MasterView {
+            shared: true,
+            ..master_playing_at(secs(75))
+        };
+        let _g = Group::with_master(&f, master).await;
+        assert_eq!(f.calls(), "set_uri http://a; play");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn follower_in_the_master_s_session_isn_t_realigned() {
+        let f = Fake::new("STOPPED", "");
+        f.with(|f| f.shared = true);
+        let g = Group::new(&f).await;
+        g.master.send_modify(|view| view.shared = true);
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        // Its position looks off (a session reports it from its own clock).
+        f.with(|f| f.position += secs(4));
+        settle().await;
+        assert_eq!(f.calls(), "");
     }
 
     /// A follower that doesn't answer is shown as absent; found again at a new address

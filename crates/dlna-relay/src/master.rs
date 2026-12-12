@@ -18,6 +18,7 @@ use crate::discovery::News;
 use crate::follower::{Job, MasterView};
 use crate::group::{Group, Selection};
 use crate::infer::{Command, Inference, Position, Settings};
+use crate::renderer::SHARED_MEDIUM;
 use crate::{lastchange, time};
 
 /// Boxed errors: the observer only reports them.
@@ -104,7 +105,7 @@ pub async fn run(
     }
     // The commands go to the followers before the state that shows them: a follower
     // that sees the new state then also sees the commands queued.
-    let publish = |inference: &Inference| {
+    let publish = |inference: &Inference, shared: bool| {
         let (uri, meta) = inference.item();
         let (next_uri, next_meta) = inference.next_item();
         view.send_replace(MasterView {
@@ -114,6 +115,7 @@ pub async fn run(
             next_meta: next_meta.map(str::to_string),
             playing: inference.transport_state() == Some("PLAYING"),
             position: inference.last_position().map(|(at, pos)| (start + at, pos)),
+            shared,
         });
     };
     let dispatch = |group: &Group, commands: &[Command], sampled: Instant, playing: bool| {
@@ -126,6 +128,9 @@ pub async fn run(
         }
     };
     let mut inference = Inference::new(settings);
+    // Whether the master's Pause and Seek reach every room already (its
+    // PlaybackStorageMedium, evented).
+    let mut shared = false;
     let mut last_seq: Option<u32> = None;
     // The first event of a new subscription after the first: the master's whole state,
     // which may be that of a restarted master.
@@ -194,11 +199,17 @@ pub async fn run(
                                     tracing::info!(t = secs(at), "the master has forgotten its item (restarted?): the followers play on");
                                     inference = Inference::new(settings);
                                 }
+                                if let Some(medium) = vars.get("PlaybackStorageMedium") {
+                                    let now = medium == SHARED_MEDIUM;
+                                    if std::mem::replace(&mut shared, now) != now {
+                                        tracing::info!(t = secs(at), shared = now, "the master's Pause and Seek reach every room (a Snapcast session)");
+                                    }
+                                }
                                 let was_active = active(&inference);
                                 let commands = inference.event(at, &vars);
                                 report(at, &commands);
                                 dispatch(&group, &commands, start + at, inference.transport_state() == Some("PLAYING"));
-                                publish(&inference);
+                                publish(&inference, shared);
                                 // Started: sample its position now, not after an idle probe's wait.
                                 if !was_active && active(&inference) {
                                     query = None;
@@ -272,7 +283,7 @@ pub async fn run(
                         let commands = inference.position(at, &pos);
                         report(at, &commands);
                         dispatch(&group, &commands, start + at, inference.transport_state() == Some("PLAYING"));
-                        publish(&inference);
+                        publish(&inference, shared);
                     }
                     Err(e) if std::mem::replace(&mut reachable, false) => {
                         tracing::warn!(t = secs(at), "GetPositionInfo: {e}; the master is gone?");

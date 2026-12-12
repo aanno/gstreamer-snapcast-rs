@@ -14,6 +14,12 @@ use crate::time;
 /// How long a call on a renderer may take.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// `PlaybackStorageMedium` (`PlayMedium` in `GetMediaInfo`) of a renderer whose Pause
+/// and Seek reach every room already: the gmrender fork while it plays a Snapcast
+/// session (a vendor-defined value; `docs/dlna-snapcast-protocol.md`, "Extensions to
+/// UPnP AV").
+pub const SHARED_MEDIUM: &str = "X-SNAPCAST-SESSION";
+
 /// A renderer's transport: its state, and the item it has.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Transport {
@@ -23,6 +29,9 @@ pub struct Transport {
     pub uri: String,
     /// `CurrentURIMetaData` (DIDL-Lite), empty if none.
     pub meta: String,
+    /// Its Pause and Seek reach every room already ([`SHARED_MEDIUM`]: it plays a
+    /// Snapcast session).
+    pub shared: bool,
 }
 
 impl Transport {
@@ -94,6 +103,7 @@ impl Renderer for UpnpRenderer {
             state: get(&info, "CurrentTransportState"),
             uri: get(&media, "CurrentURI"),
             meta: get(&media, "CurrentURIMetaData"),
+            shared: get(&media, "PlayMedium") == SHARED_MEDIUM,
         })
     }
 
