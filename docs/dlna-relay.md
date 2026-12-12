@@ -9,11 +9,12 @@ of `dlna/gmrender-resurrect/README-relay.md` (branch `aanno/relay`), "A standalo
 2026-12-05). The gmrender relay (`--relay`, exact, because it sees the commands) stays;
 the two don't exclude each other.
 
-**State (2026-12-11):** steps 1–3 of the [plan](#plan) are built. `dlna-relay run` follows
+**State (2026-12-12):** steps 1–3 of the [plan](#plan) are built. `dlna-relay run` follows
 a master by gmrender's relay rules (late join, realignment, busy rooms, the mark, two
 relays) and survives a restarted master, follower or relay (devcontainer e2e). Host
-test 29 passed for steps 1 and 2. **Next:** rediscovery (decided 2026-12-12, below, "Open"), then
-host test 30 (step 3 on the host), and the same with Snapcast sessions.
+test 29 passed for steps 1 and 2. Rediscovery is built (2026-12-12): followers and a
+master found later or at a new address, `--all`. **Next:** the Snapcast-session case,
+then host test 30 (step 3 and rediscovery on the host).
 
 ## Why
 
@@ -270,8 +271,8 @@ strictly defined format of our own later.
    - **no Seek to an idle follower:** today the wait for its media blocks its queue
      for 5 s.
 
-   **Built (2026-12-11)**, except rediscovery, which is to be discussed first (the
-   user): see "Step 3: built" and "Open".
+   **Built (2026-12-11)**, see "Step 3: built"; rediscovery built 2026-12-12 (see
+   "Rediscovery: built").
 4. **Decide** with the numbers from step 1 and the host tests: this relay, the gmrender
    relay, or both; and whether a master interface (above) is needed.
 
@@ -463,6 +464,9 @@ Snapcast session): the standalone relay doesn't know whether a session plays. Se
   checks the follower every 5 s when idle (2 s after an item or Play).
 - `item.rs`: `same_item`, `mark`, `marked_by`.
 - `master.rs`: the subscription, the polling, the inference, and the master's state.
+- Since rediscovery (below): `discovery.rs` (the search task, UDN → LOCATION) and
+  `group.rs` (`Selection`: who is master and who follows; `Group`: the follower tasks by
+  UDN).
 
 ### Devcontainer e2e (2026-12-11)
 
@@ -486,34 +490,8 @@ failed renewal (the restarted master covers the same path).
 
 ### Open
 
-1. **Rediscovery: decided (the user, 2026-12-12), not built.** Today the relay looks for
-   renderers once, at its start; a known follower that restarts on the same address is
-   handled (above), a new one or one on a new address is not. A restart often comes back
-   on a new port (libupnp takes the next free one from 49152). The scheme:
-   - **Search again periodically** (M-SEARCH): every 60 s while everything wanted is
-     there, every 5 s while something is missing (a named follower not found yet, one
-     forgotten after 3 failures, a master that doesn't answer). **No `ssdp:alive`/`byebye`
-     listener** (no fork of `ssdp-client`): failures plus the 5 s search find a restart
-     about as fast.
-   - **Renderers are known by UDN**, not by address. A search answer is matched by USN
-     and LOCATION; a description is read only for an unknown UDN or a new LOCATION (so
-     the 5 s search stays cheap; `ssdp-client` directly, rupnp's `discover` reads every
-     description). New renderers pass the existing checks (relays itself, named twice).
-   - **New addresses go to the running tasks:** a follower gets the new renderer,
-     forgets its state and joins late; the master is subscribed to at the new address
-     (the resubscribe path).
-   - **A renderer that is gone keeps its task**, still checked every 5 s (quiet in the
-     log after 3 failures; checked less often, one restarted on the same address would
-     wait for that, since the search reports only changes); the search finds it again
-     at a new address.
-   - **`--all`** as gmrender's `--relay`: every renderer but the master and those that
-     relay themselves, with `--except <renderer>`. In addition to `--follower`.
-   - **At the start, missing renderers are waited for:** followers as long as the relay
-     runs; the master for about 60 s (the calm search interval), then an error. Typos that
-     can't wait (a name given twice, a renderer that relays itself) stay errors.
-
-   Build order, a commit each: discovery task with UDN matching; new addresses for
-   followers; for the master; waiting at the start; `--all`/`--except`.
+1. **Rediscovery: built (2026-12-12)**, see "Rediscovery: built" above. On the host
+   still to test (host test 30).
 2. **Snapcast sessions:** host test 29 ran without them (the rooms were on the gmrender
    branch `aanno/relay`). With sessions, the master's Pause and Seek already reach the
    followers through the session; gmrender's relay then doesn't forward them
@@ -522,13 +500,66 @@ failed renewal (the restarted master covers the same path).
    then design: how the relay learns that a session plays (the item's metadata, a
    vendor variable, an option).
 3. **Host test 30:** step 3 on the host (late join, own music, own Stop, a restarted
-   follower, master and relay; drift after Pause and Play), and a master that isn't
+   follower, master and relay; drift after Pause and Play), rediscovery (a follower
+   switched on later, restarts on another port, `--all`), and a master that isn't
    gmrender (test 29's step 7).
 4. **Limits:** rooms in sync only within about a second (whole-second positions, the
    renderers' start; a drift under 2 s isn't corrected); two `dlna-relay`s on the same
-   master aren't detected (same mark, no announcement).
+   master aren't detected (same mark, no announcement); two renderers with the same UDN
+   (a misconfiguration) make the relay switch between their addresses at every search.
 5. **Deferred (step 3's small items):** rupnp's fix 2 (one shared listener; the relay
    holds one subscription), gapless playback on the host (BubbleUPnP doesn't send
    `SetNextAVTransportURI`), a service unit and `make install` (after the decision, step
    4).
 
+## Rediscovery: built (2026-12-12)
+
+Decided with the user on 2026-12-12; commits `f3025c4` (the discovery task), `da100d6`
+(followers found later or at a new address), `b3ba12a` (the master at a new address),
+`0c8d417` (the master waited for at the start), `ea97506` (`--all`, `--except`). 60 unit
+tests.
+
+Before, the relay looked for renderers once, at its start; a known follower that
+restarted on the same address was handled, a new one or one on a new address was not. A
+restart often comes back on a new port (libupnp takes the next free one from 49152).
+
+- **Search again periodically** (`discovery.rs`, M-SEARCH): every 60 s while everything
+  wanted is there, every 5 s while something is missing (a named follower not found yet,
+  one forgotten after 3 failures, a master that doesn't answer). **No
+  `ssdp:alive`/`byebye` listener** (no fork of `ssdp-client`): failures plus the 5 s
+  search find a restart about as fast.
+- **Renderers are known by UDN**, not by address (`group.rs`, `Selection`). A search
+  answer is matched by USN and LOCATION; a description is read only for an unknown UDN or
+  a new LOCATION (so the 5 s search stays cheap; `ssdp-client` directly, since rupnp's
+  `discover` reads every description). A name binds the first renderer that fits it; from
+  then on the renderer is known by its UDN, also under a new name. A part of a UDN as a
+  name must be 8 characters at least (shorter ones matched by accident).
+- **New addresses go to the running tasks:** a follower's task gets the new renderer,
+  forgets its state and joins late (`Msg::Moved`); the master is subscribed to at the new
+  address (the resubscribe path).
+- **A renderer that is gone keeps its task**, still checked every 5 s (quiet in the log
+  after 3 failures). Checked less often, one restarted on the same address would wait for
+  that, since the search reports only changes.
+- **`--all`** as gmrender's `--relay`: every renderer but the master and those that relay
+  themselves, also those found later; `--except <renderer>` leaves one out. In addition to
+  `--follower`.
+- **At the start, missing renderers are waited for:** followers as long as the relay
+  runs; the master for 60 s (the calm search interval), then an error. Errors that can't
+  wait stay: a name given twice (master, follower, excepted), a master that relays itself.
+
+### Devcontainer e2e (2026-12-12)
+
+Same setup as step 3's (dms, gmrender `aanno/relay` built out of tree, `fakesink
+sync=true`, `scripts/upnp-ctl.sh`):
+
+| Case | Result |
+|---|---|
+| Relay started while the master plays, follower not running | `not found yet: it follows once it answers`; follower started at :08, found and joined at :11 (`following`, item, Play, Seek): 0:34 / 0:33 |
+| Follower restarted on another port (49601 → 49611) | forgotten after 3 failures (10 s), found at the new address 0.1 s later, joined anew: 1:05 / 1:04 |
+| Master restarted on another port (49600 → 49610) | found 1 s after its first failed query, `subscribing there`; `forgotten its item: the followers play on`; its next item, Play and Seek reached the follower |
+| Relay started before the master | `not found yet: waiting for it up to 60s`; master started 12 s later, found 4 s after that |
+| Master that never comes | error after 60 s |
+| `--all --except "e2e skip"`, a third renderer started later | the third joined at the master's position (2:44 / 2:44); `e2e skip` stayed stopped |
+
+With `--all`, the test played a silent file: the container shares the LAN, and `--all`
+would drive any renderer on it.

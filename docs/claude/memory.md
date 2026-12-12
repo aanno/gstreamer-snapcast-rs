@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-12 (dlna-relay rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-12 (dlna-relay rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -379,18 +379,18 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       by gmrender's rules (join idle rooms only, late join, realign at most twice per
       item, own Stop sticks, gapless, item mark, adopt, two relays refused), the master
       resubscribed after a restart. All devcontainer e2e cases passed, without Snapcast.
-      **Not built: rediscovery**, decided 2026-12-12 (the user; `docs/dlna-relay.md`,
-      "Open", 1: search every 60 s / 5 s while something is missing, no alive/byebye
-      listener, UDN matching, `--all`/`--except`, the master waited for about 60 s).
+      **Rediscovery: built** (2026-12-12, `f3025c4`..`ea97506`; `docs/dlna-relay.md`,
+      "Rediscovery: built"): search every 60 s / 5 s while something is missing, no
+      alive/byebye listener, renderers known by UDN, new addresses to the running
+      tasks, `--all`/`--except`, the master waited for 60 s. Devcontainer e2e passed.
       **Next, in this order** (2026-12-12):
-      1. build rediscovery (five commits, order in `docs/dlna-relay.md`, "Open", 1);
-      2. the Snapcast-session case: retest with gmrender on `aanno/fixes` (test 29 ran
+      1. the Snapcast-session case: retest with gmrender on `aanno/fixes` (test 29 ran
          on `aanno/relay`, without sessions), and design how the relay learns that a
          session plays (gmrender's `controls_are_shared()` is not ported: Pause and
          Seek must not be forwarded then);
-      3. host test 30 (step 3 on the host, plus a master that isn't gmrender); the
-         spec is still to be written in `docs/testing-host.md`;
-      4. decide (step 4).
+      2. host test 30 (step 3 and rediscovery on the host, plus a master that isn't
+         gmrender); the spec is still to be written in `docs/testing-host.md`;
+      3. decide (step 4).
    rupnp fork: submodule `rupnp/` on `aanno/fixes`. Six of the seven fixes are done
    (`docs/dlna-relay.md`, "Fork state"); fix 2, the shared listener, is left. Decided
    (2026-12-05): roxmltree for XML, after generators and rsoap were tried. If rupnp
