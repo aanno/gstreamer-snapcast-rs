@@ -38,7 +38,8 @@ joins (a late one at the master's position), a busy one is left alone, one stopp
 its own control point waits for the master's next item, and one more than 2 s off the
 master is sent its position. Renderers are searched again every 60 s (every 5 s
 while a follower is missing): a follower not there at the start follows once it
-answers, and one that restarts on a new address is found again. Stop with Ctrl-C.";
+answers, and one that restarts on a new address is found again. A master that isn't
+there yet is waited for up to 60 s. Stop with Ctrl-C.";
 
 struct Args {
     command: Command,
@@ -196,20 +197,45 @@ async fn relay(
             );
         }
     }
-    // The first search.
-    while let Some(News::Renderer(device)) = news.recv().await {
-        found.push(*device);
-    }
+    // The first search, and the master: waited for as long as the calm search
+    // interval (it may be starting too).
+    let deadline = tokio::time::Instant::now() + discovery::CALM_INTERVAL;
+    let is_master = |selection: &mut Selection, device: &Device| {
+        let url = device.url().to_string();
+        selection.role(Seen::of(device, &url)) == Role::Master
+    };
     let mut master_device = None;
     for device in &found {
-        let url = device.url().to_string();
-        if selection.role(Seen::of(device, &url)) == Role::Master && master_device.is_none() {
+        if is_master(&mut selection, device) && master_device.is_none() {
             master_device = Some(device.clone());
+        }
+    }
+    let mut searched = false;
+    while !(searched && master_device.is_some()) {
+        match tokio::time::timeout_at(deadline, news.recv()).await {
+            Ok(Some(News::Renderer(device))) => {
+                if is_master(&mut selection, &device) && master_device.is_none() {
+                    master_device = Some((*device).clone());
+                }
+                found.push(*device);
+            }
+            Ok(Some(News::SearchDone)) => {
+                if !searched && master_device.is_none() {
+                    tracing::warn!(
+                        master,
+                        "not found yet: waiting for it up to {:?}",
+                        discovery::CALM_INTERVAL
+                    );
+                }
+                searched = true;
+            }
+            Ok(None) | Err(_) => break,
         }
     }
     let Some(master_device) = master_device else {
         return Err(format!(
-            "no renderer named {master:?} answered within {search:?} (try `dlna-relay list`)"
+            "no renderer named {master:?} answered within {:?} (try `dlna-relay list`)",
+            discovery::CALM_INTERVAL
         )
         .into());
     };
