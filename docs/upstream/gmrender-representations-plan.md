@@ -1,7 +1,7 @@
 # Plan: gmrender's Snapcast support upstream, the way of dms's representations
 
-Status (2026-12-12): **PR A built**, not posted: gmrender fork branch
-`aanno/representation`, `bb94882`; PR text in `docs/upstream/gmrender-pr-representations.md`.
+Status (2026-12-12): **PR A posted** as draft PR #303 (gmrender fork branch
+`aanno/representation`, `bb94882`); PR text in `docs/upstream/gmrender-pr-representations.md`.
 Decided (the user, 2026-12-12): section 2's option 1, no registry and no `--enable-*`
 options (section 3), at least for now. B not started. Agreed (the user, 2026-12-12):
 - **A, then B.** First a general "representations" feature in gmrender, the renderer's
