@@ -315,8 +315,9 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   the gmrender relay; the development notes are archived in
   `docs/claude/memory-old-relay-2026-12-12.md`.
 - 2026-12-12 (user): **gmrender's Snapcast support goes upstream like dms's
-  representations** (`aanno/representation`, dms PR #205): a general extension
-  interface first, no Snapcast in it. Being planned.
+  representations** (`aanno/representation`, dms PR #205): a general feature first,
+  no Snapcast in it (A), then the session control into `snapsrc` (B), not a Snapcast
+  module in gmrender. Plan: `docs/upstream/gmrender-representations-plan.md`.
 
 ## Known limitations (open)
 
@@ -347,8 +348,10 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      The steps per fork: their `README-snapcast.md`, "Before a pull request upstream".
      Order (updated 2026-12-12: the gmrender relay is frozen): dms's
      `Representation` interface with the negotiation; **gmrender's side the same
-     way** (a general extension interface on a branch from upstream, like
-     `aanno/representation`; next, being planned); the Snapcast parts only if
+     way**: plan in `docs/upstream/gmrender-representations-plan.md` (2026-12-12;
+     agreed: A, a general "representations" PR, posted soon, then B, the session
+     control moved into `snapsrc`; open: which types gmrender asks for, and
+     compile-time plugins as in rmpd); the Snapcast parts only if
      upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and
