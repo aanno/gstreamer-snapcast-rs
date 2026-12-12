@@ -190,6 +190,8 @@ Same skeleton for each: what it is (2–3 sentences), who needs it, how to use i
   (not in step 7), with a stub at the old path for links from the forks and posted PR
   texts; frozen archives and `docs/upstream/dms-pr-representations.md` (the posted
   text) keep the old name.
+- Step 5: done. `README-protocols.md`: six building blocks (the five patterns plus the
+  relay), a diagram, a checklist, the rules.
 
 ## Answered (the user, 2026-12-12)
 
