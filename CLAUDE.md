@@ -71,8 +71,9 @@ branch `aanno/relay`, without Snapcast, as an upstream candidate (`docs/dlna.md`
 observe` deduces the master's commands from its events and position, and `dlna-relay
 run` gives them to followers. Host test 29 passed (2026-12-11). Step 3 is built
 (2026-12-11): gmrender's relay rules (join idle rooms, late join, realign, item mark,
-adopt), the master resubscribed after a restart. Rediscovery built (2026-12-12; `--all`). Next: retest
-with Snapcast sessions, host test 30.
+adopt), the master resubscribed after a restart. Rediscovery built (2026-12-12; `--all`). With Snapcast
+sessions a Seek to a follower loops (devcontainer, 2026-12-12); next: how the relay
+learns that a room plays a session, then host test 30.
 
 ## Commands
 

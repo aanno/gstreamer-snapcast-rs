@@ -13,8 +13,10 @@ the two don't exclude each other.
 a master by gmrender's relay rules (late join, realignment, busy rooms, the mark, two
 relays) and survives a restarted master, follower or relay (devcontainer e2e). Host
 test 29 passed for steps 1 and 2. Rediscovery is built (2026-12-12): followers and a
-master found later or at a new address, `--all`. **Next:** the Snapcast-session case,
-then host test 30 (step 3 and rediscovery on the host).
+master found later or at a new address, `--all`. With Snapcast sessions (devcontainer,
+2026-12-12) a Seek to a follower starts a feedback loop that moves the session for every
+room: **not to be used with sessions yet.** **Next:** decide how the relay learns that a
+room plays a session (see the end), then host test 30.
 
 ## Why
 
@@ -492,13 +494,8 @@ failed renewal (the restarted master covers the same path).
 
 1. **Rediscovery: built (2026-12-12)**, see "Rediscovery: built" above. On the host
    still to test (host test 30).
-2. **Snapcast sessions:** host test 29 ran without them (the rooms were on the gmrender
-   branch `aanno/relay`). With sessions, the master's Pause and Seek already reach the
-   followers through the session; gmrender's relay then doesn't forward them
-   (`controls_are_shared()`). This relay would forward them, and a realignment Seek on a
-   follower would move the session for every room. To test first (like host test 28),
-   then design: how the relay learns that a session plays (the item's metadata, a
-   vendor variable, an option).
+2. **Snapcast sessions: tested in the devcontainer (2026-12-12), design open** (to
+   discuss with the user). See "Snapcast sessions: devcontainer test" below.
 3. **Host test 30:** step 3 on the host (late join, own music, own Stop, a restarted
    follower, master and relay; drift after Pause and Play), rediscovery (a follower
    switched on later, restarts on another port, `--all`), and a master that isn't
@@ -563,3 +560,49 @@ sync=true`, `scripts/upnp-ctl.sh`):
 
 With `--all`, the test played a silent file: the container shares the LAN, and `--all`
 would drive any renderer on it.
+
+## Snapcast sessions: devcontainer test (2026-12-12)
+
+Host test 29 ran without sessions (the rooms were on the gmrender branch `aanno/relay`).
+With sessions, the master's Pause and Seek already reach the followers through the
+session; gmrender's relay then doesn't forward them (`controls_are_shared()`). This relay
+didn't know about sessions.
+
+Setup: the daemon and `gst-snapcast-session` (`target/debug`), dms with
+`-snapcastStream`, two gmrenders from `aanno/fixes` (built out of tree from `git archive`,
+`ENABLE_ACTION_LOGGING`, `--snapcast-sessions`, `fakesink sync=true`), `dlna-relay run`.
+
+| Case | Result |
+|---|---|
+| The master gets an item and Play; the relay gives them to the follower | **passed:** both in one session (`dms-88c73ca581f6`), both at 0:10 |
+| Pause, then Play on the master | **harmless:** the session paused the follower 6 ms before the relay's Pause arrived; gmrender then sent no second session command |
+| Seek on the master to 3:00 | **a feedback loop:** the relay forwarded the Seek, the follower sent the session a second `setPosition`. Each one costs about 2 s of the session's position (after `setPosition(X)`, the master reports X-1 a second later), so the relay deduced a Seek back by 2 s and forwarded that, once a second, without end: 3:00, 2:59, … 2:52 until the relay was stopped. The session then played on |
+| Relay started while the master plays a session | harmless: the master's state came as item and Play, the follower joined the running session in step, no Seek |
+| The follower restarts during a session (late join) | **the same loop:** the late join's Seek (to 4:13) moved the session for both, then one `setPosition` a second, back to 4:01 |
+
+So, while the master and a follower play the same session, the relay must send that
+follower **no Seek** (neither the master's, nor a late join's, nor a realignment's), and
+need not send Pause. Play, Stop and the items are fine (a Play to a room that already plays
+sends the session a harmless `play`).
+
+**How does the relay learn that a room plays a session?** gmrender shows nothing over
+UPnP: the URI stays the `http://` item, and `controls_are_shared()` is internal. Options:
+
+- **A. A vendor value in gmrender's `PlaybackStorageMedium`** (in `GetMediaInfo` as
+  `PlayMedium`, and evented in `LastChange`): for example `X-SNAPCAST-SESSION` while it
+  plays a session, `NETWORK` otherwise (today `NOT_IMPLEMENTED`). The AVTransport spec
+  allows vendor-defined values there; control points show or ignore it. The relay already
+  reads `GetMediaInfo` from followers and `LastChange` from the master. It is known per
+  room, so a mixed setup (a follower without sessions, test 28 step 8) still gets Pause
+  and Seek. A small change in gmrender's PoC session code; only our gmrender plays
+  sessions anyway.
+- **B. A relay option** (`--sessions`): the user says that the rooms play sessions, and
+  the relay forwards no Pause or Seek at all. No gmrender change, but wrong for a follower
+  without sessions, and for items from a server without them.
+- **C. Ask the Snapcast server** (JSON-RPC `Server.GetStatus` on the control port):
+  which clients play which stream. No gmrender change, but it ties the relay to Snapcast,
+  and renderers would have to be matched to Snapcast clients by name.
+- **D. A capability in the device description** (like `<gmr:relay>`): says only that a
+  renderer *can* play sessions, not that it plays one (the server may offer none).
+
+Recommendation: A.
