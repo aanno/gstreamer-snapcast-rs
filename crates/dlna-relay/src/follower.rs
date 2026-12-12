@@ -60,6 +60,14 @@ const MAX_FAILURES: u32 = 3;
 /// How soon a follower is checked after it was given an item or Play: whether it plays
 /// in step shows then.
 const QUICK_CHECK: Duration = Duration::from_secs(2);
+/// How far ahead of the master's estimated position a follower is sent, on top of
+/// [`WHOLE_SECONDS_BIAS`]: a renderer needs a moment after a Seek before it plays
+/// again, and its position doesn't count that moment. Host test 30 (run 1): after each
+/// late join or realignment the follower was 1–2 s behind, never ahead.
+pub const SEEK_LEAD: Duration = Duration::from_millis(500);
+/// What a master that reports whole seconds (gmrender cuts `RelTime`) is ahead of its
+/// report on average: half a second.
+pub const WHOLE_SECONDS_BIAS: Duration = Duration::from_millis(500);
 /// How long the first check waits for the master's state.
 const FIRST_STATE_WAIT: Duration = Duration::from_secs(2);
 
@@ -84,6 +92,19 @@ pub struct MasterView {
 }
 
 impl MasterView {
+    /// Where a follower should be sent at `at` to play in step with the master: its
+    /// position, plus [`WHOLE_SECONDS_BIAS`] if it reports whole seconds, plus
+    /// [`SEEK_LEAD`].
+    pub fn seek_target_at(&self, at: Instant) -> Option<Duration> {
+        let (_, sampled) = self.position?;
+        let bias = if sampled.subsec_nanos() == 0 {
+            WHOLE_SECONDS_BIAS
+        } else {
+            Duration::ZERO
+        };
+        Some(self.position_at(at)? + bias + SEEK_LEAD)
+    }
+
     /// The master's position at `at`, from its last sample.
     pub fn position_at(&self, at: Instant) -> Option<Duration> {
         let (then, pos) = self.position?;
@@ -648,7 +669,7 @@ impl<R: Renderer> Follower<R> {
     async fn seek_to_master(&mut self) {
         self.realigns += 1;
         for attempt in 1..=2 {
-            let Some(target) = self.master.borrow().position_at(Instant::now()) else {
+            let Some(target) = self.master.borrow().seek_target_at(Instant::now()) else {
                 break;
             };
             tracing::info!(
@@ -919,6 +940,30 @@ mod tests {
     }
 
     /// The master's position in the view: frozen while it doesn't play.
+    #[test]
+    fn seek_target_leads_the_master() {
+        let at = Instant::now();
+        let whole = MasterView {
+            playing: true,
+            position: Some((at, Duration::from_secs(10))),
+            ..Default::default()
+        };
+        // Whole seconds: half a second for the cut, half a second for the follower.
+        assert_eq!(
+            whole.seek_target_at(at + Duration::from_secs(3)),
+            Some(Duration::from_secs(14))
+        );
+        let fractions = MasterView {
+            position: Some((at, Duration::from_millis(10_250))),
+            ..whole
+        };
+        assert_eq!(
+            fractions.seek_target_at(at + Duration::from_secs(3)),
+            Some(Duration::from_millis(13_750))
+        );
+        assert_eq!(MasterView::default().seek_target_at(at), None);
+    }
+
     #[test]
     fn master_position() {
         let at = Instant::now();
