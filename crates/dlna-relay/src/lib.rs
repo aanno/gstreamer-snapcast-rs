@@ -9,6 +9,7 @@
 
 pub mod discovery;
 pub mod follower;
+pub mod group;
 pub mod infer;
 pub mod item;
 pub mod lastchange;

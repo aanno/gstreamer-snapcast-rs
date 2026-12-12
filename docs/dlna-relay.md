@@ -502,8 +502,10 @@ failed renewal (the restarted master covers the same path).
    - **New addresses go to the running tasks:** a follower gets the new renderer,
      forgets its state and joins late; the master is subscribed to at the new address
      (the resubscribe path).
-   - **A renderer that is gone keeps its task**, tried less often while forgotten; the
-     search finds it again.
+   - **A renderer that is gone keeps its task**, still checked every 5 s (quiet in the
+     log after 3 failures; checked less often, one restarted on the same address would
+     wait for that, since the search reports only changes); the search finds it again
+     at a new address.
    - **`--all`** as gmrender's `--relay`: every renderer but the master and those that
      relay themselves, with `--except <renderer>`. In addition to `--follower`.
    - **At the start, missing renderers are waited for:** followers as long as the relay

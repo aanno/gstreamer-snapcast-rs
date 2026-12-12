@@ -12,9 +12,12 @@ use rupnp::ssdp::{SearchTarget, URN};
 use rupnp::{Device, Service};
 use tokio::time::Instant;
 
-use crate::follower::{Follower, Job, MasterView};
+use tokio::sync::{mpsc, watch};
+
+use crate::discovery::News;
+use crate::follower::{Job, MasterView};
+use crate::group::{Group, Selection};
 use crate::infer::{Command, Inference, Position, Settings};
-use crate::renderer::Renderer;
 use crate::{lastchange, time};
 
 /// Boxed errors: the observer only reports them.
@@ -62,58 +65,23 @@ pub async fn discover(timeout: Duration) -> Result<Vec<Device>, BoxError> {
     Ok(devices)
 }
 
-/// The renderers named in `names`, in that order: each by its description URL
-/// (`http://…`), its UDN (`uuid:…`, or a unique part of it), or its friendly name (case
-/// ignored). Searches once, and only if a name isn't a URL.
-pub async fn find(names: &[String], timeout: Duration) -> Result<Vec<Device>, BoxError> {
-    let is_url = |name: &str| name.starts_with("http://") || name.starts_with("https://");
-    let devices = if names.iter().all(|name| is_url(name)) {
-        Vec::new()
-    } else {
-        discover(timeout).await?
-    };
-    let mut found = Vec::new();
-    for name in names {
-        if is_url(name) {
-            found.push(Device::from_url_and_properties(name.parse()?, &[RELAY_ELEMENT]).await?);
-            continue;
-        }
-        let by_name: Vec<_> = devices
-            .iter()
-            .filter(|d| d.friendly_name().eq_ignore_ascii_case(name))
-            .collect();
-        let by_udn: Vec<_> = devices
-            .iter()
-            .filter(|d| d.udn().contains(name.as_str()))
-            .collect();
-        match (by_name.as_slice(), by_udn.as_slice()) {
-            ([device], _) | ([], [device]) => found.push((*device).clone()),
-            ([], []) => {
-                return Err(format!(
-                    "no renderer named {name:?} answered within {timeout:?} (try `dlna-relay list`)"
-                )
-                .into());
-            }
-            _ => {
-                return Err(
-                    format!("{name:?} names more than one renderer; give its UDN or URL").into(),
-                );
-            }
-        }
-    }
-    Ok(found)
-}
-
 /// Watches `master` until Ctrl-C: logs every event, every position sample (at debug
 /// level) and every command the inference deduces, with the time since start, and gives
-/// the commands to the `followers` (none: only observe).
+/// the commands to the followers of `selection` (none: only observe).
+///
+/// The followers are those of `found` (the renderers found with the master), and those
+/// that `news` brings later: new ones, and known ones at a new address. `urgent` tells
+/// the discovery task that something is missing.
 ///
 /// The followers also get the master's state (its item, whether it plays, its last
 /// position) after every event and sample: they join late and realign with it
 /// ([`crate::follower`]).
-pub async fn run<R: Renderer>(
+pub async fn run(
     master: Device,
-    followers: Vec<R>,
+    selection: Selection,
+    found: Vec<Device>,
+    mut news: mpsc::UnboundedReceiver<News>,
+    urgent: watch::Sender<bool>,
     poll: Duration,
     settings: Settings,
 ) -> Result<(), BoxError> {
@@ -129,11 +97,11 @@ pub async fn run<R: Renderer>(
     tracing::info!(master = name, udn = master.udn(), %url, sid = subscription.as_ref().map(|s| s.0.as_str()), "subscribed");
 
     let start = Instant::now();
-    let (view, view_rx) = tokio::sync::watch::channel(MasterView::default());
-    let followers: Vec<_> = followers
-        .into_iter()
-        .map(|renderer| Follower::new(renderer, view_rx.clone(), master.udn()).spawn())
-        .collect();
+    let (view, view_rx) = watch::channel(MasterView::default());
+    let mut group = Group::new(selection, view_rx);
+    for device in found {
+        group.offer(device);
+    }
     // The commands go to the followers before the state that shows them: a follower
     // that sees the new state then also sees the commands queued.
     let publish = |inference: &Inference| {
@@ -148,16 +116,13 @@ pub async fn run<R: Renderer>(
             position: inference.last_position().map(|(at, pos)| (start + at, pos)),
         });
     };
-    let dispatch = |commands: &[Command], sampled: Instant, playing: bool| {
+    let dispatch = |group: &Group, commands: &[Command], sampled: Instant, playing: bool| {
         for command in commands {
-            for follower in &followers {
-                // A follower's task ends only with the relay.
-                let _ = follower.send(Job {
-                    command: command.clone(),
-                    sampled,
-                    playing,
-                });
-            }
+            group.dispatch(&Job {
+                command: command.clone(),
+                sampled,
+                playing,
+            });
         }
     };
     let mut inference = Inference::new(settings);
@@ -175,10 +140,20 @@ pub async fn run<R: Renderer>(
     type Query =
         Pin<Box<dyn Future<Output = (Instant, Instant, Result<Position, BoxError>)> + Send>>;
     let mut query: Option<Query> = None;
+    let mut discovering = true;
 
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
+            news = news.recv(), if discovering => match news {
+                Some(News::Renderer(device)) => {
+                    if let Some(device) = group.offer(*device) {
+                        tracing::debug!(%url, new = %device.url(), "the master answered a search");
+                    }
+                }
+                Some(News::SearchDone) => {}
+                None => discovering = false,
+            },
             event = async { subscription.as_mut().expect("guarded").1.next().await }, if subscription.is_some() => {
                 let at = start.elapsed();
                 match event {
@@ -209,7 +184,7 @@ pub async fn run<R: Renderer>(
                                 let was_active = active(&inference);
                                 let commands = inference.event(at, &vars);
                                 report(at, &commands);
-                                dispatch(&commands, start + at, inference.transport_state() == Some("PLAYING"));
+                                dispatch(&group, &commands, start + at, inference.transport_state() == Some("PLAYING"));
                                 publish(&inference);
                                 // Started: sample its position now, not after an idle probe's wait.
                                 if !was_active && active(&inference) {
@@ -250,6 +225,8 @@ pub async fn run<R: Renderer>(
                 }
             }
             _ = ticks.tick(), if query.is_none() => {
+                let missing = group.missing() || !reachable;
+                urgent.send_if_modified(|urgent| std::mem::replace(urgent, missing) != missing);
                 // Also while the master is stopped, at a slower pace: the query shows
                 // whether it is there.
                 let (service, url) = (service.clone(), url.clone());
@@ -281,7 +258,7 @@ pub async fn run<R: Renderer>(
                         tracing::debug!(t = secs(at), rel = ?pos.rel_time, duration = ?pos.duration, rtt_ms = (answered - sent).as_millis() as u64, "position");
                         let commands = inference.position(at, &pos);
                         report(at, &commands);
-                        dispatch(&commands, start + at, inference.transport_state() == Some("PLAYING"));
+                        dispatch(&group, &commands, start + at, inference.transport_state() == Some("PLAYING"));
                         publish(&inference);
                     }
                     Err(e) if std::mem::replace(&mut reachable, false) => {

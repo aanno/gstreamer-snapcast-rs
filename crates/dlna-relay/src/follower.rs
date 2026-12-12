@@ -97,6 +97,39 @@ pub struct Job {
     pub playing: bool,
 }
 
+/// What a follower's task is given.
+pub enum Msg<R> {
+    /// A command for it.
+    Job(Job),
+    /// The same renderer at a new address (it restarted on another port): the follower
+    /// is new to the group.
+    Moved(R),
+}
+
+/// A running follower's task.
+pub struct Handle<R> {
+    tx: mpsc::UnboundedSender<Msg<R>>,
+    absent: watch::Receiver<bool>,
+}
+
+impl<R> Handle<R> {
+    /// Queues `job`. A follower's task ends only with the relay.
+    pub fn send(&self, job: Job) {
+        let _ = self.tx.send(Msg::Job(job));
+    }
+
+    /// The follower answers at a new address now.
+    pub fn moved(&self, renderer: R) {
+        let _ = self.tx.send(Msg::Moved(renderer));
+    }
+
+    /// Whether the follower doesn't answer (3 calls in a row): it is
+    /// searched for more often then.
+    pub fn absent(&self) -> bool {
+        *self.absent.borrow()
+    }
+}
+
 /// The next item a follower was given, and whether it took it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Next {
@@ -129,6 +162,8 @@ pub struct Follower<R> {
     realigns: u32,
     /// Calls that failed in a row.
     failures: u32,
+    /// Whether it counts as gone (shown to the relay).
+    absent: watch::Sender<bool>,
 }
 
 impl<R: Renderer> Follower<R> {
@@ -147,29 +182,40 @@ impl<R: Renderer> Follower<R> {
             idle_checks: 0,
             realigns: 0,
             failures: 0,
+            absent: watch::channel(false).0,
         }
     }
 
-    /// Starts the follower's task; it ends when the sender is dropped.
-    pub fn spawn(self) -> mpsc::UnboundedSender<Job> {
+    /// Starts the follower's task; it ends when the handle is dropped.
+    pub fn spawn(self) -> Handle<R> {
         let (tx, rx) = mpsc::unbounded_channel();
+        let absent = self.absent.subscribe();
         tokio::spawn(self.serve(rx));
-        tx
+        Handle { tx, absent }
     }
 
     fn name(&self) -> &str {
         self.renderer.name()
     }
 
-    async fn serve(mut self, mut jobs: mpsc::UnboundedReceiver<Job>) {
+    async fn serve(mut self, mut jobs: mpsc::UnboundedReceiver<Msg<R>>) {
         // A new follower may join right away, once the master's state is known.
         let _ = tokio::time::timeout(FIRST_STATE_WAIT, self.master.changed()).await;
         self.check(&jobs).await;
         let mut next_check = Instant::now() + CHECK_INTERVAL;
         loop {
             tokio::select! {
-                job = jobs.recv() => match job {
-                    Some(job) => {
+                msg = jobs.recv() => match msg {
+                    Some(Msg::Moved(renderer)) => {
+                        tracing::info!(follower = renderer.name(), "answers at a new address: it joins anew");
+                        self.renderer = renderer;
+                        self.failures = 0;
+                        self.absent.send_replace(false);
+                        self.forget();
+                        self.check(&jobs).await;
+                        next_check = Instant::now() + CHECK_INTERVAL;
+                    }
+                    Some(Msg::Job(job)) => {
                         let starts = matches!(
                             job.command,
                             Command::SetUri { .. } | Command::NextTrack { .. } | Command::Play
@@ -196,6 +242,7 @@ impl<R: Renderer> Follower<R> {
             Ok(value) => {
                 if self.failures >= MAX_FAILURES {
                     tracing::info!(follower = self.name(), "answers again");
+                    self.absent.send_replace(false);
                 }
                 self.failures = 0;
                 Some(value)
@@ -211,6 +258,7 @@ impl<R: Renderer> Follower<R> {
                         "doesn't answer: it joins anew when it is back"
                     );
                     self.forget();
+                    self.absent.send_replace(true);
                 }
                 None
             }
@@ -425,7 +473,7 @@ impl<R: Renderer> Follower<R> {
 
     /// Nothing to send for a while: is the follower still with the group, or should it
     /// join?
-    async fn check(&mut self, jobs: &mpsc::UnboundedReceiver<Job>) {
+    async fn check(&mut self, jobs: &mpsc::UnboundedReceiver<Msg<R>>) {
         let Some(transport) = self.transport().await else {
             return;
         };
@@ -745,13 +793,13 @@ pub fn plan(command: &Command, next: Option<&Next>) -> Vec<Action> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, CHECK_INTERVAL, Follower, Job, MasterView, Next, plan};
+    use super::{Action, CHECK_INTERVAL, Follower, Handle, Job, MasterView, Next, plan};
     use crate::infer::Command;
     use crate::master::BoxError;
     use crate::renderer::{Renderer, Transport};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
-    use tokio::sync::{mpsc, watch};
+    use tokio::sync::watch;
     use tokio::time::Instant;
 
     fn next(uri: &str, accepted: bool) -> Next {
@@ -1020,7 +1068,7 @@ mod tests {
     /// The master, as the relay sees it, and the follower's queue.
     struct Group {
         master: watch::Sender<MasterView>,
-        follower: mpsc::UnboundedSender<Job>,
+        follower: Handle<Fake>,
     }
 
     impl Group {
@@ -1039,13 +1087,11 @@ mod tests {
 
         /// The master was told `command` (and its state shows it).
         fn command(&self, command: Command) {
-            self.follower
-                .send(Job {
-                    command: command.clone(),
-                    sampled: Instant::now(),
-                    playing: self.master.borrow().playing,
-                })
-                .unwrap();
+            self.follower.send(Job {
+                command: command.clone(),
+                sampled: Instant::now(),
+                playing: self.master.borrow().playing,
+            });
             self.master.send_modify(|view| match command {
                 Command::SetUri { uri, metadata } => {
                     view.uri = Some(uri);
@@ -1418,6 +1464,37 @@ mod tests {
             calls.starts_with("set_uri http://a; play; seek "),
             "{calls}"
         );
+    }
+
+    /// A follower that doesn't answer is shown as absent; found again at a new address
+    /// (restarted on another port), it joins anew right away, and isn't absent any more.
+    #[tokio::test(start_paused = true)]
+    async fn moved_follower_joins_anew_at_its_new_address() {
+        let f = Fake::new("STOPPED", "");
+        let g = Group::new(&f).await;
+        g.set_uri("http://a");
+        g.command(Command::Play);
+        flush().await;
+        f.calls();
+        assert!(!g.follower.absent());
+
+        f.with(|f| f.fail = true);
+        settle().await;
+        settle().await;
+        assert!(g.follower.absent());
+
+        // The old address stays dead; the new one answers.
+        let moved = Fake::new("STOPPED", "");
+        g.master_at(secs(40));
+        g.follower.moved(moved.clone());
+        // Right away: well before the next check.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let calls = moved.calls();
+        assert!(
+            calls.starts_with("set_uri http://a; play; seek "),
+            "{calls}"
+        );
+        assert!(!g.follower.absent());
     }
 
     const DIDL: &str = r#"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="1"><res>http://a</res></item></DIDL-Lite>"#;

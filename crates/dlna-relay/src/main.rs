@@ -4,9 +4,12 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use dlna_relay::discovery::{self, News};
+use dlna_relay::group::{Role, Seen, Selection};
 use dlna_relay::infer::Settings;
 use dlna_relay::master;
-use dlna_relay::renderer::UpnpRenderer;
+use rupnp::Device;
+use tokio::sync::watch;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -20,8 +23,9 @@ Usage:
 
 OPTIONS: [--poll-ms N] [--seek-threshold-ms N] [--end-margin-ms N] [--search-secs N] [-v]
 
-<master>, <renderer>: a friendly name (case ignored), a UDN or a unique part of it,
-or the description URL (http://...).
+<master>, <renderer>: a friendly name (case ignored), a UDN or a part of it (8
+characters at least), or the description URL (http://...). Once found, a renderer is
+known by its UDN.
 
 observe watches the master: it subscribes to its AVTransport events, polls its
 position while it plays or pauses (every --poll-ms, default 1000), and logs every
@@ -32,7 +36,9 @@ run does the same and gives the commands to the followers: the same item (and ne
 item), Play, Pause, Stop and Seek. The rules are gmrender's relay's: an idle follower
 joins (a late one at the master's position), a busy one is left alone, one stopped by
 its own control point waits for the master's next item, and one more than 2 s off the
-master is sent its position. Stop with Ctrl-C.";
+master is sent its position. Renderers are searched again every 60 s (every 5 s
+while a follower is missing): a follower not there at the start follows once it
+answers, and one that restarts on a new address is found again. Stop with Ctrl-C.";
 
 struct Args {
     command: Command,
@@ -170,44 +176,64 @@ async fn relay(
     poll: Duration,
     settings: Settings,
 ) -> Result<(), master::BoxError> {
-    let names: Vec<String> = std::iter::once(master).chain(followers).collect();
-    let mut devices = master::find(&names, search).await?;
-    let master = devices.remove(0);
-    if master::relays_itself(&master) {
+    let names: Vec<&String> = std::iter::once(&master).chain(&followers).collect();
+    for (i, name) in names.iter().enumerate() {
+        if names[..i].iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            return Err(format!("{name} is named twice (as the master or as a follower)").into());
+        }
+    }
+    let mut selection = Selection::new(&master, &followers);
+    let (urgent, urgent_rx) = watch::channel(true);
+    let mut news = discovery::spawn(search, urgent_rx);
+
+    // Renderers named by their description URL are asked directly: they may not
+    // answer searches (another subnet).
+    let mut found = Vec::new();
+    for name in &names {
+        if name.starts_with("http://") || name.starts_with("https://") {
+            found.push(
+                Device::from_url_and_properties(name.parse()?, &[master::RELAY_ELEMENT]).await?,
+            );
+        }
+    }
+    // The first search.
+    while let Some(News::Renderer(device)) = news.recv().await {
+        found.push(*device);
+    }
+    let mut master_device = None;
+    for device in &found {
+        let url = device.url().to_string();
+        if selection.role(Seen::of(device, &url)) == Role::Master && master_device.is_none() {
+            master_device = Some(device.clone());
+        }
+    }
+    let Some(master_device) = master_device else {
+        return Err(format!(
+            "no renderer named {master:?} answered within {search:?} (try `dlna-relay list`)"
+        )
+        .into());
+    };
+    if master::relays_itself(&master_device) {
         return Err(format!(
             "{} relays itself (gmrender --relay): its followers would get every command twice; \
              use one relay",
-            master.friendly_name()
+            master_device.friendly_name()
         )
         .into());
     }
-    let mut udns = vec![master.udn().to_string()];
-    let mut followers = Vec::new();
-    for device in &devices {
-        if udns.iter().any(|udn| udn == device.udn()) {
-            return Err(format!(
-                "{} is named twice (as the master or as a follower)",
-                device.friendly_name()
-            )
-            .into());
-        }
-        udns.push(device.udn().to_string());
-        if master::relays_itself(device) {
-            // It would pass what it is sent on to its own followers, the master among
-            // them maybe.
-            tracing::error!(
-                follower = device.friendly_name(),
-                "relays itself (gmrender --relay): left out"
-            );
-            continue;
-        }
-        tracing::info!(follower = device.friendly_name(), "following");
-        followers.push(UpnpRenderer::new(device)?);
+    for name in selection.missing() {
+        tracing::warn!(follower = name, "not found yet: it follows once it answers");
     }
-    if followers.is_empty() && !devices.is_empty() {
-        return Err("no follower left".into());
-    }
-    master::run(master, followers, poll, settings).await
+    master::run(
+        master_device,
+        selection,
+        found,
+        news,
+        urgent,
+        poll,
+        settings,
+    )
+    .await
 }
 
 async fn list(search: Duration) -> Result<(), master::BoxError> {
