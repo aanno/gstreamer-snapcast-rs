@@ -360,9 +360,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      the first, others like Sonos-style systems could follow; later a protocol
      document of its own). Decided: `transport-controls` element message,
      `renderer-identity` GstContext, tags plus `GST_MESSAGE_REDIRECT` for a moved room.
-     Open: telling the user's Pause from other state changes (recommended: the
-     pipeline's target state), session control on by default for session URIs; the Snapcast parts only if
-     upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
+     Also decided (2026-12-12): the user's Pause is told apart by the pipeline's
+     target state (a grace period only as fallback); session control on by default
+     for session URIs; the redirect URL is optional (INFO log without it). **Still
+     planning, nothing of B is built** (the user, 2026-12-12). The Snapcast parts only
+     if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and
      **posted as dms PR #205** (2026-12-05; `docs/upstream-prs.md`); `-snapcastFeeder`

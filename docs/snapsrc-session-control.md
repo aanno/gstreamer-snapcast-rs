@@ -119,8 +119,10 @@ plays silence or holds, as it does today.
   (gmrender: the representation negotiation finds the stream again) and plays. Cost: a
   gap of about a second when a room is moved. Decided 2026-12-12 (the user: "very
   fitting").
-- A redirect without a URL the player can use (no metadata `url`): no message; tags
-  only.
+- A redirect without a URL (no metadata `url`): no message, an INFO line in the log
+  (once per move). Decided 2026-12-12. Degraded, not wrong: the room still follows the
+  move (the server routes the group's audio, the tags change), only the player keeps
+  showing the old URI; a Play on it takes the room back to the old stream, as asked.
 
 ### 3.7 Volume (9)
 
@@ -130,7 +132,7 @@ into `snapsrc` (`volume`, `mute`, `apply-volume`, `adjust-sink` exist already). 
 player shows changes of playbin's volume and mute in its control point (general: the
 desktop mixer changes them too).
 
-## 4. The open point: the user's Pause versus other state changes
+## 4. The user's Pause versus other state changes (decided)
 
 A pipeline passes PLAYING → PAUSED not only when the user pauses:
 
@@ -156,19 +158,18 @@ A pipeline passes PLAYING → PAUSED not only when the user pauses:
   its Pause. Exact, but a convention a player must follow for the most basic action;
   without it, a Pause wouldn't reach the group at all.
 
-**Recommendation: A, with B's grace only as a fallback** if A turns out unreliable in a
-case. To settle before code: a test pipeline per sequence of the table (playbin with
+**Decided (the user, 2026-12-12): A, with B's grace only as a fallback** if A turns out
+unreliable in a case. Before code: a test pipeline per sequence of the table (playbin with
 `snapsrc`), logging what the source sees.
 
-**Also open:**
-- **Default on or off?** Whether `snapsrc` follows conventions 1–4 by default for a
+**Also decided (2026-12-12):**
+- **Default: on** for session URIs, with a property to switch it off. The question was: Whether `snapsrc` follows conventions 1–4 by default for a
   session URI (with a control port), or only with a property (`session-control`). On:
   any convention-following player works out of the box, but an application that
   pauses for its own reasons pauses the group. Off: safe, but every player must know a
-  Snapcast property, which the conventions want to avoid. Leaning: on for session URIs,
-  with a property to switch it off.
-- **The redirect's URL:** whether every session carries the item's URL in its metadata
-  (dms's sessions do; a session from another media server may not).
+  Snapcast property, which the conventions want to avoid.
+- **The redirect's URL:** not required. Used when the session has it (dms's sessions
+  do), an INFO line when not (3.6).
 
 ## 5. Building it
 

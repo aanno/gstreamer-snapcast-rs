@@ -213,7 +213,7 @@ The three points that were open:
   with the new item's URL, which gmrender follows.
 
 Conventions 5, 6 and 8 of `docs/snapsrc-session-control.md`, which has the details
-and the open point (a state change that isn't the user's Pause).
+and the Pause detection (decided 2026-12-12: the pipeline's target state, a grace period as fallback).
 
 ### 4.4 Order and dependencies
 
