@@ -150,7 +150,7 @@ test-endurance:
 test-mdns:
 	cargo test -p gst-plugin-snapsrc --test mdns -- --ignored
 
-## DLNA PoC (docs/dlna.md): build the dms and gmrender-resurrect forks, dms's session
+## DLNA PoC (docs/dlna-design.md): build the dms and gmrender-resurrect forks, dms's session
 ## feeder (gst-snapcast-session) and the standalone relay (dlna-relay), into target/dlna.
 ## Needs Go, libupnp (Debian libupnp-dev, Fedora libupnp-devel), autotools and the
 ## GStreamer development files.

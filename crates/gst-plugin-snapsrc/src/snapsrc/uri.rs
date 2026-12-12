@@ -1,4 +1,4 @@
-//! The `snapcast-tcp://` URI (`docs/dlna.md`, "URI" and "Naming"):
+//! The `snapcast-tcp://` URI (`docs/dlna-design.md`, "URI" and "Naming"):
 //!
 //! ```text
 //! snapcast-tcp://<host>[:<port>]/<stream>[?control=<port>]

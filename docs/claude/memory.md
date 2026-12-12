@@ -35,7 +35,7 @@ plain recap.**
    `make install && make dlna-build`, and stop an old daemon. **Never build into
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
 3. **The gmrender relay is built (2026-12-04)** on the gmrender branch `aanno/relay`
-   (upstream master plus 6 commits, no Snapcast code; `docs/dlna.md`, "Built").
+   (upstream master plus 6 commits, no Snapcast code; `docs/dlna-design.md`, "Built").
    `make dlna-build` builds whatever is checked out in the submodule. Host test
    26 (2026-12-04): all steps passed; 5 found a bug (fixed, `2e33613`), and 8 a
    design flaw: two relays left each other out. Now the later one steps down and
@@ -106,7 +106,7 @@ What works, with the tests that cover it (details in the archives and in
   handler, `stream`/`display-name`, the `snapcast-session` message (also after a
   controller moved its group), `stream-control` and `set-server-volume`, tags; it
   leaves a shared group before joining (a group of its own).
-- **DLNA PoC** (`docs/dlna.md`, `docs/dlna-snapcast-protocol.md`; forks
+- **DLNA PoC** (`docs/dlna-design.md`, `docs/dlna-snapcast-protocol.md`; forks
   `dlna/dms`, `dlna/gmrender-resurrect` with a `README-snapcast.md` each):
   negotiation on the ordinary `/res` URL; a session per item; gmrender maps Pause,
   Seek, position, the end of the track and the volume (one per room, with
@@ -291,7 +291,7 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
 - 2026-12-04 (user): **upstream PRs to dms and gmrender go through an extension
   interface** in each project, so that Snapcast is one implementation and other
   transports are easy to add (both `README-snapcast.md`, "Before a pull request
-  upstream"; `docs/dlna.md`, "Offering the changes upstream").
+  upstream"; `docs/dlna-design.md`, "Offering the changes upstream").
 - 2026-12-04 (user): **the DLNA protocol specification is public**
   (`docs/dlna-snapcast-protocol.md`, CC BY 4.0, not GPL-3.0; the user chose
   attribution over CC0): anyone may implement it, also closed source; other
@@ -335,7 +335,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
 1. **The relay in gmrender: frozen** (the user, 2026-12-12) on the gmrender branch
    `aanno/relay` (24 unit tests, host tests 26 and 28 passed; the test merge
    `aanno/fixes-and-relay`). `dlna-relay` replaces it (item 3); no upstream PR for now.
-   The comparison: `docs/dlna-relay.md`, part 3. History: `docs/dlna.md`, "Alternative:
+   The comparison: `docs/dlna-relay.md`, part 3. History: `docs/dlna-design.md`, "Alternative:
    a relay in gmrender", and the archive `memory-old-relay-2026-12-12.md`.
 2. **Upstream:**
    - **snapcast-rs:** PRs for the fork commits to `metaneutrons/snapcast-rs`, one per

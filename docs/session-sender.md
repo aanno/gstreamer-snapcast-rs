@@ -5,7 +5,7 @@ supervised by the daemon** since the same day (way a; dms asks the daemon). Unti
 was `session-sender`, a cargo example of `snapsink` (PoC, 2026-11-28; DLNA test 13,
 two rooms, 10 tracks each run, is from that time). This page is the main documentation. dms's side is in
 `dlna/dms/README-snapcast.md` (options, logs, troubleshooting), the design in
-`docs/dlna.md`, the protocol in `docs/dlna-snapcast-protocol.md`.
+`docs/dlna-design.md`, the protocol in `docs/dlna-snapcast-protocol.md`.
 
 ## What it is
 
@@ -222,7 +222,7 @@ It was built to get the PoC running, and that worked. Its weak points:
    protocol and stderr for the log, dms follows): `gst-snapcast-session`, the line
    protocol above, an exit when stdin closes, and dms uses it without
    `-snapcastFeeder` when it is on `PATH`.
-2. **An ffmpeg feeder in dms** (designed in `docs/dlna.md`, "Feeding the session,
+2. **An ffmpeg feeder in dms** (designed in `docs/dlna-design.md`, "Feeding the session,
    later"). dms runs ffmpeg to raw PCM and feeds it into the daemon's Unix socket
    itself (a Go client of the IPC protocol, a few hundred lines). No GStreamer, and
    dms already uses ffmpeg. Seek means restarting ffmpeg. Only if dms upstream wants
@@ -300,7 +300,7 @@ Then Snapweb shows the `dms-…` streams with their titles and positions, the ro
 and their volumes, and play and pause from Snapweb work (the helper obeys, gmrender
 follows).
 
-**To make it good** (more work; the details are in `docs/dlna.md`, "Snapweb in this
+**To make it good** (more work; the details are in `docs/dlna-design.md`, "Snapweb in this
 scenario"):
 - the rooms' names: gmrender sets `snapsrc`'s `client-name` to its friendly name
   (small);
@@ -309,7 +309,7 @@ scenario"):
   `pipewiresink` it waits for a volume patch there (`docs/pipewire.md`, section 2);
 - **groups:** `snapsrc` joins a session by setting its *group's* stream, so rooms
   grouped in Snapweb drag each other along. Decide first whether groups become
-  follow groups (`docs/dlna.md`), a day or more with the follow design;
+  follow groups (`docs/dlna-design.md`), a day or more with the follow design;
 - Snapweb's in-browser player needs WebSocket audio, which snapcast-rs doesn't have.
 
 With ways a or b (the daemon owns the sessions), the daemon itself could be started with the HTTP port

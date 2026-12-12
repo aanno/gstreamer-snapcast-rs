@@ -186,6 +186,10 @@ Same skeleton for each: what it is (2–3 sentences), who needs it, how to use i
   section 4. Until step 6 there is no root `README.md`. The license section (with the
   CC BY 4.0 exception of `docs/dlna-snapcast-protocol.md`) must go into the new
   `README.md`.
+- Step 4: done. `README-dlna.md`; `docs/dlna.md` → `docs/dlna-design.md` done here
+  (not in step 7), with a stub at the old path for links from the forks and posted PR
+  texts; frozen archives and `docs/upstream/dms-pr-representations.md` (the posted
+  text) keep the old name.
 
 ## Answered (the user, 2026-12-12)
 

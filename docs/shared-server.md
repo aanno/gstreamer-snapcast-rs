@@ -82,7 +82,7 @@ on the network. The daemon and `snapsink` speak it, both from this repo; since
 2026-12-02 dms (the DLNA PoC's fork) speaks part of it too, in Go
 (`dlna/dms/dlna/dms/snapcast_daemon.go`: `Hello`, `OpenSession` and the answer),
 without GStreamer in dms: the daemon is the integration point for media servers
-(`docs/dlna.md`, "How dms plugs in"). So
+(`docs/dlna-design.md`, "How dms plugs in"). So
 additions stay compatible where they can (see "Versioning" below).
 
 ## Web server: needed or not?

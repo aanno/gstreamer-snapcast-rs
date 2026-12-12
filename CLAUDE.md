@@ -45,7 +45,7 @@ work. L1 is done: several `snapsink` streams share a server port within one proc
 done (`docs/shared-server.md`): `gst-snapcast-daemon`, autospawned by `snapsink`
 (`mode=auto`, the default; `shared`, `embedded`), lean default build without the control
 API, crash reconnect, metadata and `Stream.Control`, `make test-aloop-shared`. Open timing item: the occasional
-snapsrc wander (±1.5…3 ms). DLNA PoC (2026-11-27, `docs/dlna.md`,
+snapsrc wander (±1.5…3 ms). DLNA PoC (2026-11-27, `docs/dlna-design.md`,
 `docs/dlna-snapcast-protocol.md`): steps 1–4 done, step 5 under way (2026-11-28: two
 rooms in sync on the host, a released stream lingers 60 s, findings in
 `docs/dlna-tests.md`; following a room designed, not built). A renderer (gmrender fork) negotiates a
@@ -66,7 +66,7 @@ point for media servers (`dlna/dms/README-snapcast.md`; gmrender's side:
 gmrender go through an extension interface in each (both READMEs, "Before a pull
 request upstream"). 2026-12-04: host tests 24 and 25 done (25 step 5 deferred); the
 gmrender relay (`--relay`: the same music on other renderers) is built on the gmrender
-branch `aanno/relay`, without Snapcast (`docs/dlna.md`, "Built"); frozen since
+branch `aanno/relay`, without Snapcast (`docs/dlna-design.md`, "Built"); frozen since
 2026-12-12, replaced by `dlna-relay`.
 2026-12-05: a standalone Rust relay for any master renderer, as a PoC
 (`crates/dlna-relay`, `docs/dlna-relay.md`). Steps 1 and 2 are built: `dlna-relay
@@ -137,7 +137,7 @@ Run `make check` before declaring work done.
   snapcast-rs when the right fix belongs in the library (e.g. runtime `add_stream`/`remove_stream`).
 - Keep the `version` of the path deps in sync with `snapcast-rs/Cargo.toml`.
 
-## DLNA submodules (PoC, `docs/dlna.md`)
+## DLNA submodules (PoC, `docs/dlna-design.md`)
 
 - `dlna/dms` (fork `aanno/dms` of `anacrolix/dms`, Go) and `dlna/gmrender-resurrect`
   (fork `aanno/gmrender-resurrect` of `hzeller/gmrender-resurrect`, C), both on branch

@@ -708,7 +708,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         gmrender `455b52a`: after a set, the sink's reports wait 0.5 s.
       - Not tested: Snapweb (none in the DLNA setup: the daemon serves it only if
         the first stream asks for `http-port`/`snapweb-dir`, and `session-sender`
-        doesn't; open in `docs/dlna.md`), a volume from tutonaut (it has none).
+        doesn't; open in `docs/dlna-design.md`), a volume from tutonaut (it has none).
       - **Found: a resume after a 3 min pause failed.** `session-sender
         --idle-exit 120` counted the pause as idle and closed the session after 2
         min (dms: `idle: the session hasn't played for 120s`). BubbleUPnP's
@@ -1056,7 +1056,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       (`3717c64`), in a later host run.
 
 26. **The relay, without Snapcast** (2026-12-04; gmrender branch `aanno/relay`,
-    `docs/dlna.md` "Alternative: a relay in gmrender", "Built"; usage: gmrender's
+    `docs/dlna-design.md` "Alternative: a relay in gmrender", "Built"; usage: gmrender's
     `INSTALL.md`). The branch is upstream master plus the relay, without the Snapcast
     code: there is no `--snapcast-sessions`, and the rooms play the plain files, in
     step but not in sync.

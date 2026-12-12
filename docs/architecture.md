@@ -43,7 +43,7 @@ two clock domains (GStreamer's pipeline clock and Snapcast's server timeline).
 - **Multiroom for programs without GStreamer.** `gst-snapcast-daemon` has no
   GStreamer in it. A program opens a session on its Unix socket (`OpenSession`), and
   the daemon runs the GStreamer helper `gst-snapcast-session`. The DLNA PoC's dms
-  (Go, no cgo) works this way (`docs/dlna.md`, "How dms plugs in").
+  (Go, no cgo) works this way (`docs/dlna-design.md`, "How dms plugs in").
 
 **When not to use it:** a plain receiver, e.g. a Raspberry Pi on an amplifier, is simpler
 with the C++ `snapclient` or `snapclient-rs`. A full multiroom server with sources,

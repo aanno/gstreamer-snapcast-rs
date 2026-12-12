@@ -4,7 +4,7 @@ Status: **PoC** (2026-11-27). Implemented in the forks of dms (media server) and
 gmrender-resurrect (renderer), with `snapsrc` and `snapsink` from this repo. The
 negotiation was tested with BubbleUPnP (DLNA test 10). Playback control was tested in
 the devcontainer with a controller's SOAP requests. Design,
-decisions and history: [dlna.md](dlna.md). Tests: [dlna-tests.md](dlna-tests.md).
+decisions and history: [dlna-design.md](dlna-design.md). Tests: [dlna-tests.md](dlna-tests.md).
 
 This document is for anyone who wants to add the feature to another media server or
 renderer.

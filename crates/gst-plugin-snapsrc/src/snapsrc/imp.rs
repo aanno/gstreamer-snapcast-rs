@@ -752,7 +752,7 @@ impl GstObjectImpl for SnapSrc {}
 
 /// `snapcast-tcp://host[:port]/stream[?control=port]` (see the `uri` module), so that
 /// `playbin` and `uridecodebin` pick `snapsrc` for such URIs (e.g. a DLNA renderer
-/// playing a Snapcast session, `docs/dlna.md`). Setting the URI sets the properties
+/// playing a Snapcast session, `docs/dlna-design.md`). Setting the URI sets the properties
 /// `host`, `port`, `stream` and `control-port`.
 impl URIHandlerImpl for SnapSrc {
     const URI_TYPE: gst::URIType = gst::URIType::Src;

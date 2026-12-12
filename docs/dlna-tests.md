@@ -1,6 +1,6 @@
 # DLNA PoC: tests and suggestions
 
-Tests for the DLNA/UPnP proof of concept (design: [dlna.md](dlna.md)). Refer to them by
+Tests for the DLNA/UPnP proof of concept (design: [dlna-design.md](dlna-design.md)). Refer to them by
 number ("DLNA test 3"). Numbers stay fixed: new tests are appended, and a finished test
 keeps its number and gets a result line (date, what happened).
 
@@ -247,7 +247,7 @@ details are in the tests named.
        glitch in tutonaut's queue at the first change (finding 4). Two BubbleUPnP
        instances should work the same way; not tried yet.
    - **Solution, designed, not built: room 2 follows room 1.** The full design is in
-     `docs/dlna.md`, "Following a room to the next track". Whether and when to
+     `docs/dlna-design.md`, "Following a room to the next track". Whether and when to
      build it is open; the current state is acceptable for now (the user,
      2026-11-28). In short, it needs changes in dms and in gmrender:
      1. **dms:** when a renderer asks for the next item right after its session
@@ -311,7 +311,7 @@ details are in the tests named.
     If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),
     one room playing another item would move the other room too. Today each
     renderer's client starts in a group of its own, so the tests didn't meet it.
-    Decide before Snapweb is offered (`docs/dlna.md`, "Snapweb in this scenario").
+    Decide before Snapweb is offered (`docs/dlna-design.md`, "Snapweb in this scenario").
 
 12. **The room's stream volume in the sound server went back to 100 % at every
     track. Fixed in gmrender `cf1962b`, re-checked on the host (host test 15 step
@@ -439,7 +439,7 @@ current setup is above, and in tests 11 to 14.
    resource through. Next: test 4 (another control point) and test 8 (the
    `http-get` wrapper).
 
-8. **The `http-get` wrapper** (proposed after test 7, see [dlna.md](dlna.md),
+8. **The `http-get` wrapper** (proposed after test 7, see [dlna-design.md](dlna-design.md),
    "Finding: BubbleUPnP and the `snapcast` protocol"). dms offers the session as
    `http-get:*:audio/x-snapcast:*` first, gmrender advertises the same first. Play from
    BubbleUPnP: `AVTransportURI:` must be dms's `/snapcast?…` URL, and the DIDL must
@@ -1233,6 +1233,6 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
   session.
 - **If BubbleUPnP filters the resource:** don't change the design yet. Report what it
   shows; options are the renderer-side fallback (test 2), an `http-get` resource that
-  describes the session (dlna.md, PoC step 1), or another control point.
+  describes the session (dlna-design.md, PoC step 1), or another control point.
 - **Report by number**, e.g. "DLNA test 1: http://, no complaint; test 2: both res".
-  The results go into this file and decide the next step in [dlna.md](dlna.md).
+  The results go into this file and decide the next step in [dlna-design.md](dlna-design.md).

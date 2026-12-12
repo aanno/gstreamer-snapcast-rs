@@ -143,7 +143,7 @@ change). To check with `snapsrc` itself, once it sends them.
 - It comes on the connection that carries the audio, so it's always about the
   stream the client actually plays, wherever a controller moved it. With the
   stream's name in it, the client also knows which stream that is. The design for
-  following a room (`docs/dlna.md`) needs exactly that.
+  following a room (`docs/dlna-design.md`) needs exactly that.
 - It can carry the server time from which it applies. `snapsrc` then sends the tag
   with the first buffer of the new track, not about a buffer early as with
   JSON-RPC.
