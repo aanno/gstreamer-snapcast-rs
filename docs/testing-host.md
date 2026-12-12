@@ -1700,6 +1700,12 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         both on, so both rooms stood paused. The same Play-then-Pause 11–17 ms apart as
         in test 29's hang (14:42:03). The second restart (`-p 49510`, 11:20:46) was cut
         short. Room 1's log before 11:18:42 is lost (`tee` without `-a`).
+        **The user sent neither the Stop nor the Pause** (BubbleUPnP has no stop
+        button; a Stop needs an emptied playlist): BubbleUPnP sent both by itself
+        after room 1 came back.
+      - **Changes after run 1** (`docs/dlna-relay.md`, "Host test 30"): late joins and
+        realignments aim about 1 s ahead (`7cf9839`); the audible track start of A5 is
+        recorded as a limit. Redo from A1.
 
 ## Gotchas
 

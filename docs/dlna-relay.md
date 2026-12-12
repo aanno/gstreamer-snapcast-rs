@@ -501,7 +501,8 @@ failed renewal (the restarted master covers the same path).
    switched on later, restarts on another port, `--all`), Snapcast sessions (gmrender
    from `aanno/fixes` with `fe29a9e`: Seek and Pause once, a late join without Seek, a
    follower without sessions), and a master that isn't gmrender (test 29's step 7).
-4. **Limits:** rooms in sync only within about a second (whole-second positions, the
+4. **Limits:** a late join without a session plays about a second of the track's start
+   before its Seek (host test 30, A5; fix 2 below, not built); rooms in sync only within about a second (whole-second positions, the
    renderers' start; a drift under 2 s isn't corrected); two `dlna-relay`s on the same
    master aren't detected (same mark, no announcement); two renderers with the same UDN
    (a misconfiguration) make the relay switch between their addresses at every search.
@@ -631,3 +632,27 @@ Devcontainer e2e with the new gmrender (same setup):
 | Pause, Play on the master | the follower got Play only; the session one `pause`, one `play` |
 | The follower restarts (late join) | item and Play, `in the master's session: no Seek`; both 5:32 |
 | The follower without `--snapcast-sessions` (plays the file) | late join with Seek, then the master's Seek, Pause and Play: 7:05 / 7:04 |
+
+## Host test 30 (2026-12-12)
+
+Spec and results: `docs/testing-host.md`, test 30. Run 1, part A: A1–A7 passed, A8 to
+redo (BubbleUPnP sent Stop, then Play and Pause 17 ms apart, by itself, after room 1's
+restart; the relay passed them on as it should).
+
+- **Fix 1, built (`7cf9839`):** after each late join or realignment, the follower was
+  1–2 s behind the master (whole-second readings), never ahead. Two causes add up:
+  gmrender cuts `RelTime` to whole seconds, so the relay's estimate of the master is
+  about 0.5 s low, and a renderer needs a moment after a Seek before it plays again. A
+  follower is now sent `WHOLE_SECONDS_BIAS` (0.5 s, only for a master that reports whole
+  seconds) plus `SEEK_LEAD` (0.5 s) ahead (`MasterView::seek_target_at`). Forwarded
+  master Seeks are unchanged (no measurements; test 29 had two rooms end a track 61 ms
+  apart after two of them). Devcontainer (`fakesink`): rejoins read equal or 1 s ahead,
+  before 1 s behind; the host's sinks restart more slowly.
+- **Fix 2, recorded, not built:** a late join without a session plays the start of the
+  track for about a second (A5: item and Play at 11:12:30.33, the Seek at 11:12:31.80),
+  because the relay waits until the follower plays (gmrender loses an earlier Seek). A
+  fix: mute the follower (RenderingControl `SetMute`) from Play until the Seek took,
+  unless it was muted already. Not now (the user, 2026-12-12): with sessions a late join
+  gets no Seek, so there is nothing to hide; and the mute shows in control points and
+  pavucontrol, touches the one volume per room, and would stay on if the relay died in
+  between.

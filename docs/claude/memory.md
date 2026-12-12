@@ -394,7 +394,9 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
       fix found on the way (`PlayMedium`), prepared as gmrender branch
       `aanno/playmedium` (`docs/upstream-prs.md`); the user pushes it. The gmrender
       submodule pointer is not bumped (the user's).
-      1. host test 30 (`docs/testing-host.md`, spec written 2026-12-12): part A
+      1. host test 30 (`docs/testing-host.md`, spec written 2026-12-12; run 1: A1–A7
+         passed, then fix 1 `7cf9839` (seek lead), so redo from A1; fix 2, muting a
+         late join, recorded, not built): part A
          without Snapcast (rules, rediscovery, `--all`, a master that isn't gmrender),
          part B with sessions. The gmrender submodule is on `aanno/fixes` since
          2026-12-12 (the user allowed switching; pointer not committed); the user
