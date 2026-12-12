@@ -4,7 +4,8 @@ Why this project exists and how it compares (part 0), how it is built (part 1), 
 application or user sees of it (part 2), and where it stands on licence and publishing
 (part 3). Related documents:
 
-- [README.md](../README.md): element properties, getting started, trying the elements.
+- [README.md](../README.md) and the guides `README-*.md`; the crates' own READMEs (properties,
+  flags); [development.md](development.md): getting started.
 - [testing.md](testing.md): tests and their gotchas.
 - [claude/memory.md](claude/memory.md): current state, decisions with dates, known
   limitations (L1…) and the plan. When this document and memory.md disagree about
@@ -274,7 +275,8 @@ log, so `GST_DEBUG` controls everything (L9, 2026-11-21).
 
 ### Elements
 
-`snapsink` and `snapsrc`, with the properties listed in the [README](../README.md#element-properties)
+`snapsink` and `snapsrc`, with the properties listed in their crate READMEs ([snapsink](../crates/gst-plugin-snapsink/README.md),
+[snapsrc](../crates/gst-plugin-snapsrc/README.md))
 (or `gst-inspect-1.0 snapsink`). `snapsink` keeps GstBaseSink's `sync` and `async`;
 `async=false` is needed only when the same pipeline also receives from its server
 ([pipelines.md](pipelines.md#preroll-and-async-false), L14). Control plane (P2): `snapsink` can serve the Snapcast

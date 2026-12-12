@@ -9,7 +9,7 @@ scripts/listen.sh show all        # or: make listen-show (WHAT=send|recv|cpp-ser
 ```
 
 Why these elements exist and how they work inside: [architecture.md](architecture.md).
-All properties: the [README](../README.md#element-properties) or `gst-inspect-1.0 snapsink`.
+All properties: the crate READMEs of [snapsink](../crates/gst-plugin-snapsink/README.md) and [snapsrc](../crates/gst-plugin-snapsrc/README.md), or `gst-inspect-1.0 snapsink`.
 
 ## 1. Make GStreamer find the plugins
 

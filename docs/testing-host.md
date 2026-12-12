@@ -62,8 +62,8 @@ The canonical forms, to copy. Background and alternatives: the sections below,
 - **Sink names:** `pactl list short sinks` (2nd column) or `wpctl status -n`; both
   show the same names.
 - **Once per desktop, for fixed outputs:** `wpctl settings --save
-  node.stream.restore-target false` (README.md, "Several receivers on one
-  machine…", explains both values). Otherwise an output once picked by hand beats
+  node.stream.restore-target false` (`docs/pipewire.md`, section 4,
+  explains both values). Otherwise an output once picked by hand beats
   the sink's `device`/`target-object`.
 - **Where it really plays:** pavucontrol, `pactl list short sink-inputs` (2nd
   column), or `pw-link -l`. Not pwvucontrol (it shows such streams as "Default").

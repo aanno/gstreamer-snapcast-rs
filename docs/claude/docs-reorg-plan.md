@@ -181,6 +181,11 @@ Same skeleton for each: what it is (2–3 sentences), who needs it, how to use i
   no `readme` field. The root `README.md` still has the property tables until step 3;
   links to `README-gstreamer.md`, `README-dlna.md`, `README-protocols.md` point ahead
   (steps 3–5).
+- Step 3: done. `README.md` → `README-gstreamer.md` (`git mv`, cut down); new
+  `docs/install.md`, `docs/development.md`; the WirePlumber text → `docs/pipewire.md`
+  section 4. Until step 6 there is no root `README.md`. The license section (with the
+  CC BY 4.0 exception of `docs/dlna-snapcast-protocol.md`) must go into the new
+  `README.md`.
 
 ## Answered (the user, 2026-12-12)
 

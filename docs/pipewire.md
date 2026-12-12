@@ -1,10 +1,11 @@
-# PipeWire: what the desktop shows, `pulsesink` or `pipewiresink`, capturing desktop audio
+# PipeWire: what the desktop shows, `pulsesink` or `pipewiresink`, capturing desktop audio, several rooms
 
 Status: **ideas and tests** (2026-11-28); section 1 has decisions (2026-11-29),
 section 2 a recommendation (`pulsesink`, 2026-11-29) and the `pipewiresink`
 patches (tags: MR 3210, merged 2026-12-02; volume: MR 3224, opened 2026-12-05;
 state: `docs/upstream-prs.md`), section 3 options for
-capturing desktop audio (rewritten 2026-11-29, not urgent). Three topics the user
+capturing desktop audio (rewritten 2026-11-29, not urgent), section 4 how to run
+several rooms on one machine (for users). Three topics the user
 raised during the DLNA tests. On the user's Fedora host, PipeWire is the sound
 server; PulseAudio clients (`pulsesink`, `pactl`) reach it through pipewire-pulse.
 
@@ -49,8 +50,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
   `node.stream.restore-target true`, an output once picked by hand is saved per
   stream name, and from then on it beats the sink's `device`/`target-object`
   (in gmrender: on every track). `wpctl settings --save node.stream.restore-target
-  false` turns this off; volumes are still restored. Explained in README.md,
-  "Several receivers on one machine, each on its own output (PipeWire)".
+  false` turns this off; volumes are still restored. Explained in section 4.
 - **A volume the application sets beats the saved one.** If anything sets the
   sink's `volume` (playbin's `volume` reaches `pulsesink`/`pipewiresink`), the sink
   sets the stream to it and opens later streams with it. gmrender did so at every
@@ -668,3 +668,62 @@ Worth it only if C's delay or jitter turn out to matter in practice.
 - snapcast-rs (fork): `ServerCommand::AddStream` (refused) and `AddAudioStream`
   (runtime streams) in `snapcast-rs/crates/snapcast-server/src/lib.rs` and
   `command.rs`.
+
+## 4. Several rooms on one machine, each on its own output
+
+For users (moved here from the README, 2026-12-12).
+
+Give each receiver its output by name. On PipeWire, `wpctl status -n` and
+`pactl list short sinks` show the same names. `pulsesink` (through pipewire-pulse) is the
+recommended sink on a PipeWire desktop:
+
+```sh
+gst-launch-1.0 snapsrc ! audioconvert ! audioresample \
+    ! pulsesink device=alsa_output.usb-…analog-stereo client-name="kitchen"
+# or: ! pipewiresink target-object=alsa_output.usb-…analog-stereo client-name="kitchen"
+```
+
+Why `pulsesink` (2026-11-29; details in section 2):
+it shows the track's title and artist in pavucontrol (`pipewiresink` ignores tags); when
+PipeWire refuses a format change, pipewire-pulse absorbs it, while `pipewiresink` loses its
+link and the application has to restart; and `snapsrc`'s `adjust-sink` gives it
+`slave-method=resample` (measured), while `pipewiresink` stays at `none` (not measured).
+`pipewiresink` works otherwise (clean stops, own outputs, two rooms in sync by ear).
+
+The DLNA renderer does the same per room (`--gstout-audiopipe 'pulsesink device=… client-name="room 1"'`,
+[dlna-tests.md](dlna-tests.md), test 13). Verified on the host by ear: two rooms on
+different hardware stayed in sync over 10 tracks, with either sink (2026-11-28); not yet
+measured.
+
+**On a desktop with WirePlumber (Fedora, Ubuntu, …), this is important:** WirePlumber may send
+the receiver somewhere else, whatever device it asks for. The cause is the setting
+`node.stream.restore-target`, and for receivers with a fixed output it should be off:
+
+```sh
+wpctl settings --save node.stream.restore-target false
+```
+
+What its two values do:
+
+- **`true` (WirePlumber's default): remember outputs picked by hand.** When you move an
+  application's stream to another output (pwvucontrol, pavucontrol, `pactl move-sink-input`),
+  WirePlumber saves that output under the application's name. Every later stream with that name
+  goes there, **even if it asks for another device**. Useful for applications that can't name
+  an output. Bad for receivers: a single earlier move silently beats the `device=` on the
+  command line. With a renderer like gmrender, which opens a new stream for every track, the
+  old output comes back at every track. Seen on the host: two rooms, each started with its own
+  device, played swapped.
+- **`false`: the stream decides.** A stream that names a device gets that device; one that
+  doesn't gets the default output. A move by hand still works, but only for the stream that is
+  playing; the next one isn't moved. Volumes are still remembered (that's
+  `node.stream.restore-props`).
+
+The setting applies to every application on the desktop: an application you used to move by
+hand (say, a browser to the headphones) now starts on the default again. Without `--save` it
+lasts until WirePlumber restarts; `wpctl settings --delete node.stream.restore-target` goes back
+to the default. The saved outputs are in `~/.local/state/wireplumber/stream-properties`.
+
+**Check where a receiver really plays** with `pactl list short sink-inputs` (2nd column: the
+sink's number), `pw-link -l`, or pavucontrol. Not with pwvucontrol: it shows such a stream as
+"Default (…)" even when it plays on another output (seen with pwvucontrol on Fedora 45,
+2026-11-28).
