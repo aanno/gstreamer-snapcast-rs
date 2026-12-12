@@ -19,6 +19,7 @@ Usage:
   dlna-relay list [--search-secs N]
   dlna-relay observe <master> [OPTIONS]
   dlna-relay run <master> --follower <renderer> [--follower <renderer> ...] [OPTIONS]
+  dlna-relay run <master> --all [--except <renderer> ...] [--follower ...] [OPTIONS]
   dlna-relay --version
 
 OPTIONS: [--poll-ms N] [--seek-threshold-ms N] [--end-margin-ms N] [--search-secs N] [-v]
@@ -36,7 +37,9 @@ run does the same and gives the commands to the followers: the same item (and ne
 item), Play, Pause, Stop and Seek. The rules are gmrender's relay's: an idle follower
 joins (a late one at the master's position), a busy one is left alone, one stopped by
 its own control point waits for the master's next item, and one more than 2 s off the
-master is sent its position. Renderers are searched again every 60 s (every 5 s
+master is sent its position. --all: every renderer but the master follows, and those
+that relay themselves (gmrender --relay), as gmrender's --relay does; --except leaves
+one out. Renderers are searched again every 60 s (every 5 s
 while a follower is missing): a follower not there at the start follows once it
 answers, and one that restarts on a new address is found again. A master that isn't
 there yet is waited for up to 60 s. Stop with Ctrl-C.";
@@ -53,6 +56,8 @@ enum Command {
     Relay {
         master: String,
         followers: Vec<String>,
+        /// `--all`, with the `--except` names.
+        all: Option<Vec<String>>,
         poll: Duration,
         settings: Settings,
     },
@@ -67,6 +72,8 @@ fn parse_args() -> Result<Option<Args>, String> {
     let mut command = None;
     let mut master = None;
     let mut followers = Vec::new();
+    let mut all = false;
+    let mut except = Vec::new();
     let millis = |name: &str, value: Option<String>| -> Result<Duration, String> {
         let value = value.ok_or_else(|| format!("{name} needs a value"))?;
         value
@@ -93,6 +100,11 @@ fn parse_args() -> Result<Option<Args>, String> {
                 it.next()
                     .ok_or_else(|| "--follower needs a renderer".to_string())?,
             ),
+            "--all" => all = true,
+            "--except" => except.push(
+                it.next()
+                    .ok_or_else(|| "--except needs a renderer".to_string())?,
+            ),
             "list" | "observe" | "run" if command.is_none() => command = Some(arg),
             _ if matches!(command.as_deref(), Some("observe" | "run")) && master.is_none() => {
                 master = Some(arg)
@@ -106,15 +118,23 @@ fn parse_args() -> Result<Option<Args>, String> {
     let command = match command.as_deref() {
         Some("list") => Command::List,
         Some(name @ ("observe" | "run")) => {
-            if name == "run" && followers.is_empty() {
-                return Err(format!("run needs at least one --follower\n\n{USAGE}"));
+            if name == "run" && followers.is_empty() && !all {
+                return Err(format!(
+                    "run needs at least one --follower, or --all\n\n{USAGE}"
+                ));
             }
-            if name == "observe" && !followers.is_empty() {
-                return Err(format!("observe takes no --follower; use run\n\n{USAGE}"));
+            if name == "observe" && (!followers.is_empty() || all) {
+                return Err(format!(
+                    "observe takes no --follower or --all; use run\n\n{USAGE}"
+                ));
+            }
+            if !except.is_empty() && !all {
+                return Err(format!("--except needs --all\n\n{USAGE}"));
             }
             Command::Relay {
                 master: master.ok_or_else(|| format!("{name} needs a master\n\n{USAGE}"))?,
                 followers,
+                all: all.then_some(except),
                 poll,
                 settings,
             }
@@ -157,9 +177,10 @@ async fn main() -> ExitCode {
         Command::Relay {
             master,
             followers,
+            all,
             poll,
             settings,
-        } => relay(master, followers, args.search, poll, settings).await,
+        } => relay(master, followers, all, args.search, poll, settings).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -173,17 +194,27 @@ async fn main() -> ExitCode {
 async fn relay(
     master: String,
     followers: Vec<String>,
+    all: Option<Vec<String>>,
     search: Duration,
     poll: Duration,
     settings: Settings,
 ) -> Result<(), master::BoxError> {
-    let names: Vec<&String> = std::iter::once(&master).chain(&followers).collect();
+    let except = all.clone().unwrap_or_default();
+    let names: Vec<&String> = std::iter::once(&master)
+        .chain(&followers)
+        .chain(&except)
+        .collect();
     for (i, name) in names.iter().enumerate() {
         if names[..i].iter().any(|n| n.eq_ignore_ascii_case(name)) {
-            return Err(format!("{name} is named twice (as the master or as a follower)").into());
+            return Err(
+                format!("{name} is named twice (as the master, a follower or excepted)").into(),
+            );
         }
     }
     let mut selection = Selection::new(&master, &followers);
+    if all.is_some() {
+        selection = selection.all_except(&except);
+    }
     let (urgent, urgent_rx) = watch::channel(true);
     let mut news = discovery::spawn(search, urgent_rx);
 

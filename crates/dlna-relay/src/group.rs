@@ -42,8 +42,11 @@ impl<'a> Seen<'a> {
 pub enum Role {
     /// The master.
     Master,
-    /// A follower.
-    Follower,
+    /// A follower: `named` with `--follower`, or one of `--all`.
+    Follower {
+        /// Named on the command line.
+        named: bool,
+    },
     /// Neither.
     Other,
 }
@@ -98,11 +101,14 @@ impl Wanted {
     }
 }
 
-/// The renderers named on the command line: the master and the followers.
+/// The renderers named on the command line: the master and the followers, or all
+/// renderers but the master and those excepted (gmrender's `--relay`).
 #[derive(Debug, Clone)]
 pub struct Selection {
     master: Wanted,
     followers: Vec<Wanted>,
+    all: bool,
+    except: Vec<Wanted>,
 }
 
 impl Selection {
@@ -112,7 +118,17 @@ impl Selection {
         Selection {
             master: Wanted::new(master),
             followers: followers.iter().map(|name| Wanted::new(name)).collect(),
+            all: false,
+            except: Vec::new(),
         }
+    }
+
+    /// Every other renderer follows too, but those in `except` (named as in
+    /// [`Selection::new`]).
+    pub fn all_except(mut self, except: &[String]) -> Self {
+        self.all = true;
+        self.except = except.iter().map(|name| Wanted::new(name)).collect();
+        self
     }
 
     /// What `seen` is; a renderer that fits a name not found yet binds it.
@@ -130,11 +146,27 @@ impl Selection {
             return Role::Master;
         }
         // Every name that fits is bound, so a renderer named twice isn't missed.
-        let mut follows = false;
+        let mut named = false;
         for wanted in &mut self.followers {
-            follows |= wanted.is(seen);
+            named |= wanted.is(seen);
         }
-        if follows { Role::Follower } else { Role::Other }
+        let mut excepted = false;
+        for wanted in &mut self.except {
+            excepted |= wanted.is(seen);
+        }
+        if named {
+            if excepted {
+                tracing::warn!(
+                    name = seen.name,
+                    "named as a follower and excepted: it follows"
+                );
+            }
+            Role::Follower { named: true }
+        } else if self.all && !excepted {
+            Role::Follower { named: false }
+        } else {
+            Role::Other
+        }
     }
 
     /// The master's UDN, once it was found.
@@ -179,25 +211,36 @@ impl Group {
     /// its task the new address. Returns the master, if it is the master.
     pub fn offer(&mut self, device: Device) -> Option<Device> {
         let url = device.url().to_string();
-        match self.selection.role(Seen::of(&device, &url)) {
+        let named = match self.selection.role(Seen::of(&device, &url)) {
             Role::Master => return Some(device),
             Role::Other => return None,
-            Role::Follower => {}
-        }
+            Role::Follower { named } => named,
+        };
         let name = device.friendly_name();
         if relays_itself(&device) {
             // It would pass what it is sent on to its own followers, the master among
             // them maybe.
-            tracing::error!(
-                follower = name,
-                "relays itself (gmrender --relay): left out"
-            );
+            if named {
+                tracing::error!(
+                    follower = name,
+                    "relays itself (gmrender --relay): left out"
+                );
+            } else {
+                tracing::info!(
+                    renderer = name,
+                    "relays itself (gmrender --relay): left out"
+                );
+            }
             return None;
         }
         let renderer = match UpnpRenderer::new(&device) {
             Ok(renderer) => renderer,
-            Err(e) => {
+            Err(e) if named => {
                 tracing::error!(follower = name, "{e}: left out");
+                return None;
+            }
+            Err(e) => {
+                tracing::debug!(renderer = name, "{e}: left out");
                 return None;
             }
         };
@@ -259,11 +302,11 @@ mod tests {
         );
         assert_eq!(
             s.role(seen("Bath", BATH, "http://10.0.0.2:49152/d.xml")),
-            Role::Follower
+            Role::Follower { named: true }
         );
         assert_eq!(
             s.role(seen("Living", LIVING, "http://10.0.0.3:49152/d.xml")),
-            Role::Follower
+            Role::Follower { named: true }
         );
         assert_eq!(
             s.role(seen("TV", "uuid:44", "http://10.0.0.4:1/d.xml")),
@@ -285,17 +328,36 @@ mod tests {
         let mut s = Selection::new("kitchen", &["bath".into()]);
         assert_eq!(
             s.role(seen("Bath", BATH, "http://10.0.0.2:49152/d.xml")),
-            Role::Follower
+            Role::Follower { named: true }
         );
         assert_eq!(
             s.role(seen("Bath (renamed)", BATH, "http://10.0.0.2:49153/d.xml")),
-            Role::Follower
+            Role::Follower { named: true }
         );
         // Another renderer of the same name stays out.
         assert_eq!(
             s.role(seen("Bath", LIVING, "http://10.0.0.3:49152/d.xml")),
             Role::Other
         );
+    }
+
+    /// `--all`: every renderer but the master and those excepted.
+    #[test]
+    fn all_renderers_follow_but_the_master_and_the_excepted() {
+        let mut s = Selection::new("kitchen", &["bath".into()]).all_except(&["living".into()]);
+        assert_eq!(s.role(seen("Kitchen", KITCHEN, "http://a")), Role::Master);
+        assert_eq!(
+            s.role(seen("Bath", BATH, "http://b")),
+            Role::Follower { named: true }
+        );
+        assert_eq!(s.role(seen("Living", LIVING, "http://c")), Role::Other);
+        assert_eq!(
+            s.role(seen("TV", "uuid:44", "http://d")),
+            Role::Follower { named: false }
+        );
+        // Excepted by UDN once found: also under a new name.
+        assert_eq!(s.role(seen("Lounge", LIVING, "http://c2")), Role::Other);
+        assert_eq!(s.missing().count(), 0);
     }
 
     #[test]
