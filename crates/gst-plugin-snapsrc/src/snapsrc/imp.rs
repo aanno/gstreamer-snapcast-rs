@@ -133,7 +133,11 @@
 //!   playback status that differs from the player's target posts `request-state`.
 //! - **Shared controls (convention 5):** the element message `transport-controls`
 //!   (`shared`, and `playback-medium` while shared) at READY -> PAUSED.
-//! - `session-control=false` switches the conventions 1, 2, 4 off (`shared` false).
+//! - **A moved room (convention 8):** when a group controller moves this client to
+//!   another stream, a `GST_MESSAGE_REDIRECT` with the item's URL from the stream's
+//!   metadata (see `follow_move`).
+//! - `session-control=false` switches the conventions 1, 2, 4 and 8 off (`shared`
+//!   false).
 
 //! # Gaps
 //!
@@ -316,6 +320,22 @@ impl Anchor {
     }
 }
 
+/// The stream the player was last told about (convention 8), and the stream a move
+/// without a URL was logged for.
+struct Moves {
+    followed: String,
+    logged: Option<String>,
+}
+
+impl Moves {
+    fn new(joined: String) -> Self {
+        Self {
+            followed: joined,
+            logged: None,
+        }
+    }
+}
+
 /// Seconds as reported by the session to ns (negative or not finite: none).
 fn secs_to_ns(secs: Option<f64>) -> Option<u64> {
     secs.filter(|s| s.is_finite() && *s >= 0.0)
@@ -452,17 +472,23 @@ impl SnapSrc {
 
     /// Posts the session's stream properties on the bus as they change (see
     /// "Sessions" in the module docs). The task ends with the client or the element.
-    fn watch_session(&self, mut properties: watch::Receiver<Option<SessionProperties>>) {
+    fn watch_session(
+        &self,
+        mut properties: watch::Receiver<Option<SessionProperties>>,
+        joined: String,
+    ) {
         let element = self.obj().downgrade();
         runtime().spawn(async move {
             // The metadata last sent as tags (see "Tags" in the module docs).
             let mut tagged: Option<TrackTags> = None;
+            let mut moves = Moves::new(joined);
             loop {
                 let current = properties.borrow_and_update().clone();
                 let Some(obj) = element.upgrade() else { break };
                 if let Some(p) = current {
                     gst::debug!(CAT, obj = obj, "Session properties {}", p.json);
                     obj.imp().update_anchor(&p);
+                    obj.imp().follow_move(&mut moves, &p);
                     let track = TrackTags::from_properties(&p);
                     // Way a: no tag until there is metadata; afterwards every change,
                     // also to none (an empty list replaces the previous track's tags).
@@ -641,6 +667,47 @@ impl SnapSrc {
                 .src(&*obj)
                 .build(),
         );
+    }
+
+    /// Convention 8: a group controller moved this room to another stream. The
+    /// engine follows it already (the audio, the tags); the player is told the new
+    /// item's URL with `GST_MESSAGE_REDIRECT`, so that it reports it and plays it
+    /// as a new item (it finds the stream again through its negotiation). Without
+    /// the URL in the stream's metadata: one INFO line per move (decided
+    /// 2026-12-12), and the redirect follows if the URL comes later.
+    fn follow_move(&self, moves: &mut Moves, p: &SessionProperties) {
+        if p.stream == moves.followed {
+            moves.logged = None;
+            return;
+        }
+        if !self.settings.lock().unwrap().session_control {
+            return;
+        }
+        match p.url.as_deref().filter(|u| !u.is_empty()) {
+            Some(url) => {
+                gst::info!(
+                    CAT,
+                    imp = self,
+                    "Moved to stream {} by a group controller: redirecting to {url}",
+                    p.stream
+                );
+                let obj = self.obj();
+                let _ = obj.post_message(gst::message::Redirect::builder(url).src(&*obj).build());
+                moves.followed = p.stream.clone();
+                moves.logged = None;
+            }
+            None if moves.logged.as_deref() != Some(p.stream.as_str()) => {
+                gst::info!(
+                    CAT,
+                    imp = self,
+                    "Moved to stream {} by a group controller; its metadata has no url, \
+                     so the player keeps showing the old item",
+                    p.stream
+                );
+                moves.logged = Some(p.stream.clone());
+            }
+            None => {}
+        }
     }
 
     /// Convention 5: whether Pause, Play and Seek on this pipeline reach the whole
@@ -1292,7 +1359,7 @@ impl BaseSrcImpl for SnapSrc {
         // Before the watcher: its first properties may already ask for the session.
         *self.session.lock().unwrap() = client.session_control();
         if let Some(properties) = client.session_properties() {
-            self.watch_session(properties);
+            self.watch_session(properties, settings.stream.clone());
         }
         self.post_transport_controls(
             settings.session_control && self.session.lock().unwrap().is_some(),

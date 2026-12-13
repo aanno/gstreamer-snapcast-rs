@@ -1183,3 +1183,76 @@ fn without_session_control_a_pause_stays_in_the_room() {
     room.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
 }
+
+/// Convention 8: a group controller moves the room to another stream; snapsrc
+/// tells the player with a redirect to that stream's item URL. A stream without a
+/// URL gets no redirect (only a log line).
+#[test]
+fn a_moved_room_redirects_its_player() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = |stream: &str, tags: &str, extra: &str| {
+        let p = gst::parse::launch(&format!(
+            "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+             ! taginject tags=\"{tags}\" \
+             ! snapsink port={port} mode=embedded stream={stream} mdns-name=\"\" \
+               buffer-ms=300 controls=play+pause {extra}"
+        ))
+        .unwrap();
+        p.set_state(gst::State::Playing).unwrap();
+        p
+    };
+    let a = sender(
+        "a",
+        "title=First,location=http://media/a.flac",
+        &format!("control-port={control_port}"),
+    );
+    let mut ctl = wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port))
+            .ok()
+            .map(|_| Controller::connect(control_port))
+    });
+    let b = sender("b", "title=Second,location=http://media/b.flac", "");
+    let c = sender("c", "title=Third", "");
+
+    let room = gst::parse::launch(&format!(
+        "snapsrc port={port} stream=a control-port={control_port} host-id=moved \
+         instance=1 ! fakesink sync=true"
+    ))
+    .unwrap();
+    room.set_state(gst::State::Playing).unwrap();
+    let bus = room.bus().unwrap();
+    wait_for_session(&bus, "the session on a", |s| {
+        s.get::<&str>("url") == Ok("http://media/a.flac")
+    });
+    let redirect = |within: Duration| {
+        next_message(&bus, within, |m| {
+            matches!(m.view(), gst::MessageView::Redirect(_))
+        })
+        .map(|m| {
+            let gst::MessageView::Redirect(r) = m.view() else {
+                unreachable!()
+            };
+            r.entries().next().unwrap().0.to_owned()
+        })
+    };
+    // Joining the stream asked for is no move.
+    assert_eq!(redirect(Duration::from_millis(700)), None);
+
+    let group = wait_until("the room's group", || {
+        group_id_of(&ctl.call("Server.GetStatus", json!({})), "moved")
+    });
+    let mut move_to = |stream: &str| {
+        ctl.call("Group.SetStream", json!({"id": group, "stream_id": stream}));
+    };
+    move_to("b");
+    assert_eq!(redirect(TIMEOUT).as_deref(), Some("http://media/b.flac"));
+    move_to("c");
+    assert_eq!(redirect(Duration::from_millis(1500)), None, "c has no URL");
+    move_to("a");
+    assert_eq!(redirect(TIMEOUT).as_deref(), Some("http://media/a.flac"));
+
+    for p in [&room, &c, &b, &a] {
+        p.set_state(gst::State::Null).unwrap();
+    }
+}
