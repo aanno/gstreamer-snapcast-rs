@@ -975,6 +975,11 @@ fn a_seek_in_a_room_seeks_the_group() {
     assert_eq!(command.get::<&str>("command").unwrap(), "setPosition");
     let params: Value = serde_json::from_str(command.get::<&str>("params").unwrap()).unwrap();
     assert_eq!(params["position"], 42.0);
+    // The room shows the target at once, before the sender reports it.
+    wait_until("the room at the seek's target at once", || {
+        let p = player.query_position::<gst::ClockTime>()?.seconds();
+        (41..=46).contains(&p).then_some(())
+    });
 
     // The sender moves, as dms would; the room follows without a flush.
     sender

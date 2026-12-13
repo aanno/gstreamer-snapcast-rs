@@ -926,7 +926,19 @@ impl SnapSrc {
             imp = self,
             "Seek to {position}: the group's setPosition"
         );
-        self.stream_control("setPosition", &params)
+        if !self.stream_control("setPosition", &params) {
+            return false;
+        }
+        // The room's position goes to the target at once: until the sender's next
+        // report (once a second) it showed the old one, and a control point's slider
+        // jumped back for a moment (host test 31, 2026-12-13: 249 s, 16 s, 249 s; the
+        // relay took the jumps for seeks). The next report corrects this anchor.
+        if let Some(a) = self.anchor.lock().unwrap().as_mut() {
+            a.position_ns = Some(position.nseconds() as i64);
+            a.at_usec = now_usec();
+            a.generation += 1;
+        }
+        true
     }
 
     /// Convention 9: looks for the room's volume element downstream, from the
