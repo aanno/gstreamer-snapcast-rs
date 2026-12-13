@@ -39,7 +39,7 @@ protocol for example.
 | Shared server daemon | works: autospawned, one per user, crash reconnect, Snapweb, JSON-RPC | [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md) |
 | DLNA with Snapcast sessions | proof of concept with our dms and gmrender forks; two rooms in sync on real hardware; upstream pull requests open | [README-dlna.md](README-dlna.md) |
 | `dlna-relay` | a tool, installed and shipped; tested with gmrender as the master | [crates/dlna-relay](crates/dlna-relay/README.md) |
-| Multiroom conventions for GStreamer players | being built: position, duration and the room's identity work | [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md) |
+| Multiroom conventions for GStreamer players | being built: position, duration, Seek and the room's identity work | [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md) |
 | Android (sender) | planned, not built | [docs/architecture.md](docs/architecture.md) |
 
 Main limitations: S16LE/S32LE input only; no authentication on the control API;
