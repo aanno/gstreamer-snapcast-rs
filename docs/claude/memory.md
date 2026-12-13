@@ -407,9 +407,10 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      representations, scratch). Step 5 built (2026-12-13): the player's volume is
      the room's (`snapsrc` syncs the first `GstStreamVolume` downstream with the
      server); gmrender `782c5fc` shows playbin's volume changes (and rounds its
-     level conversion). Next: the two-room host test with `dlna-relay` (also:
-     `pulsesink`'s restored volume reaches the server); on the gmrender branch also the
-     `--snapcast-sessions` shorthand and the pipewire-titles stopgap. The Snapcast parts only
+     level conversion). On the gmrender branch also `--snapcast-sessions` (`935646b`,
+     a shorthand) and the pipewire-titles stopgap (`43ccbfc`, fork only). Next: host
+     test 31 (`docs/testing-host.md`: two rooms with `dlna-relay`; also whether
+     `pulsesink`'s restored volume reaches the server). The Snapcast parts only
      if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and
