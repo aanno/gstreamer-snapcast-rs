@@ -428,7 +428,12 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      sending Pause (cause open); a reused unheard session began at 1:06 (now starts
      at 0); a Seek right after Play was lost (gmrender pending seek). Run 2 worked;
      a stale report after a seek pulled the position back (now held off for 3 s);
-     next track from yaacc moves only the follower (the relay's design). Next: the
+     next track from yaacc moves only the follower (the relay's design). Open
+     (2026-12-13): why room 2's gmrender restarted at 11:47:18 in run 2 (ask the
+     user); BubbleUPnP resending Pause in run 1 (not seen in run 2); seek hold
+     (`70c22b7`) and gmrender's kept seek (`4842bd7`) not yet host-tested; the
+     user's untracked `scripts/test-term4-relay.sh` still calls
+     `target/dlna/dlna-relay` (now `dlna-relay` from PATH). Next: the
      submodule pointer (the user's decision), then the submodule pointer to
      `aanno/snapcast-on-representation` (the user's decision). The Snapcast parts only
      if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
