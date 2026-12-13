@@ -23,7 +23,7 @@ one control point per room (`docs/dlna-tests.md` finding 3).
 | Shows Pause and Play made elsewhere | yes | not tried | yes |
 | Session resource of an unknown MIME type | refused, silently | not tried | not tried |
 | Play/Pause before a track is set | not seen | sends them (errors 704, 701) | not seen |
-| Browsing dms | all items | showed only one item | all items |
+| Browsing dms | all items | showed only one item | not checked |
 
 ## BubbleUPnP
 
