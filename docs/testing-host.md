@@ -1936,6 +1936,21 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         every gmrender room before; reproduced in the devcontainer with playbin and
         `alsasink`. Fixed in `23e3d86`: `create()` tries again. **To check in run
         4:** both rooms log `Set slave-method=resample on pulsesink0`, and no echo.
+    - **Run 4, 2026-12-13 (11:10–11:15 local; with `23e3d86`): steps 1–10 passed
+      by the logs; step 11 to run separately.**
+      - Both rooms `Set slave-method=resample on pulsesink0` at their first track,
+        `Leaving pulsesink0 at slave-method=resample` at the later ones. No warning
+        or error in either room.
+      - Track ends at 11:12:02 and 11:15:15: EOS, STOPPED, the next track in one
+        session; at 11:15:17 (relay stopped for step 10) yaacc's own queue moved room
+        2 on. Two Seeks, two `setPosition`; Pause and Play from both control points.
+        Step 10: room 1 moved to room 2's stream, `source redirects to …02+Cieli…`.
+      - yaacc again sent room 2 its track a second time by itself (11:12:25, 22 s
+        after the relay; `docs/dlna-controllers.md`).
+      - **Found in the relay's log:** after the Seek to 249 s room 1's position read
+        249, 16, 249 within two seconds (the old anchor until the sender's next
+        report); the relay logged three seeks but sent nothing (a session). Fixed in
+        `2dcff2a`: a seek re-anchors the room's position at once.
 
 ## Gotchas
 
