@@ -6,21 +6,24 @@ glitches: what we saw, what it means for us, and what we do about it. Details
 and logs are in `docs/dlna-tests.md` (findings) and `docs/testing-host.md`
 (host tests). Add a control point when we try one.
 
-So far: **BubbleUPnP** (Android, the main one) and **tutonaut** (desktop,
-Python/Tk). Both control one renderer (room) at a time, so for two rooms we use
+So far: **BubbleUPnP** (Android, the main one), **tutonaut** (desktop,
+Python/Tk) and **yaacc** (Android, the second room's in the host tests since
+2026-12-05). All control one renderer (room) at a time, so for two rooms we use
 one control point per room (`docs/dlna-tests.md` finding 3).
 
 ## Summary
 
-| | BubbleUPnP | tutonaut |
-|---|---|---|
-| Title and artist to the renderer (DIDL in `CurrentURIMetaData`) | yes | **no** (empty) |
-| Volume and mute | yes | **no** (no controls) |
-| Rooms at a time | one | one |
-| Queue: next track at the end of a session | yes | yes, with a glitch at the first change |
-| Session resource of an unknown MIME type | refused, silently | not tried |
-| Play/Pause before a track is set | not seen | sends them (errors 704, 701) |
-| Browsing dms | all items | showed only one item |
+| | BubbleUPnP | tutonaut | yaacc |
+|---|---|---|---|
+| Title and artist to the renderer (DIDL in `CurrentURIMetaData`) | yes | **no** (empty) | not checked |
+| Volume and mute | yes | **no** (no controls) | yes, and shows changes made elsewhere |
+| Rooms at a time | one | one | one |
+| Queue: next track at the end of a session | yes | yes, with a glitch at the first change | not tested alone (the relay set its room's tracks) |
+| Shows a track set by another control point (the relay) | not needed so far (the master) | not tried | **no**: shows its own queue's track |
+| Shows Pause and Play made elsewhere | yes | not tried | yes |
+| Session resource of an unknown MIME type | refused, silently | not tried | not tried |
+| Play/Pause before a track is set | not seen | sends them (errors 704, 701) | not seen |
+| Browsing dms | all items | showed only one item | all items |
 
 ## BubbleUPnP
 
@@ -50,3 +53,17 @@ tested. Its views are tailored to MiniDLNA.
 | **Showed only one dms item** (the one playing on room 1), though dms served 16 | test 13, 2026-11-28 (finding 4) | Room 2 couldn't pick the same item freely | Open: browse dms from the root while nothing plays; compare with BubbleUPnP |
 | **Play and Pause before any URI** | finding 4 | Errors on the renderer (`Playing failed (704)`, `Transition to PAUSE not allowed (701)`); harmless | A fix in tutonaut: disable the buttons until a track is set |
 | **Its queue glitched at the first change:** it sent the ended track again, then 8 s later the right one | test 13, 2026-11-28 (finding 4) | The restarted session played on unheard to its end (finding 5) | Worked afterwards; to watch |
+
+## yaacc
+
+Android ([yaacc](https://github.com/tobexyz/yaacc-code)), the control point for room 2
+in the host tests since test 27 (2026-12-05), with `dlna-relay` making room 2 follow
+room 1. Pause, Play and Seek work, and it shows the state changes another room made
+(host test 31, 2026-12-13: Pause on BubbleUPnP showed as Paused in yaacc). Its
+trouble is its queue when someone else changes its renderer's track.
+
+| Glitch | Seen | What it means | What we do |
+|---|---|---|---|
+| **Shows its own queue's track, not the renderer's.** When the relay set room 2's next track (at the end of the track, or after BubbleUPnP's next), yaacc kept showing the track before; gmrender's `LastChange` events carry the new URI and title | host test 31, runs 2 and 3, 2026-12-13 | The user sees the wrong track for room 2; it plays the right one | Nothing on our side (the events are right). A likely yaacc issue: follow `CurrentTrackURI`/`CurrentTrackMetaData` from the renderer's events. Worth reporting upstream after a check with yaacc alone (two yaacc instances, one changing the other's renderer) |
+| **Sends its queue's track by itself, late:** at 10:55:50 it sent room 2 track 4 again (Stop, Stop, `SetAVTransportURI`, Play), 45 s after the relay had set track 4 (the relay's log has no request then). Similar in test 27 (11:21:44: track 01 again) | host tests 27 (2026-12-05) and 31 run 3 (2026-12-13) | With sessions harmless: the same item is the same session, and room 2 rejoined it in sync. Another item takes the room out of the group (the relay lets it go: its own music) | Unclear whether the user pressed anything in yaacc then; to watch. Probably the same stale queue as above (its "next" from the track it believed was playing) |
+| **Lost its place after a Stop:** after room 2's Stop it showed track 1 again; two "next" presses brought it to the right track, and room 2 rejoined the running session in sync | host test 31 run 2, step 6, 2026-12-13 | The user has to find the track again | Nothing on our side |
