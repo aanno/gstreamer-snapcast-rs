@@ -184,6 +184,8 @@ const DEFAULT_INSTANCE: u32 = 0;
 const DEFAULT_LATENCY_MS: i32 = 0;
 const DEFAULT_ADJUST_SINK: bool = true;
 const DEFAULT_APPLY_VOLUME: bool = true;
+/// The multiroom conventions in a session (decided 2026-12-12: on by default).
+const DEFAULT_SESSION_CONTROL: bool = true;
 /// Name of the element message with the session's stream properties.
 const SESSION_MESSAGE: &str = "snapcast-session";
 /// The context type a player answers with the room's name and id (convention 6).
@@ -221,6 +223,7 @@ struct Settings {
     stream: String,
     control_port: u32,
     display_name: String,
+    session_control: bool,
 }
 
 impl Default for Settings {
@@ -238,6 +241,7 @@ impl Default for Settings {
             stream: String::new(),
             control_port: 0,
             display_name: String::new(),
+            session_control: DEFAULT_SESSION_CONTROL,
         }
     }
 }
@@ -274,6 +278,8 @@ struct Anchor {
     at_usec: i64,
     playing: bool,
     duration_ns: Option<u64>,
+    /// The stream accepts `setPosition`.
+    can_seek: bool,
     /// Counts the anchors, so that `create()` sees a new one.
     generation: u64,
 }
@@ -489,6 +495,7 @@ impl SnapSrc {
         match anchor.as_mut() {
             Some(a) if a.position_ns == position_ns && a.playing == playing => {
                 a.duration_ns = duration_ns;
+                a.can_seek = p.can_seek;
             }
             _ => {
                 let generation = anchor.as_ref().map_or(1, |a| a.generation + 1);
@@ -497,6 +504,7 @@ impl SnapSrc {
                     at_usec: now_usec(),
                     playing,
                     duration_ns,
+                    can_seek: p.can_seek,
                     generation,
                 });
             }
@@ -560,6 +568,48 @@ impl SnapSrc {
         if let Err(e) = obj.new_segment(new.upcast_ref()) {
             gst::warning!(CAT, imp = self, "New segment for the position: {e}");
         }
+    }
+
+    /// The group's anchor, if this element follows the multiroom conventions now:
+    /// a session, `session-control` on, and the stream's properties known.
+    fn group_control(&self) -> Option<Anchor> {
+        if !self.settings.lock().unwrap().session_control {
+            return None;
+        }
+        self.session.lock().unwrap().as_ref()?;
+        self.anchor.lock().unwrap().clone()
+    }
+
+    /// Convention 2: a seek of the player becomes the group's `setPosition`.
+    /// Only absolute seeks in time at normal rate; others are refused.
+    fn seek_group(&self, seek: &gst::event::Seek) -> bool {
+        let (rate, _flags, start_type, start, _stop_type, _stop) = seek.get();
+        let position = match start {
+            gst::GenericFormattedValue::Time(Some(t))
+                if rate == 1.0 && start_type == gst::SeekType::Set =>
+            {
+                t
+            }
+            _ => {
+                gst::info!(
+                    CAT,
+                    imp = self,
+                    "Refusing seek (rate {rate}, {start_type:?} {start:?}): the group \
+                     seeks only to a time at normal rate"
+                );
+                return false;
+            }
+        };
+        let secs = position.nseconds() as f64 / 1e9;
+        // Rust formats f64 without locale (gmrender under a German locale once wrote
+        // a decimal comma, and every seek went to the start) and without exponent.
+        let params = format!("{{\"position\":{secs}}}");
+        gst::info!(
+            CAT,
+            imp = self,
+            "Seek to {position}: the group's setPosition"
+        );
+        self.stream_control("setPosition", &params)
     }
 
     /// The `stream-control` action signal.
@@ -802,6 +852,16 @@ impl ObjectImpl for SnapSrc {
                     .default_value(0)
                     .mutable_ready()
                     .build(),
+                glib::ParamSpecBoolean::builder("session-control")
+                    .nick("Session control")
+                    .blurb(
+                        "In a session: the player's seeks act on the whole group \
+                         (the multiroom conventions, docs/snapsrc-session-control.md). \
+                         False: snapsrc refuses seeks, like a plain live source",
+                    )
+                    .default_value(DEFAULT_SESSION_CONTROL)
+                    .mutable_ready()
+                    .build(),
                 glib::ParamSpecUInt::builder("volume")
                     .nick("Volume")
                     .blurb("The server's volume for this client in percent (applied)")
@@ -860,6 +920,9 @@ impl ObjectImpl for SnapSrc {
             "mdns-name" => settings.mdns_name = string_or(""),
             "stream" => settings.stream = string_or(""),
             "control-port" => settings.control_port = value.get().expect("type checked upstream"),
+            "session-control" => {
+                settings.session_control = value.get().expect("type checked upstream")
+            }
             _ => unimplemented!(),
         }
     }
@@ -879,6 +942,7 @@ impl ObjectImpl for SnapSrc {
             "mdns-name" => settings.mdns_name.to_value(),
             "stream" => settings.stream.to_value(),
             "control-port" => settings.control_port.to_value(),
+            "session-control" => settings.session_control.to_value(),
             "volume" => self.volume.load(Ordering::Relaxed).to_value(),
             "mute" => self.muted.load(Ordering::Relaxed).to_value(),
             _ => unimplemented!(),
@@ -1108,6 +1172,15 @@ impl BaseSrcImpl for SnapSrc {
             q.set(gst::ClockTime::from_nseconds(duration));
             return true;
         }
+        if let gst::QueryViewMut::Seeking(q) = query.view_mut()
+            && q.format() == gst::Format::Time
+            && let Some(anchor) = self.group_control()
+        {
+            // Convention 2: seekable while the group's stream accepts it.
+            let end = anchor.duration_ns.map(gst::ClockTime::from_nseconds);
+            q.set(anchor.can_seek, gst::ClockTime::ZERO, end);
+            return true;
+        }
         BaseSrcImplExt::parent_query(self, query)
     }
 
@@ -1133,6 +1206,13 @@ impl BaseSrcImpl for SnapSrc {
             gst::debug!(CAT, imp = self, "Pipeline latency {}", e.latency());
             self.pipeline_latency_ns
                 .store(e.latency().nseconds(), Ordering::Relaxed);
+        }
+        if let gst::EventView::Seek(seek) = event.view()
+            && self.group_control().is_some()
+        {
+            // Never GstBaseSrc's seek: a live source can't, and a flush isn't
+            // needed (see "Sessions" in the module docs).
+            return self.seek_group(seek);
         }
         self.parent_event(event)
     }

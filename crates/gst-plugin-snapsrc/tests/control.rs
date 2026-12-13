@@ -918,3 +918,101 @@ fn the_renderer_identity_context_names_the_client() {
     player.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
 }
+
+/// Convention 2: a room's seek becomes the group's `setPosition` (no flush, the
+/// room keeps playing), and the room's position follows once the sender moved, as
+/// dms does. With `session-control=false`, snapsrc refuses seeks like a plain live
+/// source.
+#[test]
+fn a_seek_in_a_room_seeks_the_group() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    // Not live, so that the sender can seek like a media server's feeder;
+    // snapsink paces it.
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! taginject tags=\"title=Song,duration=(guint64)90000000000\" \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300 \
+           control-port={control_port} controls=play+pause+seek"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port)).ok()
+    });
+
+    let uri = format!("snapcast-tcp://127.0.0.1:{port}/s?control={control_port}");
+    let sink = gst::ElementFactory::make("fakesink")
+        .property("sync", true)
+        .build()
+        .unwrap();
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", &uri)
+        .property("audio-sink", &sink)
+        .build()
+        .unwrap();
+    player.set_state(gst::State::Playing).unwrap();
+    wait_until("the track's duration", || {
+        player.query_duration::<gst::ClockTime>().map(|_| ())
+    });
+
+    // Seekable, up to the track's end.
+    let mut q = gst::query::Seeking::new(gst::Format::Time);
+    assert!(player.query(&mut q));
+    let (seekable, _, end) = q.result();
+    assert!(seekable);
+    assert_eq!(
+        end,
+        gst::GenericFormattedValue::from(gst::ClockTime::from_seconds(90))
+    );
+
+    // The seek reaches the sender as setPosition.
+    player
+        .seek_simple(gst::SeekFlags::FLUSH, gst::ClockTime::from_seconds(42))
+        .expect("seek accepted");
+    let message = sender.bus().unwrap().stream_control();
+    let command = message.structure().unwrap();
+    assert_eq!(command.get::<&str>("command").unwrap(), "setPosition");
+    let params: Value = serde_json::from_str(command.get::<&str>("params").unwrap()).unwrap();
+    assert_eq!(params["position"], 42.0);
+
+    // The sender moves, as dms would; the room follows without a flush.
+    sender
+        .seek_simple(gst::SeekFlags::FLUSH, gst::ClockTime::from_seconds(42))
+        .unwrap();
+    wait_until("the room at the group's new position", || {
+        let p = player.query_position::<gst::ClockTime>()?.seconds();
+        (41..=46).contains(&p).then_some(())
+    });
+    let before = sink.property::<Option<gst::Sample>>("last-sample");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_ne!(
+        sink.property::<Option<gst::Sample>>("last-sample")
+            .and_then(|s| s.buffer().and_then(|b| b.pts())),
+        before.and_then(|s| s.buffer().and_then(|b| b.pts())),
+        "the room plays on"
+    );
+    player.set_state(gst::State::Null).unwrap();
+
+    // Off: refused, nothing sent.
+    let room = gst::parse::launch(&format!(
+        "snapsrc port={port} stream=s control-port={control_port} session-control=false \
+         ! fakesink sync=true"
+    ))
+    .unwrap();
+    room.set_state(gst::State::Playing).unwrap();
+    let bus = room.bus().unwrap();
+    wait_for_session(&bus, "the session", |s| {
+        s.get::<f64>("duration") == Ok(90.0)
+    });
+    assert!(
+        room.seek_simple(gst::SeekFlags::FLUSH, gst::ClockTime::from_seconds(10))
+            .is_err()
+    );
+    let mut q = gst::query::Seeking::new(gst::Format::Time);
+    if room.query(&mut q) {
+        assert!(!q.result().0, "not seekable with session-control=false");
+    }
+    room.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}

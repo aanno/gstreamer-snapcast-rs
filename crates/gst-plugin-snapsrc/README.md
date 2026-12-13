@@ -31,6 +31,7 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
 | `stream` | (empty) | Join this stream via the control API: only this client (one grouped with others in Snapweb takes a group of its own first); empty: the server's choice |
 | `display-name` | (empty) | With `stream`: the name Snapweb shows for this client, set when joining if it has none on the server yet (a rename there stays). Several clients on one host: give each its own `host-id` too, so its id stays the same |
 | `control-port` | `0` (port + 1) | The server's JSON-RPC port, used to join `stream` |
+| `session-control` | `true` | In a session: the player's seeks act on the whole group (multiroom conventions, below). `false`: seeks are refused, as by a plain live source |
 
 ## URIs and sessions
 
@@ -52,8 +53,11 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
   (`need-context` at NULL → READY; fields `name`, `id`). A player that answers, or
   sets the context on its pipeline beforehand, names the Snapcast client (as
   `display-name`) and gives its id (as `host-id`). The properties win if set.
-- These two are the first GStreamer conventions for multiroom sources. Planned: state
-  changes and seeks that act on the group, shared controls, redirect, volume.
+- **Seek** (in a session, `session-control`): a seek in time at normal rate becomes the
+  group's `setPosition`; every room jumps, this one without a flush. Seekable (the
+  seeking query) while the group's stream accepts seeks.
+- These are the first GStreamer conventions for multiroom sources. Planned: state
+  changes that act on the group, shared controls, redirect, volume.
   Details: [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
 
 ## Timing

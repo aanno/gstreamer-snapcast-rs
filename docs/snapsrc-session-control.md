@@ -2,8 +2,9 @@
 
 Status: **design, decided in its main points** (the user, 2026-12-12). Step 1 built
 (2026-12-13): conventions 3 and 6 in `snapsrc`, and gmrender's side on the fork branch
-`aanno/snapcast-on-representation` (`3f04c2c`: the identity as a context on playbin;
-the position needed no gmrender change: `GetPositionInfo` shows the group's).
+`aanno/snapcast-on-representation` (`d9f1624`: the identity as a context on playbin;
+the position needed no gmrender change: `GetPositionInfo` shows the group's). Step 2's
+Seek built (2026-12-13), its `transport-controls` moved on to step 3.
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -194,15 +195,19 @@ the fork keeps working on the host:
 
 | Step | `snapsrc` | gmrender (general) | Risk |
 |---|---|---|---|
-| 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | set the context on playbin (it passes it on; no `need-context` handler needed). **Built**, `3f04c2c` | low |
-| 2 | seek → the group's seek (2); `transport-controls` (5) | report `transport-controls` | low |
-| 3 | section 4 settled; Pause and Play (1); `request-state` (4) | handle `request-state` | **the hard part** |
+| 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | set the context on playbin (it passes it on; no `need-context` handler needed). **Built**, `d9f1624` | low |
+| 2 | seek → the group's seek (2); the `session-control` property. **Built 2026-12-13** | nothing: a UPnP Seek arrives as `setPosition` (tested) | low |
+| 3 | section 4 settled; Pause and Play (1); `request-state` (4); `transport-controls` (5) | handle `request-state`; report `transport-controls` | **the hard part** |
 | 4 | redirect (8) | follow a redirect | medium (a gap on a move) |
 | 5 | volume (9) | show playbin's volume and mute | medium (the fork's 300 lines) |
 
-`transport-controls` moved from step 1 to step 2 (2026-12-13): `shared=true` before
-`snapsrc` sends Pause or Seek to the group would be the dangerous case of convention 5
-in reverse. A relay would stop forwarding what nobody sends.
+`transport-controls` moved from step 1 to step 3 (2026-12-13): conventions 1, 2 and 5
+must arrive together before anything runs next to a relay. With Seek but no message
+(steps 2 to 3), a relay forwards Seek and the group seeks once per room. With the
+message but no Pause, a relay stops forwarding Pause, which then reaches nobody.
+The gmrender branch isn't deployed before step 5, so steps 2 and 3 may sit apart.
+The seek doesn't flush the room: the group's audio after the jump arrives with the
+group's timing, and the room's buffered audio plays out like every other room's.
 
 Tests per step: `snapsrc` integration tests against an embedded server with a session
 (control API), as far as possible without sound devices; the host test with two rooms
