@@ -1920,6 +1920,22 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         sync. yaacc's own behaviour.
       - Found in the logs: each `pavucontrol` change reached the server twice (both
         notifications sent it); fixed in `699fed5`.
+    - **Run 3, 2026-12-13 (10:50–10:59 local; with `699fed5`): from step 7; 7–10
+      passed, the end of the track works; slightly out of sync on track 4; 11 not
+      run.**
+      - **The end of the track:** tracks 3 and 4 ended (10:53:17, 10:59:13): both
+        rooms `The group's track has played out: EOS`, STOPPED, and BubbleUPnP and
+        yaacc (and the relay) went on to the next track in one session. yaacc then
+        showed the previous track (yaacc's own display; it sent room 2 track 4 again
+        by itself at 10:55:50, with dms's IPv6 URL, 45 s after the relay had: room 2
+        rejoined the same session).
+      - **Track 4 slightly out of sync by ear** while `pp` showed both at 0:01:31
+        (whole seconds). No room logged `slave-method`: inside playbin `adjust-sink`
+        never found the sink (the source is linked only once data flows), so both
+        `pulsesink`s ran at `skew`, up to 40 ms off (`drift-tolerance`). True of
+        every gmrender room before; reproduced in the devcontainer with playbin and
+        `alsasink`. Fixed in `23e3d86`: `create()` tries again. **To check in run
+        4:** both rooms log `Set slave-method=resample on pulsesink0`, and no echo.
 
 ## Gotchas
 

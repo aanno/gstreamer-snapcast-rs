@@ -769,7 +769,9 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       was recommended). The reasons are in `docs/pipewire.md`, section 2: it
       shows the track's tags, pipewire-pulse absorbs a refused format
       renegotiation (`pipewiresink` lost its link mid-track twice in this
-      test), and `adjust-sink` gives it rate matching. Test 13 with `pipewiresink`
+      test), and `adjust-sink` gives it rate matching (in gmrender only since
+      `23e3d86`, 2026-12-13: inside playbin it never found the sink before,
+      host test 31). Test 13 with `pipewiresink`
       in both rooms, on the host (PipeWire 1.6.12): clean stops at every track
       change, each room on its own output, and no audible shift between two
       rooms on different hardware (USB and HDMI) over 10 tracks. So
