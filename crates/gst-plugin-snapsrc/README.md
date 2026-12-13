@@ -62,11 +62,15 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
   `snapsrc` posts `request-state` (`GST_MESSAGE_REQUEST_STATE`) for the player to
   follow. A player that pauses and plays again at once (its own buffering handling)
   pauses the group briefly.
+- **A moved room:** when a group controller (Snapweb) moves this client to another
+  stream, `snapsrc` posts `GST_MESSAGE_REDIRECT` with that stream's item URL (its
+  metadata `url`), so that the player plays it as a new item; without a URL, a log
+  line only.
 - **Shared controls:** the element message `transport-controls` at READY → PAUSED:
   `shared` (true in a session with `session-control`) and `playback-medium`
   (`X-SNAPCAST-SESSION`, for a UPnP renderer's `PlaybackStorageMedium`).
 - These are GStreamer conventions for multiroom sources; other sources and players
-  can follow them. Planned: redirect, volume.
+  can follow them. Planned: the volume.
   Details: [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
 
 ## Timing

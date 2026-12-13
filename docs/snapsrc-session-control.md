@@ -7,7 +7,8 @@ the position needed no gmrender change: `GetPositionInfo` shows the group's). St
 Seek built (2026-12-13), its `transport-controls` moved on to step 3. Step 3 built
 (2026-12-13): Pause and Play, `request-state` and `transport-controls` in `snapsrc`;
 gmrender follows `request-state` (`043fec4`) and reports the shared controls
-(`ea50173`, with PR #302's `PlayMedium` fix cherry-picked, `8e3b084`).
+(`ea50173`, with PR #302's `PlayMedium` fix cherry-picked, `8e3b084`). Step 4 built
+(2026-12-13): the redirect, and gmrender follows it (`89e8ef3`).
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -223,7 +224,7 @@ the fork keeps working on the host:
 | 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | set the context on playbin (it passes it on; no `need-context` handler needed). **Built**, `d9f1624` | low |
 | 2 | seek → the group's seek (2); the `session-control` property. **Built 2026-12-13** | nothing: a UPnP Seek arrives as `setPosition` (tested) | low |
 | 3 | section 4 settled; Pause and Play (1); `request-state` (4); `transport-controls` (5). **Built 2026-12-13** | handle `request-state` (`043fec4`); report `transport-controls` (`ea50173`). **Built**, tested with a second room | **the hard part** |
-| 4 | redirect (8) | follow a redirect | medium (a gap on a move) |
+| 4 | redirect (8). **Built 2026-12-13** | follow a redirect like a new item (`89e8ef3`). **Built**, tested with a representation-offering media server | medium (a gap on a move) |
 | 5 | volume (9) | show playbin's volume and mute | medium (the fork's 300 lines) |
 
 `transport-controls` moved from step 1 to step 3 (2026-12-13): conventions 1, 2 and 5

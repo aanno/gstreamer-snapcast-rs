@@ -189,6 +189,9 @@ new problem with the test setup and its fix, add it to the gotchas there.
 
 ## Environment
 
+- **Installing packages** (apt, pip, `cargo install`, …) is possible, but discuss it
+  with the user first (2026-12-13). Packages that should stay belong in
+  `.devcontainer/Dockerfile`; an `apt install` in the container is gone after a rebuild.
 - Devcontainer: `.devcontainer/Dockerfile` (Debian trixie, GStreamer 1.26 dev packages,
   ALSA elements/tools, C++ snapserver/snapclient 0.31 as interop peers). Host: Fedora 45,
   rootless Podman with SELinux (`--userns=keep-id`, the container runs as `spc_t`), and

@@ -88,8 +88,8 @@ and sinks ([docs/development.md](docs/development.md#listening-tests)).
   `snapcast-session`, action signal `stream-control`).
 - **Multiroom conventions** (being built): Pause, Play and Seek act on the whole group,
   a pause elsewhere reaches the player (`request-state`), the group's position and
-  duration, shared controls and the room's identity work; a moved room and the volume
-  follow:
+  duration, shared controls, a moved room (redirect) and the room's identity work; the volume
+  follows:
   [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md).
 - **One pipeline with both** a `snapsink` and a `snapsrc` of the same server: set
   `snapsink async=false` ([why](crates/gst-plugin-snapsink/README.md#asyncfalse)).
