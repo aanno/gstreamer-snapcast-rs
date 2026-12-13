@@ -128,7 +128,8 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
   gap of NUL bytes (`file` says `data`; host test 23, 2026-12-03).
 - **Checks:** the daemon's first line has `stream_linger=Some(60s)`; dms logs
   `snapcast session requested`; each room logs `Asking servers for Snapcast
-  sessions` at startup. Add `-I <interface>` to a room if it registers on the
+  sessions` at startup (gmrender `aanno/fixes`; on `aanno/snapcast-on-representation`:
+  `Asking media servers for representations: Accept: audio/x-snapcast-tcp`). Add `-I <interface>` to a room if it registers on the
   wrong network.
 - **With `pipewiresink` instead:** `--gstout-audiopipe 'pipewiresink
   target-object=<sink 1> client-name="room 1"'`, plus `--gstout-pipewire-titles`
@@ -1780,6 +1781,104 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       - The relay logged `the master's Pause and Seek reach every room (a Snapcast
         session) shared=false` when a restarted master had no session yet: misleading;
         it now logs `no Snapcast session (any more): …` then.
+
+31. **B on the host: the multiroom conventions with two rooms and `dlna-relay`**
+    (2026-12-13; `docs/snapsrc-session-control.md`, steps 1–5). gmrender no longer
+    knows Snapcast sessions: `snapsrc` controls the session and gmrender follows
+    general GStreamer messages (gmrender branch `aanno/snapcast-on-representation`).
+    This test repeats test 30's part B with that build, and checks what moved into
+    `snapsrc`: Pause and Play from any room, the group's position, the room's name,
+    a moved room, and one volume per room. It decides whether the submodule pointer
+    moves from `aanno/fixes` to the new branch.
+    - **Setup:**
+      1. **The build, on the host** (no devcontainer build during the test):
+
+         ```sh
+         git -C dlna/gmrender-resurrect log --oneline -1   # 43ccbfc or later
+         ls dlna/gmrender-resurrect/config.status          # exists: see below
+         make install                                       # snapsrc with the conventions
+         make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING
+         target/dlna/gmediarender --help | grep -A1 snapcast-sessions   # "Short for --representation"
+         ```
+
+         `make dlna-build` refuses while `dlna/gmrender-resurrect` is configured in
+         place (`config.status`, from a build by hand there): `make distclean` in
+         `dlna/gmrender-resurrect` first (it removes only that in-place build).
+         Restart the daemon after `make install` (stop old senders: `pgrep -a
+         gst-snapcast-da`).
+      2. The standard DLNA setup with sessions, as in test 30's part B: terminal 0 the
+         daemon, dms with `-snapcastStream`, both rooms with `--snapcast-sessions`,
+         logs with `tee -a`. **Both rooms with `pulsesink`** (the volume steps need a
+         sink with a stream volume; `pipewiresink` only in step 11). **Start both
+         rooms with `GST_DEBUG_NO_COLOR=1 GST_DEBUG=snapsrc:4` in front**: the volume
+         and the conventions are `snapsrc`'s now, and only its log shows them.
+      3. The relay and the check terminal as in test 30 (`pp`, `r2`, `dc`), plus:
+
+         ```sh
+         # what snapsrc did in a room: the conventions' log lines
+         sv() { grep -E "Room volume|room's volume|requests state|redirects to|Redirected to|transport controls|Renderer identity" target/dlna-logs/room${1:-1}.log | sed -E 's/^.*imp.rs:[0-9]+:[^>]*> //' | cut -c1-150 | tail -${2:-5}; }
+         ```
+
+      4. Snapweb from the daemon (`http://localhost:1780`), and `pavucontrol`.
+    - **Steps** (note the times of anything odd):
+      0. **At startup:** both rooms log `Accept: audio/x-snapcast-tcp`. Once a
+         session plays, Snapweb shows the clients **`room 1` and `room 2`** (their
+         names now come from gmrender's `renderer-identity` context, not from
+         `display-name` set by gmrender), each in a group of its own.
+      1. **One session, in sync** (B1): BubbleUPnP plays an album on room 1, room 2
+         joins; the same `dms-…` stream in both logs; by ear no echo.
+      2. **Pause and Play on room 1** (B2), a few times: both pause and resume.
+         `dc`: one `pause` and one `play` per press. `r2`: no `Pause` (the relay
+         sees `X-SNAPCAST-SESSION`). **New:** room 2's control point shows
+         Paused and then Playing again (`snapsrc` posted `request-state`, gmrender
+         followed it).
+      3. **Pause and Play on room 2's control point** (yaacc or a second
+         BubbleUPnP): both rooms pause, and **room 1's BubbleUPnP shows Paused**;
+         Play on room 2 resumes both. `dc`: one command per press. Before B, only the
+         master's Pause reached the group.
+      4. **Seek and position** (B3): seeks on room 1, big and small. Both jump
+         together; `dc`: one `setPosition` per seek. **New:** a seek on room 2's
+         control point seeks the group too. Room 2's control point shows the
+         group's position and duration (`pp`: both within about a second), not
+         the time since room 2 started.
+      5. **Pause in Snapweb** (the stream's pause button, if shown; else skip):
+         both control points show Paused; Play in Snapweb: both show Playing.
+      6. **Stop on room 2 only:** room 2 stops, room 1 plays on (a Stop is the
+         room's, never the group's). Play on room 2: it joins the running session,
+         in sync, without restarting the track (`dc`: no `play`).
+      7. **The next track** (B4): both rooms in one new session.
+      8. **One volume per room** (`sv 1`, `sv 2`):
+         1. BubbleUPnP's volume on room 1 → Snapweb's slider for room 1 follows
+            (the numbers differ: UPnP's level is in dB, level 50 is about 46 %).
+         2. Snapweb's slider for room 2 → room 2's control point follows, and so does
+            room 2's stream in `pavucontrol`.
+         3. `pavucontrol`, room 1's stream → Snapweb and BubbleUPnP follow.
+         4. Five quick presses on BubbleUPnP's volume: it ends at the last value and
+            doesn't jump back (test 18's bounce).
+         5. Mute in Snapweb → `pavucontrol` shows room 1 muted; unmute in
+            BubbleUPnP → Snapweb unmuted.
+         6. **The open point:** set room 1 to about 30 % in `pavucontrol`, restart
+            room 1 (Ctrl-C, start it again) and play. PipeWire restores the stream at
+            30 %: does Snapweb show about 30 % for room 1 after the start (`sv 1`:
+            `The room's volume is …`, then perhaps `Room volume … to the server`)?
+            Note what it shows.
+      9. **Room 2 restarts** in the session (B5): rejoins at once, in sync, no
+         `setPosition` in `dc`.
+      10. **A moved room** (test 25 with B; **stop the relay first**, it would take
+          room 2 back): play item A on room 1 and item B on room 2 (two `dms-…`
+          streams in Snapweb). Move room 1 to B's stream in Snapweb. Room 1 plays B
+          in sync with room 2; its control point shows B (its URI is B's `/res`
+          URL, its title B's); `sv 1` shows the redirect. Pause on room 1 then pauses
+          both. Start the relay again afterwards.
+      11. **Optional, `pipewiresink` titles** (test 16 with this build): room 2 with
+          `--gstout-audiopipe 'pipewiresink target-object=<sink 2> client-name="room
+          2"' --gstout-pipewire-titles`: `pavucontrol` shows `room 2: <title> –
+          <artist>` per track. Its volume then stays `snapsrc`'s (no stream volume),
+          so step 8 doesn't apply to it.
+    - **Afterwards:** keep `room1.log`, `room2.log`, `dlna-relay.log`, and copy the
+      daemon log: `cp "$XDG_RUNTIME_DIR/gst-snapcast/daemon.log"
+      target/dlna-logs/`. Then tell Claude Code; for the logs: `docs/testing-host.md`
+      run notes as in test 30.
 
 ## Gotchas
 
