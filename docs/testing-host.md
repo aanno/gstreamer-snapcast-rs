@@ -1976,6 +1976,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         (`pipewiresink` isn't an audio base sink; expected).
       - **For the rerun:** restart BubbleUPnP after the rooms; note per Pause what
         each room plays and what BubbleUPnP shows.
+    - **Step 11, run 2, 2026-12-13 (11:42–11:48 local): working; seeking and next
+      track from yaacc (room 2) "a bit delicate" (the user).**
+      - Pause and Play from both control points reached the group every time (room
+        1 eight times, room 2 four); seeks from both (BubbleUPnP 3:58, 4:33, 3:39;
+        yaacc 0:52, 2:52) became one `setPosition` each. The end of track 1 moved both
+        rooms on (EOS, the relay's next item). No warning or error in the rooms.
+      - An unheard session wanted again started at 0 (11:48:19, `a listener is back
+        after nobody heard the session`). No seek came before the stream had
+        started, so gmrender's kept seek wasn't needed.
+      - **Found:** after BubbleUPnP's Seek to 3:39 (11:44:21) room 1's position read
+        219, 8, 219 s (the relay's log): `2dcff2a` set the target at once, but the
+        sender's next report still carried the old position. Fixed: reports far
+        from the target are ignored for up to 3 s after the room's own seek.
+      - **Next track from yaacc moves only room 2**: room 2 is the relay's follower,
+        so an item of its own takes it out of the group (`leaves the group: it plays
+        something of its own`, 11:44:40, 11:46:04, 11:46:47) until it plays the
+        master's item again (11:44:45, 11:46:25). The group's next track is room 1's
+        control point's (`docs/dlna-relay.md`). After yaacc's Stop on room 2
+        (11:47:05) the relay took it back at once onto room 1's track
+        (`idle while the master plays: it joins now`, 11:47:07).
+      - Room 2's gmrender started anew at 11:47:18 (its log ends at 11:47:15 without
+        an error; the relay: `client error (Connect)` at 11:47:17). Ask the user.
 
 ## Gotchas
 

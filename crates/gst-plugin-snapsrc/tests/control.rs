@@ -980,6 +980,18 @@ fn a_seek_in_a_room_seeks_the_group() {
         let p = player.query_position::<gst::ClockTime>()?.seconds();
         (41..=46).contains(&p).then_some(())
     });
+    // The sender hasn't moved yet: its reports of the old position are stale and
+    // don't pull the room back (host test 31 step 11: 219 s, 8 s, 219 s).
+    for _ in 0..15 {
+        std::thread::sleep(Duration::from_millis(100));
+        let p = player
+            .query_position::<gst::ClockTime>()
+            .map(|p| p.seconds());
+        assert!(
+            p.is_some_and(|p| (41..=46).contains(&p)),
+            "back at {p:?} s after the seek"
+        );
+    }
 
     // The sender moves, as dms would; the room follows without a flush.
     sender

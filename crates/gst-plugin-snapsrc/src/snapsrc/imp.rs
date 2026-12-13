@@ -352,6 +352,32 @@ struct Anchor {
     generation: u64,
 }
 
+/// After this room's seek: reports of the old position are stale. The sender's
+/// next report or two may still carry it (seen in host test 31 step 11: 219 s,
+/// 8 s, 219 s; a relay took the jumps for seeks), so they are ignored until one is
+/// near the target, for at most [`SeekHold::MAX_USEC`].
+#[derive(Debug, Clone, Copy)]
+struct SeekHold {
+    target_ns: i64,
+    at_usec: i64,
+}
+
+impl SeekHold {
+    const MAX_USEC: i64 = 3_000_000;
+    const TOLERANCE_NS: i64 = 2_000_000_000;
+
+    /// Whether a report of `position_ns` at `now_usec` still is from before the seek.
+    fn is_stale(&self, position_ns: Option<i64>, now_usec: i64) -> bool {
+        let Some(position) = position_ns else {
+            return false;
+        };
+        let elapsed = now_usec - self.at_usec;
+        elapsed < Self::MAX_USEC
+            && (position < self.target_ns - Self::TOLERANCE_NS
+                || position > self.target_ns + elapsed * 1000 + Self::TOLERANCE_NS)
+    }
+}
+
 impl Anchor {
     /// The group's position at `now_usec` plus `ahead_ns`.
     fn position_at(&self, now_usec: i64, ahead_ns: i64) -> Option<i64> {
@@ -427,6 +453,8 @@ pub struct SnapSrc {
     /// Convention 10: the group's track ended; `create()` ends the stream at the next
     /// gap.
     track_ended: AtomicBool,
+    /// The target of this room's last seek (`SeekHold`), until the sender reports it.
+    seek_hold: Mutex<Option<SeekHold>>,
 }
 
 /// The track metadata `snapsrc` sends downstream as tags: title, artists, album.
@@ -483,6 +511,7 @@ impl Default for SnapSrc {
             anchor: Mutex::default(),
             room_volume: Mutex::default(),
             track_ended: AtomicBool::new(false),
+            seek_hold: Mutex::default(),
         }
     }
 }
@@ -615,6 +644,20 @@ impl SnapSrc {
         let playing = p.playback.as_deref() == Some("playing");
         let stopped = p.playback.as_deref() == Some("stopped");
         let duration_ns = secs_to_ns(p.duration_secs);
+        {
+            let mut hold = self.seek_hold.lock().unwrap();
+            if let Some(h) = *hold {
+                if h.is_stale(position_ns, now_usec()) {
+                    gst::debug!(
+                        CAT,
+                        imp = self,
+                        "Ignoring a report from before the seek: {position_ns:?} ns"
+                    );
+                    return;
+                }
+                *hold = None;
+            }
+        }
         let mut anchor = self.anchor.lock().unwrap();
         match anchor.as_mut() {
             Some(a)
@@ -933,9 +976,13 @@ impl SnapSrc {
         // report (once a second) it showed the old one, and a control point's slider
         // jumped back for a moment (host test 31, 2026-12-13: 249 s, 16 s, 249 s; the
         // relay took the jumps for seeks). The next report corrects this anchor.
+        // Reports from before the seek may still come: held off (`SeekHold`).
+        let at_usec = now_usec();
+        let target_ns = position.nseconds() as i64;
+        *self.seek_hold.lock().unwrap() = Some(SeekHold { target_ns, at_usec });
         if let Some(a) = self.anchor.lock().unwrap().as_mut() {
-            a.position_ns = Some(position.nseconds() as i64);
-            a.at_usec = now_usec();
+            a.position_ns = Some(target_ns);
+            a.at_usec = at_usec;
             a.generation += 1;
         }
         true
@@ -1632,6 +1679,7 @@ impl BaseSrcImpl for SnapSrc {
         gst::info!(CAT, imp = self, "Starting with {settings:?}");
         let (display_name, host_id) = self.identity(&settings);
         *self.anchor.lock().unwrap() = None;
+        *self.seek_hold.lock().unwrap() = None;
         self.track_ended.store(false, Ordering::Relaxed);
         let options = ClientOptions {
             host: settings.host,

@@ -89,7 +89,10 @@ So the source sends a new segment whose `time` is the group's position, keeping 
 running time (`start` = the next buffer's PTS, `base` = its running time). Then every
 player's position query is right, with nothing to know. `snapsrc` does that when a
 new position arrives and the stream time is more than 250 ms off; an audio sink
-doesn't resync on such a segment (`alsasink`, 2026-12-13). The duration does travel
+doesn't resync on such a segment (`alsasink`, 2026-12-13). After its own seek, the
+room takes the target as its position at once (`2dcff2a`) and ignores reports far from
+it for up to 3 s (host test 31 step 11 run 2: the sender's next report still carried
+the old position, 219 s, 8 s, 219 s, and a relay took the jumps for seeks). The duration does travel
 upstream, so it is a query answer. Without convention 4, a group paused while the room's
 pipeline plays on lets the position run on with the silence.
 

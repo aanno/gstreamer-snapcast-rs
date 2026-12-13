@@ -54,8 +54,10 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
   sets the context on its pipeline beforehand, names the Snapcast client (as
   `display-name`) and gives its id (as `host-id`). The properties win if set.
 - **Seek** (in a session, `session-control`): a seek in time at normal rate becomes the
-  group's `setPosition`; every room jumps, this one without a flush. Seekable (the
-  seeking query) while the group's stream accepts seeks.
+  group's `setPosition`; every room jumps, this one without a flush. This room shows
+  the target at once; the sender's reports of the old position that may still come
+  are ignored for up to 3 s. Seekable (the seeking query) while the group's stream
+  accepts seeks.
 - **Pause and Play** (in a session, `session-control`): the player's Pause (PLAYING →
   PAUSED) pauses the group, Play resumes it; Stop and a new track (which pass PAUSED
   on their way to READY) don't. When the group is paused or resumed elsewhere,
