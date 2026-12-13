@@ -1998,8 +1998,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         control point's (`docs/dlna-relay.md`). After yaacc's Stop on room 2
         (11:47:05) the relay took it back at once onto room 1's track
         (`idle while the master plays: it joins now`, 11:47:07).
-      - Room 2's gmrender started anew at 11:47:18 (its log ends at 11:47:15 without
-        an error; the relay: `client error (Connect)` at 11:47:17). Ask the user.
+      - Room 2's gmrender started anew at 11:47:18: the user restarted it, as the
+        test asks (no crash; the relay: `client error (Connect)` at 11:47:17).
 
 ## Gotchas
 
