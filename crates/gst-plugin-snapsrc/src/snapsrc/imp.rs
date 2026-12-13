@@ -66,6 +66,19 @@
 //! audio sink's stream volume, so that the sound server's mixer shows it (the
 //! gmrender fork does this in sessions, `docs/dlna-tests.md` finding 12).
 //!
+//! In a session (with `session-control`, convention 9) the room's volume is the
+//! player's: the first element downstream with a stream volume (`GstStreamVolume`:
+//! `pulsesink`'s stream volume, or playbin's `volume` element, i.e. playbin's
+//! `volume`/`mute`). snapsrc looks for it after each of the first buffers (inside
+//! playbin the source is linked only once data flows). Found, it sends the
+//! element's volume to the server (a sound server restores the stream's last
+//! volume), then keeps both in sync: the server's changes go to the element, the
+//! element's (the player's, the desktop mixer's) to the server, both as cubic
+//! percent, what desktop mixers show. The element's notifications within
+//! `VOLUME_QUIET` after snapsrc set it are late echoes; it is read once when the
+//! window ends. The samples ramp to unity: the volume is applied once, downstream.
+//! Without such an element (e.g. `alsasink`), snapsrc scales as above.
+//!
 //! # Sessions
 //!
 //! With `stream` set (or a `snapcast-tcp://host/stream` URI), the client joins that
@@ -136,8 +149,9 @@
 //! - **A moved room (convention 8):** when a group controller moves this client to
 //!   another stream, a `GST_MESSAGE_REDIRECT` with the item's URL from the stream's
 //!   metadata (see `follow_move`).
-//! - `session-control=false` switches the conventions 1, 2, 4 and 8 off (`shared`
-//!   false).
+//! - **The room's volume (convention 9):** see "Volume".
+//! - `session-control=false` switches the conventions 1, 2, 4, 8 and 9 off
+//!   (`shared` false).
 
 //! # Gaps
 //!
@@ -173,7 +187,7 @@ use gst::glib;
 use gst::glib::translate::FromGlib;
 use gst::prelude::*;
 use gst::subclass::prelude::*;
-use gst_base::prelude::*;
+use gst_audio::prelude::*;
 use gst_base::subclass::base_src::CreateSuccess;
 use gst_base::subclass::prelude::*;
 use gst_snapcast_engine::client::{
@@ -290,6 +304,24 @@ struct Active {
     pending: Option<client::PlayoutFrame>,
     /// The `Anchor::generation` the segment was last checked against.
     anchor_seen: u64,
+    /// Convention 9: the room's volume element was looked for (buffers so far),
+    /// and found.
+    room_volume_tries: u32,
+    room_volume_found: bool,
+}
+
+/// Convention 9: the room's volume, kept in sync between the server (this client's
+/// volume) and the first element downstream with a stream volume (the sink's own,
+/// e.g. `pulsesink`, or playbin's `volume` element), which is also the player's
+/// `volume` property. See "Volume" in the module docs.
+struct RoomVolume {
+    element: glib::WeakRef<gst::Element>,
+    handlers: Vec<glib::SignalHandlerId>,
+    /// The volume synced last, as percent (cubic) and mute.
+    synced: (u32, bool),
+    /// The element's notifications until then are (late) echoes of our own set.
+    quiet_until: std::time::Instant,
+    recheck_pending: bool,
 }
 
 /// The group's position as last reported, for the segment and the queries (see
@@ -336,6 +368,24 @@ impl Moves {
     }
 }
 
+/// How long the room's volume element's notifications count as echoes of our set.
+const VOLUME_QUIET: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// A stream volume as percent (cubic, as desktop mixers show it) and mute.
+fn stream_volume_of(element: &gst::Element) -> (u32, bool) {
+    let volume = element
+        .dynamic_cast_ref::<gst_audio::StreamVolume>()
+        .expect("picked so");
+    let cubic = volume.volume(gst_audio::StreamVolumeFormat::Cubic);
+    let percent = (cubic * 100.0).round().clamp(0.0, 100.0) as u32;
+    (percent, volume.is_muted())
+}
+
+/// Two volumes are the same within 1 % (rounding between the scales).
+fn same_volume(a: (u32, bool), b: (u32, bool)) -> bool {
+    a.0.abs_diff(b.0) <= 1 && a.1 == b.1
+}
+
 /// Seconds as reported by the session to ns (negative or not finite: none).
 fn secs_to_ns(secs: Option<f64>) -> Option<u64> {
     secs.filter(|s| s.is_finite() && *s >= 0.0)
@@ -360,6 +410,9 @@ pub struct SnapSrc {
     /// The group's position and duration (with `stream` set). Not in `state`: queries
     /// must not wait for `create()`.
     anchor: Mutex<Option<Anchor>>,
+    /// Convention 9 (see `RoomVolume`). Not in `state`: the notifications and the
+    /// server's changes come from other threads.
+    room_volume: Mutex<Option<RoomVolume>>,
 }
 
 /// The track metadata `snapsrc` sends downstream as tags: title, artists, album.
@@ -414,6 +467,7 @@ impl Default for SnapSrc {
             muted: AtomicBool::new(false),
             session: Mutex::default(),
             anchor: Mutex::default(),
+            room_volume: Mutex::default(),
         }
     }
 }
@@ -430,7 +484,13 @@ impl SnapSrc {
         if !active.apply_volume {
             return; // the application applies it (see "Volume")
         }
-        let (from, to) = (active.gain, frame.gain());
+        // With the room's volume downstream (convention 9): ramp to unity once.
+        let to = if active.room_volume_found {
+            1.0
+        } else {
+            frame.gain()
+        };
+        let from = active.gain;
         active.gain = to;
         if from == 1.0 && to == 1.0 {
             return;
@@ -462,6 +522,7 @@ impl SnapSrc {
                     gst::info!(CAT, obj = obj, "Server mute {muted}");
                     obj.notify("mute");
                 }
+                imp.server_volume_changed(u32::from(percent), muted);
                 drop(obj);
                 if volume.changed().await.is_err() {
                     break;
@@ -823,6 +884,155 @@ impl SnapSrc {
         self.stream_control("setPosition", &params)
     }
 
+    /// Convention 9: looks for the room's volume element downstream, from the
+    /// streaming thread after each of the first buffers (in playbin, the source is
+    /// linked only once data flows, so `start()` is too early). Found: its volume is
+    /// what the room last played at (a sound server restores a stream's volume, a
+    /// sink keeps it from track to track), so it goes to the server, whose volume
+    /// for a client it doesn't know yet is 100 %. Only in a session with
+    /// `session-control` and `apply-volume`.
+    fn find_room_volume(&self, active: &mut Active) {
+        const MAX_TRIES: u32 = 50;
+        if active.room_volume_found || active.room_volume_tries >= MAX_TRIES {
+            return;
+        }
+        active.room_volume_tries += 1;
+        if !active.apply_volume || self.group_control_settings().is_none() {
+            active.room_volume_tries = MAX_TRIES;
+            return;
+        }
+        let Some(element) = self.downstream(|e| e.is::<gst_audio::StreamVolume>()) else {
+            if active.room_volume_tries == MAX_TRIES {
+                gst::info!(
+                    CAT,
+                    imp = self,
+                    "No stream volume downstream: snapsrc applies the room's volume"
+                );
+            }
+            return;
+        };
+        active.room_volume_found = true;
+        let (percent, muted) = stream_volume_of(&element);
+        gst::info!(
+            CAT,
+            imp = self,
+            "The room's volume is {}'s: {percent} %{}, to the server",
+            element.name(),
+            if muted { " (muted)" } else { "" }
+        );
+        let mut handlers = Vec::new();
+        for property in ["notify::volume", "notify::mute"] {
+            let weak = self.obj().downgrade();
+            handlers.push(element.connect(property, false, move |_| {
+                if let Some(obj) = weak.upgrade() {
+                    runtime().spawn(async move { obj.imp().element_volume_changed().await });
+                }
+                None
+            }));
+        }
+        *self.room_volume.lock().unwrap() = Some(RoomVolume {
+            element: element.downgrade(),
+            handlers,
+            synced: (percent, muted),
+            quiet_until: std::time::Instant::now(),
+            recheck_pending: false,
+        });
+        self.set_server_volume(percent, muted);
+    }
+
+    /// `session-control` on and a session: the conditions of the conventions,
+    /// without needing the stream's properties yet.
+    fn group_control_settings(&self) -> Option<()> {
+        if !self.settings.lock().unwrap().session_control {
+            return None;
+        }
+        self.session.lock().unwrap().as_ref().map(|_| ())
+    }
+
+    /// The server's volume for this client changed (a controller, or a player's
+    /// SetVolume that went there): to the room's volume element, unless it is the
+    /// value synced last (1 % slack for rounding).
+    fn server_volume_changed(&self, percent: u32, muted: bool) {
+        let mut guard = self.room_volume.lock().unwrap();
+        let Some(room) = guard.as_mut() else { return };
+        if same_volume(room.synced, (percent, muted)) {
+            return;
+        }
+        let Some(element) = room.element.upgrade() else {
+            return;
+        };
+        room.synced = (percent, muted);
+        // The element confirms late (pulsesink: after quick steps it reported a step
+        // already replaced, gmrender fork, host test 18).
+        room.quiet_until = std::time::Instant::now() + VOLUME_QUIET;
+        drop(guard);
+        gst::info!(
+            CAT,
+            imp = self,
+            "Room volume {percent} %{}: the server's, to {}",
+            if muted { " (muted)" } else { "" },
+            element.name()
+        );
+        let volume = element
+            .dynamic_cast_ref::<gst_audio::StreamVolume>()
+            .expect("picked so");
+        volume.set_volume(
+            gst_audio::StreamVolumeFormat::Cubic,
+            f64::from(percent) / 100.0,
+        );
+        volume.set_mute(muted);
+    }
+
+    /// The room's volume element changed (the player's volume, a sound server's
+    /// mixer): to the server. Within the quiet window after our own set, read once
+    /// when it ends.
+    async fn element_volume_changed(&self) {
+        let wait = {
+            let mut guard = self.room_volume.lock().unwrap();
+            let Some(room) = guard.as_mut() else { return };
+            let now = std::time::Instant::now();
+            if now < room.quiet_until {
+                if room.recheck_pending {
+                    return;
+                }
+                room.recheck_pending = true;
+                Some(room.quiet_until - now)
+            } else {
+                None
+            }
+        };
+        if let Some(wait) = wait {
+            tokio::time::sleep(wait).await;
+            if let Some(room) = self.room_volume.lock().unwrap().as_mut() {
+                room.recheck_pending = false;
+            }
+        }
+        let (element, synced) = {
+            let guard = self.room_volume.lock().unwrap();
+            let Some(room) = guard.as_ref() else { return };
+            let Some(element) = room.element.upgrade() else {
+                return;
+            };
+            (element, room.synced)
+        };
+        let now = stream_volume_of(&element);
+        if same_volume(synced, now) {
+            return; // our own, back
+        }
+        if let Some(room) = self.room_volume.lock().unwrap().as_mut() {
+            room.synced = now;
+        }
+        gst::info!(
+            CAT,
+            imp = self,
+            "Room volume {} %{}: {}'s, to the server",
+            now.0,
+            if now.1 { " (muted)" } else { "" },
+            element.name()
+        );
+        self.set_server_volume(now.0, now.1);
+    }
+
     /// The `stream-control` action signal.
     fn stream_control(&self, command: &str, params: &str) -> bool {
         let Some(session) = self.session.lock().unwrap().clone() else {
@@ -865,6 +1075,14 @@ impl SnapSrc {
     /// The first audio sink downstream, following pads into and out of bins
     /// (e.g. the child of `autoaudiosink`).
     fn downstream_audio_sink(&self) -> Option<gst_audio::AudioBaseSink> {
+        self.downstream(|e| e.is::<gst_audio::AudioBaseSink>())?
+            .downcast()
+            .ok()
+    }
+
+    /// The first element downstream that `pick` picks, following pads into and out
+    /// of bins.
+    fn downstream(&self, pick: impl Fn(&gst::Element) -> bool) -> Option<gst::Element> {
         let mut pad = self.obj().static_pad("src")?.peer()?;
         for _ in 0..64 {
             if let Some(ghost) = pad.downcast_ref::<gst::GhostPad>() {
@@ -878,8 +1096,8 @@ impl SnapSrc {
                 pad = ghost.peer()?;
                 continue;
             };
-            if let Ok(sink) = element.clone().downcast::<gst_audio::AudioBaseSink>() {
-                return Some(sink);
+            if pick(&element) {
+                return Some(element);
             }
             pad = element.src_pads().into_iter().next()?.peer()?;
         }
@@ -1068,9 +1286,10 @@ impl ObjectImpl for SnapSrc {
                     .blurb(
                         "In a session: the player's Pause, Play and seeks act on the \
                          whole group, and a pause or resume elsewhere is passed on as \
-                         request-state (the multiroom conventions, \
-                         docs/snapsrc-session-control.md). False: only this room \
-                         pauses, and seeks are refused, like a plain live source",
+                         request-state, and the volume downstream is the room's \
+                         (the multiroom conventions, docs/snapsrc-session-control.md). \
+                         False: only this room pauses, and seeks are refused, like a \
+                         plain live source",
                     )
                     .default_value(DEFAULT_SESSION_CONTROL)
                     .mutable_ready()
@@ -1382,6 +1601,8 @@ impl BaseSrcImpl for SnapSrc {
             filling: false,
             pending: None,
             anchor_seen: 0,
+            room_volume_tries: 0,
+            room_volume_found: false,
         });
         Ok(())
     }
@@ -1391,6 +1612,13 @@ impl BaseSrcImpl for SnapSrc {
         *self.session.lock().unwrap() = None;
         *self.state.lock().unwrap() = None;
         *self.anchor.lock().unwrap() = None;
+        if let Some(room) = self.room_volume.lock().unwrap().take()
+            && let Some(element) = room.element.upgrade()
+        {
+            for handler in room.handlers {
+                element.disconnect(handler);
+            }
+        }
         gst::info!(CAT, imp = self, "Stopped");
         Ok(())
     }
@@ -1507,6 +1735,7 @@ impl PushSrcImpl for SnapSrc {
         };
         let buffer = self.next_buffer(active)?;
         self.follow_group_position(active, &buffer);
+        self.find_room_volume(active);
         Ok(CreateSuccess::NewBuffer(buffer))
     }
 }

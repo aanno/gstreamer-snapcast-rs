@@ -31,7 +31,7 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
 | `stream` | (empty) | Join this stream via the control API: only this client (one grouped with others in Snapweb takes a group of its own first); empty: the server's choice |
 | `display-name` | (empty) | With `stream`: the name Snapweb shows for this client, set when joining if it has none on the server yet (a rename there stays). Several clients on one host: give each its own `host-id` too, so its id stays the same |
 | `control-port` | `0` (port + 1) | The server's JSON-RPC port, used to join `stream` |
-| `session-control` | `true` | In a session: the player's Pause, Play and seeks act on the whole group, and a pause or resume elsewhere reaches the player (multiroom conventions, below). `false`: only this room pauses, seeks are refused, as by a plain live source |
+| `session-control` | `true` | In a session: the player's Pause, Play and seeks act on the whole group, a pause or resume elsewhere reaches the player, and the player's volume is the room's (multiroom conventions, below). `false`: only this room pauses, seeks are refused, as by a plain live source |
 
 ## URIs and sessions
 
@@ -69,8 +69,14 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
 - **Shared controls:** the element message `transport-controls` at READY → PAUSED:
   `shared` (true in a session with `session-control`) and `playback-medium`
   (`X-SNAPCAST-SESSION`, for a UPnP renderer's `PlaybackStorageMedium`).
+- **The room's volume** (in a session, `session-control`, with `apply-volume`): the
+  first element downstream with a stream volume (`pulsesink`, or playbin's volume,
+  i.e. playbin's `volume`/`mute`) is the room's volume. At the start its volume goes
+  to the server; afterwards both follow each other (cubic percent, as desktop
+  mixers show it), and `snapsrc` leaves the samples alone. Without such an element
+  (`alsasink`), `snapsrc` scales the samples as usual.
 - These are GStreamer conventions for multiroom sources; other sources and players
-  can follow them. Planned: the volume.
+  can follow them.
   Details: [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
 
 ## Timing

@@ -1256,3 +1256,121 @@ fn a_moved_room_redirects_its_player() {
         p.set_state(gst::State::Null).unwrap();
     }
 }
+
+/// The volume and mute of client `id` in a `Server.GetStatus` result.
+fn client_volume(status: &Value, id: &str) -> Option<(u64, bool)> {
+    let client = status["server"]["groups"]
+        .as_array()?
+        .iter()
+        .filter_map(|g| g["clients"].as_array())
+        .flatten()
+        .find(|c| c["id"] == id)?;
+    let volume = &client["config"]["volume"];
+    Some((volume["percent"].as_u64()?, volume["muted"].as_bool()?))
+}
+
+/// Convention 9: in a session, the room's volume is the player's (playbin's
+/// `volume` element here, a sound server's stream volume with `pulsesink`), kept in
+/// sync with the server both ways; snapsrc then leaves the samples alone. At the
+/// start, the player's volume goes to the server.
+#[test]
+fn the_room_volume_is_the_players() {
+    use gst_audio::prelude::*;
+    use gst_audio::{StreamVolume, StreamVolumeFormat::Cubic};
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true volume=0.8 ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300 \
+           control-port={control_port} controls=play+pause"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    let mut ctl = wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port))
+            .ok()
+            .map(|_| Controller::connect(control_port))
+    });
+
+    let uri = format!("snapcast-tcp://127.0.0.1:{port}/s?control={control_port}");
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", &uri)
+        .property(
+            "audio-sink",
+            gst::ElementFactory::make("fakesink")
+                .property("sync", true)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap();
+    player.set_context(&identity("Study", "uuid:vol"));
+    let volume = player.dynamic_cast_ref::<StreamVolume>().unwrap().clone();
+    volume.set_volume(Cubic, 0.6);
+    // The loudest sample snapsrc sends (F32).
+    let peak = Arc::new(Mutex::new(0.0f32));
+    {
+        let peak = peak.clone();
+        player.connect("source-setup", false, move |args| {
+            let source = args[1].get::<gst::Element>().unwrap();
+            let peak = peak.clone();
+            source.static_pad("src").unwrap().add_probe(
+                gst::PadProbeType::BUFFER,
+                move |_, info| {
+                    if let Some(buffer) = info.buffer() {
+                        let map = buffer.map_readable().unwrap();
+                        let loudest = map
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|b| f32::from_le_bytes(*b).abs())
+                            .fold(0.0f32, f32::max);
+                        let mut peak = peak.lock().unwrap();
+                        *peak = (*peak).max(loudest);
+                    }
+                    gst::PadProbeReturn::Ok
+                },
+            );
+            None
+        });
+    }
+    player.set_state(gst::State::Playing).unwrap();
+    let mut server = || client_volume(&ctl.call("Server.GetStatus", json!({})), "uuid:vol");
+
+    // 1. The player's volume goes to the server.
+    wait_until("the player's volume on the server", || {
+        (server()? == (60, false)).then_some(())
+    });
+
+    // 2. A controller's volume goes to the player; the samples stay at unity.
+    Controller::connect(control_port).call(
+        "Client.SetVolume",
+        json!({"id": "uuid:vol", "volume": {"percent": 25, "muted": false}}),
+    );
+    wait_until("the server's volume on the player", || {
+        ((volume.volume(Cubic) - 0.25).abs() < 0.01).then_some(())
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    *peak.lock().unwrap() = 0.0;
+    std::thread::sleep(Duration::from_millis(500));
+    let loudest = *peak.lock().unwrap();
+    assert!(
+        loudest > 0.7,
+        "snapsrc scaled the samples (peak {loudest}), the player has the volume"
+    );
+
+    // 3. The player's changes go to the server (after the echo window).
+    std::thread::sleep(Duration::from_millis(600));
+    volume.set_volume(Cubic, 0.8);
+    wait_until("the player's new volume on the server", || {
+        (server()? == (80, false)).then_some(())
+    });
+    volume.set_mute(true);
+    wait_until("the player's mute on the server", || {
+        (server()? == (80, true)).then_some(())
+    });
+    assert!((volume.volume(Cubic) - 0.8).abs() < 0.01, "no echo back");
+
+    player.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}
