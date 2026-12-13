@@ -1577,12 +1577,15 @@ impl BaseSrcImpl for SnapSrc {
         self.watch_volume(client.volume());
         // Before the watcher: its first properties may already ask for the session.
         *self.session.lock().unwrap() = client.session_control();
-        if let Some(properties) = client.session_properties() {
-            self.watch_session(properties, settings.stream.clone());
-        }
+        // Before the watcher too: a player learns that the controls are shared before
+        // the first `snapcast-session` message (the watcher posts from another thread,
+        // and came first under load, 2026-12-13).
         self.post_transport_controls(
             settings.session_control && self.session.lock().unwrap().is_some(),
         );
+        if let Some(properties) = client.session_properties() {
+            self.watch_session(properties, settings.stream.clone());
+        }
         // Downstream elements change state before us, so the sink (and the child of
         // an autoaudiosink) exists by now.
         if settings.adjust_sink {
