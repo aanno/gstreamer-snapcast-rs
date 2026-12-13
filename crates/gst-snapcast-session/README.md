@@ -24,7 +24,7 @@ gst-snapcast-session [--paused] [--idle-exit SECS] [--pause-exit SECS] \
 | `--paused` | off | preroll, then wait for `play` |
 | `--idle-exit SECS` | 120 | exit when the session hasn't played for that long (ended, or never started); `0`: never |
 | `--pause-exit SECS` | 1800 | exit when it has been paused for that long; `0`: a pause counts as idle |
-| `--unheard-pause SECS` | 5 | pause when nobody has listened for that long, then close after `--idle-exit`; `0`: play on to nobody |
+| `--unheard-pause SECS` | 5 | pause when nobody has listened for that long, then close after `--idle-exit`; a listener or `play` afterwards starts it again at the beginning; `0`: play on to nobody |
 | `--port`, `--control-port` | 1704, port + 1 | the Snapcast stream port and JSON-RPC port |
 | `--item-url URL` | none | the item's own URL, published as the stream's metadata `url`, so a renderer moved onto the stream can show the item (the redirect) |
 | `<file or URI>` | | what to play |

@@ -19,8 +19,10 @@ serde_json = { workspace = true }
 [dev-dependencies]
 # tests/session.rs: a daemon in the test process.
 gst-snapcast-daemon = { path = "../gst-snapcast-daemon" }
-gst-snapcast-engine = { workspace = true, features = ["shared"] }
+# The client: a room that comes back to an unheard session.
+gst-snapcast-engine = { workspace = true, features = ["shared", "client"] }
 serde_json = { workspace = true }
+tokio = { workspace = true }
 
 [lints]
 workspace = true

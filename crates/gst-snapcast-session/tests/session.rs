@@ -261,5 +261,77 @@ fn speaks_the_line_protocol_and_ends_with_its_stdin() {
         started.elapsed()
     );
 
+    // A room comes back to a session nobody heard: it starts again at the beginning
+    // (as after a Stop), not where nobody heard it any more (host test 31,
+    // 2026-12-13: a reused session began at 1:06).
+    let mut child = spawn(
+        &runtime_dir,
+        &[
+            "--port",
+            &port_arg,
+            "--control-port",
+            &control_arg,
+            "--unheard-pause",
+            "3",
+            long.to_str().unwrap(),
+            "s4",
+        ],
+    );
+    let lines = Lines::new(child.stdout.take().unwrap());
+    assert_eq!(lines.next().as_deref(), Some("snapcast-session 1"));
+    assert_eq!(lines.next().as_deref(), Some("ready s4"));
+    assert_eq!(lines.next().as_deref(), Some("unheard"));
+    let position = rejoin_and_play(port, control, "s4");
+    assert!(
+        position < 2.5,
+        "the room came back at {position} s, not at the beginning"
+    );
+    drop(child.stdin.take());
+    assert_eq!(lines.next().as_deref(), Some("closing stdin"));
+    assert_eq!(wait(&mut child), 0);
+
     let _ = std::fs::remove_dir_all(&runtime_dir);
+}
+
+/// A room joins `stream` and plays it, as `snapsrc` does ("Play joins"); returns
+/// the session's position 1.5 s later. Nobody heard the session for at least 3 s
+/// of playing, so where it went on from would show as 3 s or more.
+fn rejoin_and_play(port: u16, control: u16, stream: &str) -> f64 {
+    use gst_snapcast_engine::client;
+    let mut handle = client::connect(&client::ClientOptions {
+        port,
+        control_port: control,
+        stream: stream.to_owned(),
+        host_id: "session-test-room".to_owned(),
+        ..Default::default()
+    })
+    .unwrap();
+    let mut properties = handle.session_properties().unwrap();
+    let control_api = handle.session_control().unwrap();
+    gst_snapcast_engine::runtime().block_on(async {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            // Joined: the session reports itself.
+            properties
+                .wait_for(|p| p.as_ref().is_some_and(|p| p.stream == stream))
+                .await
+                .unwrap();
+            control_api.stream_control("play", "").unwrap();
+            let heard = tokio::time::sleep(Duration::from_millis(1500));
+            tokio::pin!(heard);
+            // Take the frames, as a room does, until the position is read.
+            loop {
+                tokio::select! {
+                    () = &mut heard => break,
+                    _ = handle.recv() => {}
+                }
+            }
+            properties
+                .borrow()
+                .as_ref()
+                .and_then(|p| p.position_secs)
+                .unwrap_or(f64::NAN)
+        })
+        .await
+        .expect("the room didn't join and play in time")
+    })
 }

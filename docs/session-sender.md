@@ -46,7 +46,7 @@ The defaults are what dms needs, so dms passes nothing but what it appends.
 | `--paused` | Preroll, then wait for `play` | off; dms always appends it |
 | `--idle-exit SECS` | Exit when the session hasn't played for that long: ended, or never started. `0`: never | 120 |
 | `--pause-exit SECS` | With `--idle-exit`: exit when the session has been paused for that long (at least `--idle-exit`). `0`: a pause counts as idle | 1800 (30 min, the user, 2026-11-29; a pause used to count as idle, and a resume after 2 min failed, host test 18) |
-| `--unheard-pause SECS` | When nobody has listened for that long (no connected client in a group that plays the stream), pause, and close after `--idle-exit` instead of `--pause-exit`. A listener that comes back, or a `play`, ends it. `0`: play on to nobody | 5 (the user, 2026-12-02) |
+| `--unheard-pause SECS` | When nobody has listened for that long (no connected client in a group that plays the stream), pause, and close after `--idle-exit` instead of `--pause-exit`. A listener that comes back, or a `play`, ends it and starts the session again at the beginning (2026-12-13). `0`: play on to nobody | 5 (the user, 2026-12-02) |
 | `--port`, `--control-port` | Snapcast stream port and JSON-RPC port; must match dms's `-snapcastStream` | 1704, port + 1 |
 | `--item-url URL` | The item's own URL (dms's `/res` URL), published as the stream's Snapcast metadata `url` (as a `location` tag into `snapsink`), so that a renderer moved onto the stream can show its control point the item (2026-12-03). May follow the arguments | none; the daemon appends it when dms sends one |
 | `<file or URI>` | What to play | dms appends the item's absolute path |
@@ -244,9 +244,14 @@ It was built to get the PoC running, and that worked. Its weak points:
      (fields `stream`, `listeners`).
    - The helper starts a timer at 0. After `--unheard-pause` it emits `unheard`,
      pauses (if playing), and closes after `--idle-exit`. A listener that comes back
-     makes a pause a pause again (`--pause-exit`); a `play` resumes. A room's
-     `play` for the same item within the idle time resumes where nobody heard it
-     any more.
+     makes a pause a pause again (`--pause-exit`); a `play` resumes. **Since
+     2026-12-13 both start the session again at the beginning** (the user, after
+     host test 31: BubbleUPnP chose an item again a minute after the last room had
+     left it, and the room began at 1:06 instead of 0:00; after a Stop, UPnP
+     expects the start). Until then a room's `play` for the same item within the
+     idle time resumed where nobody heard it any more. A room that pauses stays a
+     listener, so its pause never gets here; a room back within the 5 s still
+     joins the running session.
    - The daemon logs the counts (`Stream listeners stream=… count=…`; the stream since 2026-12-04) and the helper's
      `unheard` (`Session … event=unheard`).
 

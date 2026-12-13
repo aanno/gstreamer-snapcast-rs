@@ -644,6 +644,7 @@ dependencies = [
  "gst-snapcast-engine",
  "gstreamer",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

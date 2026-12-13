@@ -188,6 +188,16 @@ fn seek_to(pipeline: &gst::Element, secs: f64) {
     }
 }
 
+/// A session nobody heard (`unheard`) that is wanted again starts at the beginning:
+/// every room left it (a Stop, another item), so a room that plays the item again
+/// expects its start, as after a Stop in UPnP (the user, 2026-12-13; host test 31,
+/// where a reused session began at 1:06). Until then it went on where nobody heard
+/// it any more. A pause in a room keeps the room a listener, so it never gets here.
+fn restart_unheard(pipeline: &gst::Element, why: &str) {
+    note!("{why} after nobody heard the session: it starts again at the beginning");
+    seek_to(pipeline, 0.0);
+}
+
 /// Post [`STDIN_CLOSED`] on `bus` once stdin reaches its end (or fails).
 fn watch_stdin(bus: gst::Bus) {
     let spawned = std::thread::Builder::new()
@@ -373,7 +383,7 @@ fn main() {
                     } else {
                         nobody_since = None;
                         if std::mem::take(&mut unheard) {
-                            note!("a listener is back: a pause counts as a pause again");
+                            restart_unheard(&pipeline, "a listener is back");
                         }
                     }
                     continue;
@@ -396,9 +406,11 @@ fn main() {
                     "play" => {
                         // Someone wants it played: the session is heard again (and
                         // the time without listeners starts anew).
-                        unheard = false;
                         if nobody_since.is_some() {
                             nobody_since = Some(Instant::now());
+                        }
+                        if std::mem::take(&mut unheard) {
+                            restart_unheard(&pipeline, "play");
                         }
                         if std::mem::take(&mut ended) {
                             seek_to(&pipeline, 0.0);
