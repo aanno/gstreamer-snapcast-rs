@@ -1799,12 +1799,17 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          make install                                       # snapsrc with the conventions
          make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING
          target/dlna/gmediarender --help | grep -A1 snapcast-sessions   # "Short for --representation"
+         make check-installed                               # no WARNING (also in make doctor)
          gst-inspect-1.0 snapsrc | grep -c session-control  # 1 or more: the new snapsrc
          ```
 
-         **The `gst-inspect-1.0` check is required:** with the old `snapsrc` the
-         rooms stay silent (run 1, below). In the rooms' log, `snapsrc`'s
-         `Starting with Settings { … }` line must contain `session_control`.
+         **These checks are required:** with the old `snapsrc` the rooms stay silent
+         (run 1, below). `make check-installed` names the file GStreamer loads and
+         warns about an old one, and about a running daemon older than its binary
+         (stop it; dms starts a new one). In the rooms' log, `snapsrc`'s `Starting
+         with Settings { … }` line must contain `session_control`. A plain `make`
+         only lists the targets (until 2026-12-13 it ran `setup`, which builds
+         nothing).
 
          `make dlna-build` refuses while `dlna/gmrender-resurrect` is configured in
          place (`config.status`, from a build by hand there): `make distclean` in
@@ -1902,7 +1907,7 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 |---|---|---|
 | A self-built `pipewiresink` (`GST_PLUGIN_PATH=<pipewire>/builddir/src/gst`) fails: `pw_loop_new(): can't make support.system handle: No such file or directory`, then `Failed to connect` | The plugin loads the libpipewire from the build tree, which looks for its SPA plugins and modules under the build's prefix (`/usr/local/…`), where nothing is installed | Run it in PipeWire's uninstalled environment: `./pw-uninstalled.sh -b builddir` in the checkout opens a shell with `SPA_PLUGIN_DIR`, `PIPEWIRE_MODULE_DIR`, `GST_PLUGIN_PATH` etc. pointing into `builddir` (host test 17). Found 2026-11-29 |
 | `gst-launch-1.0 snapsrc host="" ! …` connects to a strange host, or `mdns-name=""` gives `erroneous pipeline` | The shell removes the quotes, and gst-launch joins its arguments into one string: `host= !` makes the next word the value | Quote the quotes: `'host=""'`, `'mdns-name=""'` (`listen.sh` does this for `HOST=`) |
-| Rooms on gmrender `aanno/snapcast-on-representation` stay silent; `snapsrc` joins the session and logs its tags, but no `Stream format` | An old `snapsrc` is installed (`make install` not run after the update; `snapsrc`'s `Starting with Settings` line lacks `session_control`): it doesn't send the session the `play` that gmrender no longer sends | `make install`, check with `gst-inspect-1.0 snapsrc \| grep session-control`, restart the daemon. Found 2026-12-13 (host test 31, run 1) |
+| Rooms on gmrender `aanno/snapcast-on-representation` stay silent; `snapsrc` joins the session and logs its tags, but no `Stream format` | An old `snapsrc` is installed (`make install` not run after the update; `snapsrc`'s `Starting with Settings` line lacks `session_control`): it doesn't send the session the `play` that gmrender no longer sends | `make install`, then `make check-installed` (also part of `make doctor` and `make dlna-build`): it names the file GStreamer loads and warns if it, or the running daemon, is older than the sources. Found 2026-12-13 (host test 31, run 1: built with a plain `make`, which ran `setup`; now it lists the targets) |
 | A room's log starts at its last restart; what came before is gone | The room was started with `… | tee <log>`: `tee` truncates the file at each start | `tee -a` for every process that is restarted during a test (rooms in host test 30; the scripts `scripts/test-term*.sh`). Found 2026-12-12 (host test 30, step A8) |
 | A receiver on another machine cannot connect | firewalld blocks the stream port | `sudo firewall-cmd --add-port=1704/tcp` (add `--permanent` to keep it), or use another `PORT` |
 | `snapclient` 0.35: `Options '--host' and '--port' are deprecated` | Newer versions want the server URI as last argument (`tcp://HOST:PORT`); 0.31 (devcontainer) only knows `-h`/`-p` | Harmless: 0.35 still accepts them, so `listen.sh` and the tests keep `-h`/`-p` for both versions |

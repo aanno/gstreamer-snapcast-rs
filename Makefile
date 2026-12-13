@@ -1,4 +1,4 @@
-.PHONY: setup check fmt fmt-fix clippy test doc build release inspect submodule \
+.PHONY: help check-installed setup check fmt fmt-fix clippy test doc build release inspect submodule \
 	dist dlna-build dlna-session install uninstall install-system uninstall-system test-interop test-aloop test-aloop-shared test-endurance test-mdns doctor \
 	listen-send listen-recv listen-cpp-client listen-cpp-server listen-pair listen-all listen-show
 
@@ -18,6 +18,23 @@ SYSTEM_PLUGIN_DIR ?= $(shell pkg-config --variable=pluginsdir gstreamer-1.0 2>/d
 # Where the daemon goes: snapsink starts it from PATH (or GST_SNAPCAST_DAEMON).
 BIN_DIR ?= $(HOME)/.local/bin
 SYSTEM_BIN_DIR ?= /usr/local/bin
+
+# A plain `make` prints the targets: it used to run `setup`, the first target, and
+# looked like a build (host test 31, run 1: the rooms ran an old snapsrc).
+.DEFAULT_GOAL := help
+
+## This list (each target's first `##` line)
+help:
+	@echo "Targets (details: the comments in the Makefile, docs/development.md):"
+	@awk '/^## / { if (!doc) doc = substr($$0, 4); next } \
+		/^$$/ { doc = ""; next } \
+		/^[a-z][a-z-]*:([^=]|$$)/ { if (doc) { t = $$1; sub(/:.*/, "", t); printf "  %-18s %s\n", t, doc }; doc = "" }' \
+		$(MAKEFILE_LIST)
+	@echo "After a change: 'make install' (plugins, daemon), then 'make dlna-build' for DLNA."
+
+## Warn if the plugins GStreamer loads, or the daemon on PATH, are older than the sources
+check-installed:
+	@scripts/check-installed.sh
 
 ## First-time setup: git hooks here and in the snapcast-rs submodule (.githooks:
 ## Conventional Commits, fmt on commit, `make check` on push)
@@ -47,6 +64,7 @@ test:
 doc:
 	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
+## Debug build of the workspace (target/debug; GST_PLUGIN_PATH for tests by hand)
 build:
 	cargo build --workspace
 
@@ -55,6 +73,7 @@ build:
 # SNAPSINK_FEATURES: extra snapsink features, e.g. `control` for the control API in
 # mode embedded (in modes auto/shared the daemon serves it).
 SNAPSINK_FEATURES ?=
+## Release build of the shipped crates (target/release); 'make install' installs it
 release:
 	cargo build --release -p gst-plugin-snapsink $(if $(SNAPSINK_FEATURES),--features $(SNAPSINK_FEATURES))
 	cargo build --release -p gst-plugin-snapsrc
@@ -192,6 +211,8 @@ dlna-build:
 	cargo build --release -p dlna-relay
 	ln -sfn ../release/dlna-relay $(DLNA_DIR)/dlna-relay
 	@echo "Built $(DLNA_DIR)/dms, $(DLNA_DIR)/gmediarender, $(DLNA_DIR)/gst-snapcast-session and $(DLNA_DIR)/dlna-relay"
+	@# The rooms load the installed plugins, not this tree's (host test 31, run 1).
+	@scripts/check-installed.sh
 
 ## DLNA PoC: a file as a Snapcast session that obeys play/pause/seek (stands in for dms
 ## until it feeds sessions): SESSION_FILE, STREAM (default), PORT (1704; control: PORT+1).

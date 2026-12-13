@@ -95,6 +95,8 @@ make test-endurance  # an hour on the snd-aloop card: dropouts, offsets, memory 
 make test-mdns     # mDNS discovery (needs multicast)
 make dlna-build    # the DLNA forks and tools into target/dlna (DLNA tests)
 make doctor    # tools, elements, plugins and sound devices on this machine
+make check-installed  # the plugins GStreamer loads and the daemon: older than the sources? (in doctor, dlna-build)
+make           # lists the targets (it builds nothing)
 ```
 
 Git hooks (`.githooks`, enabled by `make setup`): commit messages follow

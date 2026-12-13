@@ -38,7 +38,8 @@ else
         if gst-inspect-1.0 --exists "$e" 2>/dev/null; then ok "$e"; else warn "$e not available"; fi
     done
     for e in snapsink snapsrc; do
-        file=$(gst-inspect-1.0 "$e" 2>/dev/null | sed -n 's/^ *Filename *//p' | head -1)
+        # LC_ALL=C: gst-inspect translates its labels (a German "Dateiname").
+        file=$(LC_ALL=C gst-inspect-1.0 "$e" 2>/dev/null | sed -n 's/^ *Filename *//p' | head -1)
         if [ -n "$file" ]; then ok "$e from $file"; else warn "$e not found (make install, or set GST_PLUGIN_PATH=target/debug)"; fi
     done
     if [ -n "${GST_PLUGIN_PATH:-}" ]; then
@@ -78,6 +79,16 @@ if [ -n "$snapweb_dir" ]; then
 else
     warn "no Snapweb (the daemon looks for snapweb/index.html in ~/.local/share and \$XDG_DATA_DIRS; scripts/fetch-snapweb.sh gets it)"
 fi
+
+section "Up to date with this tree (the plugins GStreamer loads, the daemon)"
+"$(dirname "$0")/check-installed.sh" | while IFS= read -r line; do
+    case "$line" in
+    WARNING:*) warn "${line#WARNING: }" ;;
+    "         "*) warn "  ${line#         }" ;;
+    "(A tree"*) printf '        %s\n' "$line" ;;
+    *) ok "$line" ;;
+    esac
+done
 
 section "Reference C++ Snapcast (interop and listening tests)"
 for b in "${SNAPCLIENT:-snapclient}" "${SNAPSERVER:-snapserver}"; do

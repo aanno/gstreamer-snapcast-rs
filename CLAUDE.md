@@ -61,6 +61,7 @@ is only a stub for old links (the design is `docs/dlna-design.md`).
 ## Commands
 
 ```sh
+make                               # lists the targets
 make setup                         # once: git hooks here and in snapcast-rs
 make check                         # fmt + clippy (-D warnings) + tests + rustdoc (-D warnings)
 cargo test -p gst-plugin-snapsink  # single crate
@@ -71,6 +72,7 @@ make test-aloop-shared             # the same, with the sender in the shared ser
 make test-endurance                # F3: an hour on the snd-aloop card, CSV per minute
 make test-mdns                     # #[ignore]d mDNS discovery tests (need multicast)
 make doctor                        # what this machine has (tools, elements, sound devices)
+make check-installed               # are the plugins GStreamer loads and the daemon up to date?
 make install / make listen-all     # per-user install; listening tests (scripts/listen.sh)
 make dist                          # release tarball with install.sh (target/dist/)
 GST_PLUGIN_PATH=$PWD/target/debug GST_DEBUG=snapsink:6 gst-launch-1.0 audiotestsrc num-buffers=50 ! snapsink
