@@ -1431,3 +1431,44 @@ fn the_end_of_the_groups_track_ends_the_rooms_stream() {
     player.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
 }
+
+/// `adjust-sink` also inside playbin, where the source is linked only once data
+/// flows: the sink must end up at `slave-method=resample` (host test 31, 2026-12-13:
+/// every gmrender room ran at `skew`). ALSA's `null` device is a real audio sink
+/// without a sound card.
+#[test]
+fn adjust_sink_reaches_the_sink_inside_playbin() {
+    init();
+    if gst::ElementFactory::find("alsasink").is_none() {
+        eprintln!("skipped: no alsasink");
+        return;
+    }
+    let port = free_port();
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    let sink = gst::ElementFactory::make("alsasink")
+        .property("device", "null")
+        .build()
+        .unwrap();
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", format!("snapcast-tcp://127.0.0.1:{port}/s"))
+        .property("audio-sink", &sink)
+        .build()
+        .unwrap();
+    player.set_state(gst::State::Playing).unwrap();
+    let method = || {
+        sink.property_value("slave-method")
+            .get::<&gst::glib::EnumValue>()
+            .map(|v| v.nick().to_owned())
+            .unwrap_or_default()
+    };
+    wait_until("slave-method=resample on the sink", || {
+        (method() == "resample").then_some(())
+    });
+    player.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}

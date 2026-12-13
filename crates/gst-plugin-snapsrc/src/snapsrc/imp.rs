@@ -314,6 +314,9 @@ struct Active {
     /// and found.
     room_volume_tries: u32,
     room_volume_found: bool,
+    /// `adjust-sink`: an audio sink was found (adjusted or left alone), and the tries.
+    sink_adjusted: bool,
+    sink_tries: u32,
 }
 
 /// Convention 9: the room's volume, kept in sync between the server (this client's
@@ -1148,14 +1151,15 @@ impl SnapSrc {
     }
 
     /// Sets `slave-method=resample` on the downstream audio sink (see "Clock").
-    fn adjust_sink(&self) {
+    /// Returns whether there was an audio sink downstream (adjusted or left alone).
+    fn adjust_sink(&self) -> bool {
         let Some(sink) = self.downstream_audio_sink() else {
             gst::debug!(
                 CAT,
                 imp = self,
-                "No audio sink downstream, nothing to adjust"
+                "No audio sink downstream (yet), nothing to adjust"
             );
-            return;
+            return false;
         };
         let current = sink.property_value("slave-method");
         let nick = current
@@ -1178,6 +1182,27 @@ impl SnapSrc {
                 imp = self,
                 "Leaving {} at slave-method={nick}",
                 sink.name()
+            );
+        }
+        true
+    }
+
+    /// `adjust-sink` from the streaming thread, after each of the first buffers, until
+    /// a sink is found: inside playbin the source is linked only once data flows, so
+    /// `start()` found none, and every gmrender room ran its sink at `skew`, up to
+    /// `drift-tolerance` (40 ms) off (host test 31, 2026-12-13).
+    fn adjust_sink_late(&self, active: &mut Active) {
+        const MAX_TRIES: u32 = 50;
+        if active.sink_adjusted || active.sink_tries >= MAX_TRIES {
+            return;
+        }
+        active.sink_tries += 1;
+        active.sink_adjusted = self.adjust_sink();
+        if !active.sink_adjusted && active.sink_tries == MAX_TRIES {
+            gst::info!(
+                CAT,
+                imp = self,
+                "No audio sink downstream: adjust-sink has nothing to do"
             );
         }
     }
@@ -1631,10 +1656,9 @@ impl BaseSrcImpl for SnapSrc {
             self.watch_session(properties, settings.stream.clone());
         }
         // Downstream elements change state before us, so the sink (and the child of
-        // an autoaudiosink) exists by now.
-        if settings.adjust_sink {
-            self.adjust_sink();
-        }
+        // an autoaudiosink) exists by now, if it is linked: in playbin it isn't yet,
+        // and `create()` tries again (`adjust_sink_late`).
+        let sink_adjusted = !settings.adjust_sink || self.adjust_sink();
         self.flushing.send_replace(false);
         *self.state.lock().unwrap() = Some(Active {
             client,
@@ -1650,6 +1674,8 @@ impl BaseSrcImpl for SnapSrc {
             anchor_seen: 0,
             room_volume_tries: 0,
             room_volume_found: false,
+            sink_adjusted,
+            sink_tries: 0,
         });
         Ok(())
     }
@@ -1782,6 +1808,7 @@ impl PushSrcImpl for SnapSrc {
         };
         let buffer = self.next_buffer(active)?;
         self.follow_group_position(active, &buffer);
+        self.adjust_sink_late(active);
         self.find_room_volume(active);
         Ok(CreateSuccess::NewBuffer(buffer))
     }
