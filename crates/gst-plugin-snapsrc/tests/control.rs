@@ -1016,3 +1016,170 @@ fn a_seek_in_a_room_seeks_the_group() {
     room.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
 }
+
+/// The next message on `bus` that `want` picks, within `within`.
+fn next_message(
+    bus: &gst::Bus,
+    within: Duration,
+    want: impl Fn(&gst::Message) -> bool,
+) -> Option<gst::Message> {
+    let deadline = Instant::now() + within;
+    while Instant::now() < deadline {
+        if let Some(m) = bus.timed_pop(gst::ClockTime::from_mseconds(50))
+            && want(&m)
+        {
+            return Some(m);
+        }
+    }
+    None
+}
+
+fn requested_state(m: &gst::Message) -> Option<gst::State> {
+    match m.view() {
+        gst::MessageView::RequestState(r) => Some(r.requested_state()),
+        _ => None,
+    }
+}
+
+/// The next stream command at the sender, if one comes within `within`.
+fn next_command(sender: &gst::Element, within: Duration) -> Option<String> {
+    next_message(&sender.bus().unwrap(), within, |m| {
+        m.structure()
+            .is_some_and(|s| s.name() == "snapcast-stream-control")
+    })
+    .map(|m| m.structure().unwrap().get::<String>("command").unwrap())
+}
+
+/// Conventions 1, 4 and 5: two rooms in one session. The user's Pause in one room
+/// pauses the group, the other room is asked to follow (`request-state`) and sends
+/// nothing back; Play in that room resumes the group, and the first follows. Stop
+/// leaves the group alone, and a room that joins a paused group with Play resumes
+/// it. Both report their controls as shared.
+#[test]
+fn pause_and_play_in_one_room_act_on_the_group() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300 \
+           control-port={control_port} controls=play+pause+seek"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port)).ok()
+    });
+    let uri = format!("snapcast-tcp://127.0.0.1:{port}/s?control={control_port}");
+    let room = || {
+        let player = gst::ElementFactory::make("playbin")
+            .property("uri", &uri)
+            .property(
+                "audio-sink",
+                gst::ElementFactory::make("fakesink")
+                    .property("sync", true)
+                    .build()
+                    .unwrap(),
+            )
+            .build()
+            .unwrap();
+        player.set_state(gst::State::Playing).unwrap();
+        let bus = player.bus().unwrap();
+        let controls = next_message(&bus, TIMEOUT, |m| {
+            m.structure()
+                .is_some_and(|s| s.name() == "transport-controls")
+        })
+        .expect("transport-controls");
+        let s = controls.structure().unwrap();
+        assert_eq!(s.get::<bool>("shared"), Ok(true));
+        assert_eq!(s.get::<&str>("playback-medium"), Ok("X-SNAPCAST-SESSION"));
+        wait_for_session(&bus, "the playing session", |s| {
+            s.get::<&str>("playback-status") == Ok("playing")
+        });
+        player
+    };
+    let a = room();
+    let b = room();
+    let quiet = Duration::from_millis(700);
+    // Nothing was sent on the way: both joined a playing group.
+    assert_eq!(next_command(&sender, quiet), None);
+
+    // Pause in A: the group pauses (the sender acts, as dms does); B follows.
+    a.set_state(gst::State::Paused).unwrap();
+    assert_eq!(next_command(&sender, TIMEOUT).as_deref(), Some("pause"));
+    sender.set_state(gst::State::Paused).unwrap();
+    let asked = next_message(&b.bus().unwrap(), TIMEOUT, |m| requested_state(m).is_some())
+        .expect("request-state at B");
+    assert_eq!(requested_state(&asked), Some(gst::State::Paused));
+    // A paused itself: nobody asks it.
+    assert!(next_message(&a.bus().unwrap(), quiet, |m| requested_state(m).is_some()).is_none());
+    b.set_state(gst::State::Paused).unwrap(); // B's player follows: no echo
+    assert_eq!(next_command(&sender, quiet), None);
+
+    // Play in B: the group resumes; A follows.
+    b.set_state(gst::State::Playing).unwrap();
+    assert_eq!(next_command(&sender, TIMEOUT).as_deref(), Some("play"));
+    sender.set_state(gst::State::Playing).unwrap();
+    let asked = next_message(&a.bus().unwrap(), TIMEOUT, |m| requested_state(m).is_some())
+        .expect("request-state at A");
+    assert_eq!(requested_state(&asked), Some(gst::State::Playing));
+    a.set_state(gst::State::Playing).unwrap();
+    assert_eq!(next_command(&sender, quiet), None);
+
+    // Stop in A (gmrender: READY): only A leaves.
+    a.set_state(gst::State::Ready).unwrap();
+    assert_eq!(next_command(&sender, quiet), None);
+
+    // A room joining a paused group with Play resumes it.
+    b.set_state(gst::State::Paused).unwrap();
+    assert_eq!(next_command(&sender, TIMEOUT).as_deref(), Some("pause"));
+    sender.set_state(gst::State::Paused).unwrap();
+    wait_for_session(&b.bus().unwrap(), "the paused session", |s| {
+        s.get::<&str>("playback-status") == Ok("paused")
+    });
+    a.set_state(gst::State::Playing).unwrap();
+    assert_eq!(next_command(&sender, TIMEOUT).as_deref(), Some("play"));
+
+    for p in [&a, &b, &sender] {
+        p.set_state(gst::State::Null).unwrap();
+    }
+}
+
+/// `session-control=false`: the controls aren't shared, and a pause stays in the room.
+#[test]
+fn without_session_control_a_pause_stays_in_the_room() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" \
+           control-port={control_port} controls=play+pause"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port)).ok()
+    });
+    let room = gst::parse::launch(&format!(
+        "snapsrc port={port} stream=s control-port={control_port} session-control=false \
+         ! fakesink sync=true"
+    ))
+    .unwrap();
+    room.set_state(gst::State::Playing).unwrap();
+    let bus = room.bus().unwrap();
+    let controls = next_message(&bus, TIMEOUT, |m| {
+        m.structure()
+            .is_some_and(|s| s.name() == "transport-controls")
+    })
+    .expect("transport-controls");
+    assert_eq!(
+        controls.structure().unwrap().get::<bool>("shared"),
+        Ok(false)
+    );
+    wait_for_session(&bus, "the session", |s| {
+        s.get::<&str>("playback-status") == Ok("playing")
+    });
+    room.set_state(gst::State::Paused).unwrap();
+    assert_eq!(next_command(&sender, Duration::from_millis(700)), None);
+    room.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}

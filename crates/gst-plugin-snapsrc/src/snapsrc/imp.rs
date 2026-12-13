@@ -121,6 +121,19 @@
 //!   (set on the element or a bin above it). A player answers with a context whose
 //!   structure has `name` and `id`; they become `display-name` and `host-id` unless
 //!   those properties are set.
+//! - **Seek (convention 2):** a seek in time at normal rate becomes the group's
+//!   `setPosition`; GstBaseSrc's seek is never used (a live source can't), and the
+//!   room doesn't flush: the group's audio after the jump arrives with the group's
+//!   timing.
+//! - **Pause and Play (convention 1):** the user's PLAYING -> PAUSED sends `pause`,
+//!   PAUSED -> PLAYING sends `play`, if the group isn't in that state already.
+//!   The user's: the top-level target state is PAUSED or PLAYING; Stop and a new
+//!   track pass PAUSED on their way to READY (see `player_state_changed`).
+//! - **Paused or resumed elsewhere (convention 4):** a change of the group's
+//!   playback status that differs from the player's target posts `request-state`.
+//! - **Shared controls (convention 5):** the element message `transport-controls`
+//!   (`shared`, and `playback-medium` while shared) at READY -> PAUSED.
+//! - `session-control=false` switches the conventions 1, 2, 4 off (`shared` false).
 
 //! # Gaps
 //!
@@ -153,6 +166,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use gst::glib;
+use gst::glib::translate::FromGlib;
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gst_base::prelude::*;
@@ -188,6 +202,11 @@ const DEFAULT_APPLY_VOLUME: bool = true;
 const DEFAULT_SESSION_CONTROL: bool = true;
 /// Name of the element message with the session's stream properties.
 const SESSION_MESSAGE: &str = "snapcast-session";
+/// The element message saying whether the transport controls are shared (5).
+const TRANSPORT_CONTROLS: &str = "transport-controls";
+/// What a UPnP renderer may report as `PlaybackStorageMedium` while they are; what
+/// `dlna-relay` reads.
+const PLAYBACK_MEDIUM: &str = "X-SNAPCAST-SESSION";
 /// The context type a player answers with the room's name and id (convention 6).
 const IDENTITY_CONTEXT: &str = "renderer-identity";
 /// The stream time may be this far off the group's position before snapsrc sends a
@@ -278,8 +297,10 @@ struct Anchor {
     at_usec: i64,
     playing: bool,
     duration_ns: Option<u64>,
-    /// The stream accepts `setPosition`.
+    /// The stream accepts `setPosition`, `play`, `pause`.
     can_seek: bool,
+    can_play: bool,
+    can_pause: bool,
     /// Counts the anchors, so that `create()` sees a new one.
     generation: u64,
 }
@@ -496,19 +517,142 @@ impl SnapSrc {
             Some(a) if a.position_ns == position_ns && a.playing == playing => {
                 a.duration_ns = duration_ns;
                 a.can_seek = p.can_seek;
+                a.can_play = p.can_play;
+                a.can_pause = p.can_pause;
             }
             _ => {
                 let generation = anchor.as_ref().map_or(1, |a| a.generation + 1);
+                // The playback status changed (or is known for the first time).
+                let status_change = match anchor.as_ref() {
+                    None => Some(None),
+                    Some(a) if a.playing != playing => Some(Some(a.playing)),
+                    Some(_) => None,
+                };
                 *anchor = Some(Anchor {
                     position_ns,
                     at_usec: now_usec(),
                     playing,
                     duration_ns,
                     can_seek: p.can_seek,
+                    can_play: p.can_play,
+                    can_pause: p.can_pause,
                     generation,
                 });
+                drop(anchor);
+                if let Some(was) = status_change {
+                    self.group_state_changed(was, playing);
+                }
             }
         }
+    }
+
+    /// Conventions 1 and 4 (section 4 of `docs/snapsrc-session-control.md`):
+    /// PLAYING -> PAUSED (`playing` false) or PAUSED -> PLAYING (true) of this
+    /// element. Only the user's: the top-level target state tells them from Stop,
+    /// a new track or NULL, which pass PAUSED on their way to READY (measured
+    /// 2026-12-13 with playbin). An application that pauses and plays again at once
+    /// (its own buffering handling) pauses the group briefly; uridecodebin buffers
+    /// no `snapcast-tcp://` stream, so gmrender doesn't.
+    fn player_state_changed(&self, playing: bool) {
+        let Some(anchor) = self.group_control() else {
+            return;
+        };
+        let (top, target) = self.top_level_target();
+        let wanted = if playing {
+            gst::State::Playing
+        } else {
+            gst::State::Paused
+        };
+        if target != wanted {
+            gst::debug!(
+                CAT,
+                imp = self,
+                "{} heads for {target:?}: not the user's, the group stays",
+                top.name()
+            );
+            return;
+        }
+        if anchor.playing == playing {
+            return; // the group is there already (e.g. this answers request-state)
+        }
+        let (command, accepted) = if playing {
+            ("play", anchor.can_play)
+        } else {
+            ("pause", anchor.can_pause)
+        };
+        if !accepted {
+            gst::info!(
+                CAT,
+                imp = self,
+                "The group's stream doesn't accept {command}: only this room changes"
+            );
+            return;
+        }
+        gst::info!(
+            CAT,
+            imp = self,
+            "The user's {command}: the group's {command}"
+        );
+        self.stream_control(command, "");
+    }
+
+    /// The group's playback status changed (`was`: before; `None`: the first one
+    /// known). Convention 4: when it differs from what the player asked for, the
+    /// player is asked to follow (`request-state`). The first status, paused while
+    /// the player plays, is the user's Play of this room instead: it joins and
+    /// resumes the group (section 3.1, "Play joins"). Runs on the session watcher.
+    fn group_state_changed(&self, was: Option<bool>, playing: bool) {
+        let Some(anchor) = self.group_control() else {
+            return;
+        };
+        let (top, target) = self.top_level_target();
+        let player_playing = match target {
+            gst::State::Playing => true,
+            gst::State::Paused => false,
+            _ => return, // starting or stopping: nothing to follow
+        };
+        if player_playing == playing {
+            return;
+        }
+        if was.is_none() && player_playing && anchor.can_play {
+            gst::info!(
+                CAT,
+                imp = self,
+                "Joined a paused group with the user's Play: the group's play"
+            );
+            self.stream_control("play", "");
+            return;
+        }
+        let state = if playing {
+            gst::State::Playing
+        } else {
+            gst::State::Paused
+        };
+        gst::info!(
+            CAT,
+            imp = self,
+            "The group {} elsewhere: asking {} for {state:?}",
+            if playing { "plays" } else { "paused" },
+            top.name()
+        );
+        let obj = self.obj();
+        let _ = obj.post_message(
+            gst::message::RequestState::builder(state)
+                .src(&*obj)
+                .build(),
+        );
+    }
+
+    /// Convention 5: whether Pause, Play and Seek on this pipeline reach the whole
+    /// group, posted at READY -> PAUSED (true or false).
+    fn post_transport_controls(&self, shared: bool) {
+        let mut s = gst::Structure::builder(TRANSPORT_CONTROLS).field("shared", shared);
+        if shared {
+            s = s.field("playback-medium", PLAYBACK_MEDIUM);
+        }
+        gst::info!(CAT, imp = self, "Transport controls shared: {shared}");
+        let obj = self.obj();
+        let _ = obj.post_message(gst::message::Element::builder(s.build()).src(&*obj).build());
     }
 
     /// Puts the group's position into the segment before `buffer` goes out (see
@@ -855,9 +999,11 @@ impl ObjectImpl for SnapSrc {
                 glib::ParamSpecBoolean::builder("session-control")
                     .nick("Session control")
                     .blurb(
-                        "In a session: the player's seeks act on the whole group \
-                         (the multiroom conventions, docs/snapsrc-session-control.md). \
-                         False: snapsrc refuses seeks, like a plain live source",
+                        "In a session: the player's Pause, Play and seeks act on the \
+                         whole group, and a pause or resume elsewhere is passed on as \
+                         request-state (the multiroom conventions, \
+                         docs/snapsrc-session-control.md). False: only this room \
+                         pauses, and seeks are refused, like a plain live source",
                     )
                     .default_value(DEFAULT_SESSION_CONTROL)
                     .mutable_ready()
@@ -1049,7 +1195,34 @@ impl ElementImpl for SnapSrc {
                 .build();
             let _ = self.obj().post_message(message);
         }
-        self.parent_change_state(transition)
+        let result = self.parent_change_state(transition)?;
+        match transition {
+            gst::StateChange::PlayingToPaused => self.player_state_changed(false),
+            gst::StateChange::PausedToPlaying => self.player_state_changed(true),
+            _ => {}
+        }
+        Ok(result)
+    }
+}
+
+impl SnapSrc {
+    /// The top-level element (the pipeline) and its target state: the state its
+    /// application last asked for (`GST_STATE_TARGET`). `gst_element_set_state()`
+    /// sets it before the children change state (section 4 of
+    /// `docs/snapsrc-session-control.md`).
+    fn top_level_target(&self) -> (gst::Element, gst::State) {
+        let mut top: gst::Element = self.obj().clone().upcast();
+        while let Some(parent) = top.parent().and_then(|p| p.downcast::<gst::Element>().ok()) {
+            top = parent;
+        }
+        let target = {
+            let _lock = top.object_lock();
+            // SAFETY: a GstElement's target_state, read under its object lock as
+            // GST_STATE_TARGET() is documented to be; no gstreamer-rs accessor.
+            let raw = unsafe { (*top.as_ptr()).target_state };
+            unsafe { gst::State::from_glib(raw) }
+        };
+        (top, target)
     }
 }
 
@@ -1116,10 +1289,14 @@ impl BaseSrcImpl for SnapSrc {
             client.instance()
         );
         self.watch_volume(client.volume());
+        // Before the watcher: its first properties may already ask for the session.
+        *self.session.lock().unwrap() = client.session_control();
         if let Some(properties) = client.session_properties() {
             self.watch_session(properties);
         }
-        *self.session.lock().unwrap() = client.session_control();
+        self.post_transport_controls(
+            settings.session_control && self.session.lock().unwrap().is_some(),
+        );
         // Downstream elements change state before us, so the sink (and the child of
         // an autoaudiosink) exists by now.
         if settings.adjust_sink {

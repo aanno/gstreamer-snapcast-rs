@@ -31,7 +31,7 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
 | `stream` | (empty) | Join this stream via the control API: only this client (one grouped with others in Snapweb takes a group of its own first); empty: the server's choice |
 | `display-name` | (empty) | With `stream`: the name Snapweb shows for this client, set when joining if it has none on the server yet (a rename there stays). Several clients on one host: give each its own `host-id` too, so its id stays the same |
 | `control-port` | `0` (port + 1) | The server's JSON-RPC port, used to join `stream` |
-| `session-control` | `true` | In a session: the player's seeks act on the whole group (multiroom conventions, below). `false`: seeks are refused, as by a plain live source |
+| `session-control` | `true` | In a session: the player's Pause, Play and seeks act on the whole group, and a pause or resume elsewhere reaches the player (multiroom conventions, below). `false`: only this room pauses, seeks are refused, as by a plain live source |
 
 ## URIs and sessions
 
@@ -56,8 +56,17 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
 - **Seek** (in a session, `session-control`): a seek in time at normal rate becomes the
   group's `setPosition`; every room jumps, this one without a flush. Seekable (the
   seeking query) while the group's stream accepts seeks.
-- These are the first GStreamer conventions for multiroom sources. Planned: state
-  changes that act on the group, shared controls, redirect, volume.
+- **Pause and Play** (in a session, `session-control`): the player's Pause (PLAYING →
+  PAUSED) pauses the group, Play resumes it; Stop and a new track (which pass PAUSED
+  on their way to READY) don't. When the group is paused or resumed elsewhere,
+  `snapsrc` posts `request-state` (`GST_MESSAGE_REQUEST_STATE`) for the player to
+  follow. A player that pauses and plays again at once (its own buffering handling)
+  pauses the group briefly.
+- **Shared controls:** the element message `transport-controls` at READY → PAUSED:
+  `shared` (true in a session with `session-control`) and `playback-medium`
+  (`X-SNAPCAST-SESSION`, for a UPnP renderer's `PlaybackStorageMedium`).
+- These are GStreamer conventions for multiroom sources; other sources and players
+  can follow them. Planned: redirect, volume.
   Details: [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
 
 ## Timing
