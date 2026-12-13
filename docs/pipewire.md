@@ -242,6 +242,44 @@ opens a PulseAudio context per element, named by `client-name`. Ways to get
   change, and the core is shared by all PipeWire elements of a process);
 - `pulsesink`, which does this already (recommended anyway).
 
+### Room 2 missing in pavucontrol (host test 31 step 11, 2026-12-13)
+
+**Seen:** with `pipewiresink` and the stopgap, pavucontrol often didn't show room 2
+at all (the user). The logs show the stopgap working (`pipewiresink titles:` at each
+track); they can't show what pavucontrol listed. What `pipewiresink` does (read in
+`src/gst/gstpipewiresink.c`, PipeWire master, 2026-12-13):
+- **The node exists only while the stream is connected:** `pw_stream_new` at NULL
+  to READY, but `pw_stream_connect` only in `set_caps`, when the first data arrives
+  (with `snapsrc` inside playbin: about 300 ms after Play). `pw_stream_destroy` at
+  READY to NULL.
+- **The stopgap goes to NULL at every track** (`reset_for_new_track()`), so room 2's
+  node is destroyed at every track change and comes back with the next data, under
+  a new name (the title, `media.name`) and a new id. Stop alone (READY) keeps it.
+- **Pause:** PLAYING to PAUSED calls `pw_stream_set_active(false)` ("stop play ASAP by
+  corking"); the node stays. Whether pavucontrol shows an inactive stream differently
+  is not checked.
+
+So the entry comes and goes with each track and changes its name; a missing entry
+for longer than a track change is not explained yet. **For the rerun:** when room 2
+is missing in pavucontrol, `pactl list short sink-inputs` and `pw-cli ls Node | grep
+-B2 -A8 'room 2\|gmediarender'`, with the time.
+
+**A fix in PipeWire: already merged.** The stopgap exists only because
+`pipewiresink` ignored tags. MR 3210 (tags into `media.title`, `media.artist` and
+`media.name`; `docs/upstream-prs.md`) is in master, not yet in a release. With a
+release that has it, gmrender runs without `--gstout-pipewire-titles`, stays at READY
+between tracks, and room 2 keeps one node with one name; the titles change in place
+(`pw_stream_update_properties`). Nothing else to change in PipeWire for this; a new
+issue would first need the evidence above.
+
+**Not PipeWire's: rate matching.** `pipewiresink` has had `slave-method`
+(`none`/`resample`, default `none`) since PipeWire 1.3.81 (`0658ff93d`, 2024-12-03),
+but it isn't a `GstAudioBaseSink`, so `snapsrc`'s `adjust-sink` doesn't find it
+(`No audio sink downstream: adjust-sink has nothing to do` in room 2's log). Its
+`resample` steers the stream's rate by the queue's fill, not like the base class's
+`resample`. Teaching `adjust-sink` about it would be a change in `snapsrc`, after
+measuring (section 2, test 3).
+
 ### Desktop media controls: MPRIS (an idea, not planned)
 
 What desktops show as "what plays" (GNOME's and KDE's media controls, the lock

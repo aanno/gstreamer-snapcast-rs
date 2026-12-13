@@ -280,6 +280,9 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   starts the daemon if none runs.
 - 2026-12-02 (user): **unheard sessions pause in place** after 5 s without listeners,
   then idle 120 s; the listener count lives in `snapsink`, for every application.
+  **Changed 2026-12-13 (user):** wanted again (a listener back, or `play`), an
+  unheard session starts at the beginning, not where nobody heard it (host test 31
+  step 11: a reused session began at 1:06).
 - 2026-12-03 (user): **Snapweb may go away when nothing plays** (the daemon runs a
   server only while a sender is connected).
 - 2026-12-03 (user): **`snapsrc` takes a group of its own on purpose** when joining a
@@ -416,8 +419,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      reached the sink inside playbin (every gmrender room so far ran at `skew`), fixed
      `23e3d86`. Run 4
      passed steps 1–10 by the logs (resample set in both rooms, track ends, seeks,
-     redirect); a seek's position glitch fixed (`2dcff2a`). Next: step 11
-     (`pipewiresink` titles) separately, then the submodule pointer to
+     redirect); a seek's position glitch fixed (`2dcff2a`). Step 11 run 1
+     (`pipewiresink` titles): the session and the rooms paused, but BubbleUPnP kept
+     sending Pause (cause open); a reused unheard session began at 1:06 (now starts
+     at 0); a Seek right after Play was lost (gmrender pending seek). Next: step 11
+     again, then the submodule pointer to
      `aanno/snapcast-on-representation` (the user's decision). The Snapcast parts only
      if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is

@@ -1951,6 +1951,31 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         249, 16, 249 within two seconds (the old anchor until the sender's next
         report); the relay logged three seeks but sent nothing (a session). Fixed in
         `2dcff2a`: a seek re-anchors the room's position at once.
+    - **Step 11, run 1, 2026-12-13 (11:21–11:24 local; room 2 on `pipewiresink`
+      with `--gstout-pipewire-titles`): strange to the user, problems with Pause;
+      to redo.**
+      - By the logs every Pause worked: BubbleUPnP's Pause on room 1 (11:23:02,
+        11:23:34, 11:23:57) became the session's `pause`, room 2 followed (`The
+        group paused elsewhere`, `PAUSED_PLAYBACK`), the relay's positions stood
+        still. But BubbleUPnP then sent Pause again and again (6, 1 and 3 times;
+        all answered OK) and never Play: it seems to have kept showing "playing",
+        although room 1 evented `PAUSED_PLAYBACK`. Cause open. Before (11:21:20–57,
+        room 1 just restarted and stopped) it sent 4 Stops and 4 Pauses (701).
+      - Track 4 began at 1:06 in room 1: dms reused its session (`Session reused`),
+        which yaacc had played in room 2 a minute before, then unheard since
+        11:22:54. Fixed: an unheard session that is wanted again starts at the
+        beginning (`gst-snapcast-session`, decision in `docs/claude/memory.md`).
+      - BubbleUPnP's Seek to 2:18 75 ms after Play was lost (no `setPosition`),
+        while gmrender answered OK: playbin hadn't linked the source yet. Fixed in
+        gmrender `4842bd7`: the seek is kept and tried again every 100 ms.
+      - Titles: `media.name` was the file name for the first two tracks (no DIDL
+        title before Play), then `Visioni – Alice`, `Tempo senza tempo – Alice`.
+      - pavucontrol often didn't show room 2: `docs/pipewire.md`, "Room 2 missing in
+        pavucontrol" (what to capture in the rerun).
+      - Room 2: `No audio sink downstream: adjust-sink has nothing to do`
+        (`pipewiresink` isn't an audio base sink; expected).
+      - **For the rerun:** restart BubbleUPnP after the rooms; note per Pause what
+        each room plays and what BubbleUPnP shows.
 
 ## Gotchas
 
