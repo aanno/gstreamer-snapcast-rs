@@ -10,7 +10,9 @@ gmrender follows `request-state` (`043fec4`) and reports the shared controls
 (`ea50173`, with PR #302's `PlayMedium` fix cherry-picked, `8e3b084`). Step 4 built
 (2026-12-13): the redirect, and gmrender follows it (`89e8ef3`). Step 5 built
 (2026-12-13): the volume (section 3.7); gmrender shows playbin's volume (`782c5fc`).
-Next: the host test with two rooms and `dlna-relay`.
+Host test 31 (2026-12-13, run 2) found convention 10 missing, the end of the track
+(section 3.8): built the same day in `snapsrc` (`699fed5`), gmrender needs nothing.
+Next: test 31 again from step 7.
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -55,6 +57,7 @@ what happens without it (section 2).
 | 7 | **Tags** for the current item: title, artist, album (standard tags) | source → player | The control point shows what the group plays, also after another room changed it | No title, or the old item's |
 | 8 | **`GST_MESSAGE_REDIRECT`** with the new item's URL when a group controller moves the room to another stream | source → player | The player follows it (new URI, its negotiation, the new stream): the URI it reports is right, and a relay notices | The room plays the new stream but reports the old item; a relay doesn't notice the move |
 | 9 | **Volume:** the source's `volume`/`mute` (with notify) is the room's volume in the group | both | One volume per room: control point, group controller and desktop mixer agree | Two volumes (the group's and the sink's) drift apart; changes in the group controller don't show in the control point |
+| 10 | **The end of the group's track is EOS** (after its audio has played), not a pause | source → player | The player moves on as at the end of a file: its next URI (gapless), or its control point's next item | Added 2026-12-13 (host test 31). Without it: the room is asked to pause, the control point shows Paused and stays on the track; a source that just goes silent leaves the player PLAYING forever |
 
 ## 3. The conventions in detail
 
@@ -178,6 +181,31 @@ does nothing Snapcast-specific:
   server (it arrives after the stream connects, as a notification, so it goes the
   element → server way).
 
+### 3.8 The end of the track (10)
+
+Built 2026-12-13 (`snapsrc` `699fed5`), after host test 31 found it missing: the
+nine conventions had no end. A Snapcast session's sender reports `stopped` when its
+file ends (dms's sessions: `gst-snapcast-session`; snapsink reports EOS so). `snapsrc`
+took every status other than `playing` for a pause (4), so both rooms' control points
+showed Paused at the end of each track and never moved on. On `aanno/fixes`, gmrender
+itself had treated a `stopped` session as the end of the stream.
+
+- **Playing → `stopped` is the end**, also when a group controller (Snapweb) stopped
+  the stream: for the rooms the track is over either way. Paused → `stopped`, or a
+  `stopped` session at the start, is not an end (the start's "Play joins" plays it).
+- **EOS after the audio:** the room keeps pushing what arrives (up to the server's
+  buffer), and `create()` returns EOS at the first gap, so every room hears the
+  track to its end. playbin then posts EOS, or, with a next URI, switches to it at
+  `about-to-finish` without a gap.
+- **gmrender needs nothing:** its EOS handling (STOPPED, or the next URI) is general.
+  Tested end to end in the devcontainer: without a next URI, STOPPED at the session's
+  end; with `SetNextAVTransportURI`, playbin went on to the next session.
+- **Snapweb's "next" is out of reach:** the playlist lives in each room's control
+  point, and UPnP has no way for a renderer to ask its control point for the next
+  item. The session helper offers `play`, `pause` and `seek` only (`canGoNext`
+  false). A next for the group would need the group's playlist in the media server
+  (a later topic, not B).
+
 ## 4. The user's Pause versus other state changes (decided)
 
 A pipeline passes PLAYING → PAUSED not only when the user pauses:
@@ -252,6 +280,7 @@ the fork keeps working on the host:
 | 3 | section 4 settled; Pause and Play (1); `request-state` (4); `transport-controls` (5). **Built 2026-12-13** | handle `request-state` (`043fec4`); report `transport-controls` (`ea50173`). **Built**, tested with a second room | **the hard part** |
 | 4 | redirect (8). **Built 2026-12-13** | follow a redirect like a new item (`89e8ef3`). **Built**, tested with a representation-offering media server | medium (a gap on a move) |
 | 5 | volume (9). **Built 2026-12-13** | show playbin's volume and mute (`782c5fc`). **Built**, tested end to end | medium (the fork's 300 lines) |
+| 5a | the end of the track (10), found by host test 31. **Built 2026-12-13** (`699fed5`) | nothing (its EOS handling is general; tested) | low |
 
 `transport-controls` moved from step 1 to step 3 (2026-12-13): conventions 1, 2 and 5
 must arrive together before anything runs next to a relay. With Seek but no message

@@ -408,9 +408,11 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      the room's (`snapsrc` syncs the first `GstStreamVolume` downstream with the
      server); gmrender `782c5fc` shows playbin's volume changes (and rounds its
      level conversion). On the gmrender branch also `--snapcast-sessions` (`935646b`,
-     a shorthand) and the pipewire-titles stopgap (`43ccbfc`, fork only). Next: host
-     test 31 (`docs/testing-host.md`: two rooms with `dlna-relay`; also whether
-     `pulsesink`'s restored volume reaches the server). The Snapcast parts only
+     a shorthand) and the pipewire-titles stopgap (`43ccbfc`, fork only). Host test 31
+     run 2 (2026-12-13): all passed but the end of the track (the rooms paused
+     instead of moving on): convention 10 added, EOS after the audio (`699fed5`);
+     Snapweb's "next" can't work (the playlist is the control point's). Next: test
+     31 again from step 7 (`make install` first). The Snapcast parts only
      if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and

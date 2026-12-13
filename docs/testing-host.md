@@ -1898,6 +1898,28 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       paused until a room plays it: on `aanno/fixes` gmrender sent that `play`, now
       `snapsrc` does (convention 1, "Play joins"); the old `snapsrc` doesn't, so the
       session stayed paused. Added: the `gst-inspect-1.0` check above.
+    - **Run 2, 2026-12-13 (10:24–10:41 local; BubbleUPnP on room 1, yaacc on room 2;
+      both `pulsesink`): steps 0–6 and 8–10 passed; step 7 and the end of each track
+      failed: fixed, redo from step 7.**
+      - Passed: one session in sync; Pause, Play and Seek from either control point
+        reach the group, and each control point shows the other's (`request-state`);
+        Snapweb's Pause and Play; Stop stays in its room; volumes both ways; room 2's
+        restart; the moved room.
+      - **No next track at a track's end:** the helper logged `end of the track: the
+        session is stopped` (09:25:07 UTC), and both rooms' `snapsrc` asked for PAUSED
+        (`The group paused elsewhere`): BubbleUPnP showed Paused and stayed on the
+        track. The nine conventions had no end of track; gmrender on `aanno/fixes` had
+        treated `stopped` as EOS itself. Fixed in `snapsrc` (`699fed5`, convention 10,
+        `docs/snapsrc-session-control.md` 3.8): EOS after the audio. "Next" from
+        BubbleUPnP or yaacc while that happened was "delicate" because the rooms stood
+        paused, with Play restarting the ended track (`play starts it again`).
+      - **Snapweb's "next" did nothing:** by design, the sessions offer no next
+        (`canGoNext` false); the playlist is the control point's (3.8).
+      - Step 6: yaacc lost its place in the playlist after room 2's Stop (it showed
+        track 1 again); after two "next" presses room 2 rejoined the right session in
+        sync. yaacc's own behaviour.
+      - Found in the logs: each `pavucontrol` change reached the server twice (both
+        notifications sent it); fixed in `699fed5`.
 
 ## Gotchas
 
