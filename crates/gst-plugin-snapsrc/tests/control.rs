@@ -1374,3 +1374,60 @@ fn the_room_volume_is_the_players() {
     player.set_state(gst::State::Null).unwrap();
     sender.set_state(gst::State::Null).unwrap();
 }
+
+/// Convention 10: when the group's track ends (the session goes from playing to
+/// `stopped`), the room plays out its audio and ends the stream (EOS), so that the
+/// player moves on as at the end of a file; it is not asked to pause (host test 31,
+/// 2026-12-13: control points showed Paused and stayed on the track).
+#[test]
+fn the_end_of_the_groups_track_ends_the_rooms_stream() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    // About 4 s of audio, then EOS: snapsink reports the stream `stopped`.
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true samplesperbuffer=4800 num-buffers=40 \
+         ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300 \
+           control-port={control_port} controls=play+pause+seek"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port)).ok()
+    });
+    let uri = format!("snapcast-tcp://127.0.0.1:{port}/s?control={control_port}");
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", &uri)
+        .property(
+            "audio-sink",
+            gst::ElementFactory::make("fakesink")
+                .property("sync", true)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap();
+    player.set_state(gst::State::Playing).unwrap();
+    let bus = player.bus().unwrap();
+    let started = Instant::now();
+    let end = next_message(&bus, TIMEOUT, |m| {
+        matches!(
+            m.view(),
+            gst::MessageView::Eos(_) | gst::MessageView::RequestState(_)
+        )
+    })
+    .expect("the end of the track");
+    assert!(
+        matches!(end.view(), gst::MessageView::Eos(_)),
+        "the room was asked to {:?} instead of ending",
+        requested_state(&end)
+    );
+    // After the track's audio, not at once.
+    assert!(
+        started.elapsed() > Duration::from_secs(2),
+        "EOS after {:?}",
+        started.elapsed()
+    );
+    player.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}

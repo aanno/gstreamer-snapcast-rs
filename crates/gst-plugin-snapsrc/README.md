@@ -75,6 +75,10 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
   to the server; afterwards both follow each other (cubic percent, as desktop
   mixers show it), and `snapsrc` leaves the samples alone. Without such an element
   (`alsasink`), `snapsrc` scales the samples as usual.
+- **The end of the track** (in a session, `session-control`): when the group's track
+  ends (the session goes from playing to `stopped`), `snapsrc` plays out its audio
+  and ends the stream (EOS), so that the player moves on as at the end of a file
+  (playbin's next URI, `about-to-finish`, or its control point's next item).
 - These are GStreamer conventions for multiroom sources; other sources and players
   can follow them.
   Details: [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).

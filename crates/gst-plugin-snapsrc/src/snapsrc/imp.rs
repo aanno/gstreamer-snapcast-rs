@@ -150,7 +150,13 @@
 //!   another stream, a `GST_MESSAGE_REDIRECT` with the item's URL from the stream's
 //!   metadata (see `follow_move`).
 //! - **The room's volume (convention 9):** see "Volume".
-//! - `session-control=false` switches the conventions 1, 2, 4, 8 and 9 off
+//! - **The end of the group's track (convention 10):** when the session goes from
+//!   playing to `stopped` (the sender's file ended, or a controller stopped it),
+//!   the room plays out the audio it has and then ends the stream (EOS) at the first
+//!   gap, instead of being asked to pause: the player moves on as at the end of a
+//!   file (playbin's next URI, or its control point's next item). Found missing in
+//!   host test 31 (2026-12-13): control points showed Paused and stayed.
+//! - `session-control=false` switches the conventions 1, 2, 4, 8, 9 and 10 off
 //!   (`shared` false).
 
 //! # Gaps
@@ -332,6 +338,8 @@ struct Anchor {
     position_ns: Option<i64>,
     at_usec: i64,
     playing: bool,
+    /// `stopped`: the track ended (or a controller stopped it).
+    stopped: bool,
     duration_ns: Option<u64>,
     /// The stream accepts `setPosition`, `play`, `pause`.
     can_seek: bool,
@@ -413,6 +421,9 @@ pub struct SnapSrc {
     /// Convention 9 (see `RoomVolume`). Not in `state`: the notifications and the
     /// server's changes come from other threads.
     room_volume: Mutex<Option<RoomVolume>>,
+    /// Convention 10: the group's track ended; `create()` ends the stream at the next
+    /// gap.
+    track_ended: AtomicBool,
 }
 
 /// The track metadata `snapsrc` sends downstream as tags: title, artists, album.
@@ -468,6 +479,7 @@ impl Default for SnapSrc {
             session: Mutex::default(),
             anchor: Mutex::default(),
             room_volume: Mutex::default(),
+            track_ended: AtomicBool::new(false),
         }
     }
 }
@@ -598,10 +610,13 @@ impl SnapSrc {
     fn update_anchor(&self, p: &SessionProperties) {
         let position_ns = secs_to_ns(p.position_secs).map(|n| n as i64);
         let playing = p.playback.as_deref() == Some("playing");
+        let stopped = p.playback.as_deref() == Some("stopped");
         let duration_ns = secs_to_ns(p.duration_secs);
         let mut anchor = self.anchor.lock().unwrap();
         match anchor.as_mut() {
-            Some(a) if a.position_ns == position_ns && a.playing == playing => {
+            Some(a)
+                if a.position_ns == position_ns && a.playing == playing && a.stopped == stopped =>
+            {
                 a.duration_ns = duration_ns;
                 a.can_seek = p.can_seek;
                 a.can_play = p.can_play;
@@ -615,10 +630,13 @@ impl SnapSrc {
                     Some(a) if a.playing != playing => Some(Some(a.playing)),
                     Some(_) => None,
                 };
+                // Convention 10: playing -> stopped is the end of the group's track.
+                let ended = stopped && anchor.as_ref().is_some_and(|a| a.playing);
                 *anchor = Some(Anchor {
                     position_ns,
                     at_usec: now_usec(),
                     playing,
+                    stopped,
                     duration_ns,
                     can_seek: p.can_seek,
                     can_play: p.can_play,
@@ -626,11 +644,35 @@ impl SnapSrc {
                     generation,
                 });
                 drop(anchor);
-                if let Some(was) = status_change {
+                if ended {
+                    self.group_track_ended();
+                } else if playing {
+                    // Played again (e.g. `play` after the end): no end any more.
+                    self.track_ended.store(false, Ordering::Relaxed);
+                }
+                if let Some(was) = status_change
+                    && !ended
+                {
                     self.group_state_changed(was, playing);
                 }
             }
         }
+    }
+
+    /// Convention 10: the group's track ended (the session went from playing to
+    /// `stopped`). Not a pause: the room plays out the audio it has, then `create()`
+    /// ends the stream at the first gap (EOS), so that the player moves on like at
+    /// the end of a file: its next URI, or its control point's next item.
+    fn group_track_ended(&self) {
+        if self.group_control().is_none() {
+            return;
+        }
+        gst::info!(
+            CAT,
+            imp = self,
+            "The group's track ended: end of stream once its audio has played"
+        );
+        self.track_ended.store(true, Ordering::Relaxed);
     }
 
     /// Conventions 1 and 4 (section 4 of `docs/snapsrc-session-control.md`):
@@ -1007,21 +1049,22 @@ impl SnapSrc {
                 room.recheck_pending = false;
             }
         }
-        let (element, synced) = {
-            let guard = self.room_volume.lock().unwrap();
-            let Some(room) = guard.as_ref() else { return };
+        // Read, compare and record in one go: `notify::volume` and `notify::mute` come
+        // together, and both sent each change (host test 31, 2026-12-13). Reading
+        // under the lock is safe: the notify handlers only spawn.
+        let (element, now) = {
+            let mut guard = self.room_volume.lock().unwrap();
+            let Some(room) = guard.as_mut() else { return };
             let Some(element) = room.element.upgrade() else {
                 return;
             };
-            (element, room.synced)
-        };
-        let now = stream_volume_of(&element);
-        if same_volume(synced, now) {
-            return; // our own, back
-        }
-        if let Some(room) = self.room_volume.lock().unwrap().as_mut() {
+            let now = stream_volume_of(&element);
+            if same_volume(room.synced, now) {
+                return; // our own, back, or already sent
+            }
             room.synced = now;
-        }
+            (element, now)
+        };
         gst::info!(
             CAT,
             imp = self,
@@ -1552,6 +1595,7 @@ impl BaseSrcImpl for SnapSrc {
         gst::info!(CAT, imp = self, "Starting with {settings:?}");
         let (display_name, host_id) = self.identity(&settings);
         *self.anchor.lock().unwrap() = None;
+        self.track_ended.store(false, Ordering::Relaxed);
         let options = ClientOptions {
             host: settings.host,
             port: settings.port as u16,
@@ -1762,6 +1806,12 @@ impl SnapSrc {
                         }
                     })?;
                     let Some(frame) = received else {
+                        if self.track_ended.load(Ordering::Relaxed) {
+                            // Convention 10: the group's track ended, and its audio has
+                            // all gone out (nothing arrives any more).
+                            gst::info!(CAT, imp = self, "The group's track has played out: EOS");
+                            return Err(gst::FlowError::Eos);
+                        }
                         // Nothing arrived: cover the slots that are due with silence.
                         let (Some(clock), Some(base_time)) = (obj.clock(), obj.base_time()) else {
                             continue;
