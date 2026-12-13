@@ -4,7 +4,10 @@ Status: **design, decided in its main points** (the user, 2026-12-12). Step 1 bu
 (2026-12-13): conventions 3 and 6 in `snapsrc`, and gmrender's side on the fork branch
 `aanno/snapcast-on-representation` (`d9f1624`: the identity as a context on playbin;
 the position needed no gmrender change: `GetPositionInfo` shows the group's). Step 2's
-Seek built (2026-12-13), its `transport-controls` moved on to step 3.
+Seek built (2026-12-13), its `transport-controls` moved on to step 3. Step 3 built
+(2026-12-13): Pause and Play, `request-state` and `transport-controls` in `snapsrc`;
+gmrender follows `request-state` (`043fec4`) and reports the shared controls
+(`ea50173`, with PR #302's `PlayMedium` fix cherry-picked, `8e3b084`).
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -178,6 +181,28 @@ A pipeline passes PLAYING → PAUSED not only when the user pauses:
 unreliable in a case. Before code: a test pipeline per sequence of the table (playbin with
 `snapsrc`), logging what the source sees.
 
+**Measured (2026-12-13, playbin, the target read under the pipeline's object lock
+from `snapsrc`'s `change_state`, no deadlock):**
+
+| Sequence | Transition in the source, top-level target |
+|---|---|
+| The user's Pause | PLAYING → PAUSED, target PAUSED |
+| Play, a start, a new track | PAUSED → PLAYING, target PLAYING |
+| Stop; gmrender's Play of a new URI (READY first); NULL | PLAYING → PAUSED, target READY or NULL |
+| The application's bounce (PAUSED, at once PLAYING) | target PAUSED, then PLAYING: like a Pause and a Play |
+| A flushing seek | no state change in the source (step 2 takes the seek) |
+
+No buffering or clock-lost message came, even with playbin's `buffer-duration` set:
+uridecodebin buffers no `snapcast-tcp://` stream, so gmrender's buffering handling
+(the one bounce in gmrender) never runs for a session. So **A without the grace**;
+the bounce pauses the group briefly, documented as the limit. Built that way; the
+test of two rooms checks it against a mutant that ignores the target.
+
+**`request-state` rules as built:** only on a change of the group's playback status
+that differs from the player's target (so no echo of the room's own Pause); the
+first status after a start, paused while the player plays, is the user's Play
+instead and resumes the group ("Play joins").
+
 **Also decided (2026-12-12):**
 - **Default: on** for session URIs, with a property to switch it off. The question was: Whether `snapsrc` follows conventions 1–4 by default for a
   session URI (with a control port), or only with a property (`session-control`). On:
@@ -197,7 +222,7 @@ the fork keeps working on the host:
 |---|---|---|---|
 | 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | set the context on playbin (it passes it on; no `need-context` handler needed). **Built**, `d9f1624` | low |
 | 2 | seek → the group's seek (2); the `session-control` property. **Built 2026-12-13** | nothing: a UPnP Seek arrives as `setPosition` (tested) | low |
-| 3 | section 4 settled; Pause and Play (1); `request-state` (4); `transport-controls` (5) | handle `request-state`; report `transport-controls` | **the hard part** |
+| 3 | section 4 settled; Pause and Play (1); `request-state` (4); `transport-controls` (5). **Built 2026-12-13** | handle `request-state` (`043fec4`); report `transport-controls` (`ea50173`). **Built**, tested with a second room | **the hard part** |
 | 4 | redirect (8) | follow a redirect | medium (a gap on a move) |
 | 5 | volume (9) | show playbin's volume and mute | medium (the fork's 300 lines) |
 
