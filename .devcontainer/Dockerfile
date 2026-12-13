@@ -31,6 +31,10 @@ RUN apt-get update \
         libavahi-compat-libdnssd-dev \
         # DLNA/UPnP PoC dependencies (dms, gmrender-resurrect)
         golang libupnp-dev libupnp-doc \
+        # Test helpers (asked for by Claude Code, 2026-12-13): nc for JSON-RPC by hand,
+        # PyGObject for quick GStreamer scripts. Debian's default nc; the Fedora host's
+        # nc is Nmap's ncat with other flags, so scripts in the repo don't use nc.
+        netcat-openbsd python3-gi \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
