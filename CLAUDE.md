@@ -38,13 +38,14 @@ PipeWire, the session helper, Snapweb for DLNA) and
 `docs/claude/memory-old-relay-2026-12-12.md` (`dlna-relay`'s development: design
 reasons, measurements, library search, steps 1–3, host test 30).
 
-Short version (2026-12-12): the feasibility prototype ended with a go (2026-11-22,
+Short version (2026-12-13): the feasibility prototype ended with a go (2026-11-22,
 `docs/evaluation.md`); `snapsink`, `snapsrc` and the shared server daemon work (C++
 interop, ~1 ms timing, an hour of endurance, Snapweb). DLNA: a proof of concept with
 Snapcast sessions in the dms and gmrender forks (`docs/dlna-design.md`), upstream PRs
 open (`docs/upstream-prs.md`); `dlna-relay` is a shipped tool (the gmrender relay is
-frozen on `aanno/relay`). Next: B, the GStreamer multiroom conventions in `snapsrc`
-(`docs/snapsrc-session-control.md`, still planning). The table "What works today" in
+frozen on `aanno/relay`). B, the GStreamer multiroom conventions in `snapsrc`
+(`docs/snapsrc-session-control.md`), is built (2026-12-13, with gmrender's side on the
+fork branch `aanno/snapcast-on-representation`); next: the host test with two rooms. The table "What works today" in
 `README.md` is the public status; `docs/claude/memory.md` the detailed one.
 
 ## Documentation

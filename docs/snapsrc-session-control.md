@@ -8,7 +8,9 @@ Seek built (2026-12-13), its `transport-controls` moved on to step 3. Step 3 bui
 (2026-12-13): Pause and Play, `request-state` and `transport-controls` in `snapsrc`;
 gmrender follows `request-state` (`043fec4`) and reports the shared controls
 (`ea50173`, with PR #302's `PlayMedium` fix cherry-picked, `8e3b084`). Step 4 built
-(2026-12-13): the redirect, and gmrender follows it (`89e8ef3`).
+(2026-12-13): the redirect, and gmrender follows it (`89e8ef3`). Step 5 built
+(2026-12-13): the volume (section 3.7); gmrender shows playbin's volume (`782c5fc`).
+Next: the host test with two rooms and `dlna-relay`.
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -146,11 +148,35 @@ plays silence or holds, as it does today.
 
 ### 3.7 Volume (9)
 
-To be detailed when it is built: today's "one volume per room" lives in the gmrender
-fork (about 300 lines: the sink's stream volume ↔ the server's client volume) and moves
-into `snapsrc` (`volume`, `mute`, `apply-volume`, `adjust-sink` exist already). The
-player shows changes of playbin's volume and mute in its control point (general: the
-desktop mixer changes them too).
+Built 2026-12-13 (`snapsrc` `f8d08ee`, gmrender `782c5fc`). The gmrender fork's "one
+volume per room" (about 300 lines on `aanno/fixes`) moved into `snapsrc`; the player
+does nothing Snapcast-specific:
+
+- **The room's volume element** is the first element downstream with a
+  `GstStreamVolume`: `pulsesink` (its stream volume, the desktop mixer's), or the
+  `volume` element playsink inserts for sinks without one. Either way it is playbin's
+  `volume`/`mute`. `snapsrc` looks for it after each of its first buffers (in playbin
+  the source is linked only once data flows). Only in a session with
+  `session-control` and `apply-volume`; without such an element (`alsasink`) or with
+  `apply-volume=false`, `snapsrc` behaves as before.
+- **At the start the element's volume wins** and goes to the server: it is what the
+  room last played at (a sink keeps it from track to track, a sound server restores
+  it for a new stream), and the server gives a client it doesn't know 100 %.
+- **Then both follow each other**, as cubic percent (what desktop mixers and Snapweb
+  show): the server's changes go to the element, the element's to the server. A value
+  equal to the last synced (1 % slack) is an echo. After `snapsrc` set the element,
+  its notifications are ignored for 0.5 s and read once afterwards (the fork's host
+  test 18: `pulsesink` confirmed quick steps late, and a replaced step went back).
+- `snapsrc` then ramps its own gain to unity: the volume is applied once.
+- **The player** shows playbin's volume and mute changes in its control point
+  (gmrender: an output volume callback, `RenderingControl` and `LastChange`; general,
+  a desktop mixer's change shows too). gmrender's UPnP level is on a dB scale, so the
+  numbers differ: level 50 is −20 dB, 46 % cubic. Measured end to end
+  (devcontainer, `fakesink`): SetVolume 50 → the server 46 %; Snapweb 25 % → level
+  30; mute both ways; no echoes.
+- To check in the host test: that `pulsesink`'s restored stream volume reaches the
+  server (it arrives after the stream connects, as a notification, so it goes the
+  element → server way).
 
 ## 4. The user's Pause versus other state changes (decided)
 
@@ -225,7 +251,7 @@ the fork keeps working on the host:
 | 2 | seek → the group's seek (2); the `session-control` property. **Built 2026-12-13** | nothing: a UPnP Seek arrives as `setPosition` (tested) | low |
 | 3 | section 4 settled; Pause and Play (1); `request-state` (4); `transport-controls` (5). **Built 2026-12-13** | handle `request-state` (`043fec4`); report `transport-controls` (`ea50173`). **Built**, tested with a second room | **the hard part** |
 | 4 | redirect (8). **Built 2026-12-13** | follow a redirect like a new item (`89e8ef3`). **Built**, tested with a representation-offering media server | medium (a gap on a move) |
-| 5 | volume (9) | show playbin's volume and mute | medium (the fork's 300 lines) |
+| 5 | volume (9). **Built 2026-12-13** | show playbin's volume and mute (`782c5fc`). **Built**, tested end to end | medium (the fork's 300 lines) |
 
 `transport-controls` moved from step 1 to step 3 (2026-12-13): conventions 1, 2 and 5
 must arrive together before anything runs next to a relay. With Seek but no message

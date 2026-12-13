@@ -86,10 +86,10 @@ and sinks ([docs/development.md](docs/development.md#listening-tests)).
 - **Receiving:** `playbin uri=snapcast-tcp://host/stream` picks `snapsrc`. With
   `stream`, `snapsrc` follows that stream as a shared session (message
   `snapcast-session`, action signal `stream-control`).
-- **Multiroom conventions** (being built): Pause, Play and Seek act on the whole group,
-  a pause elsewhere reaches the player (`request-state`), the group's position and
-  duration, shared controls, a moved room (redirect) and the room's identity work; the volume
-  follows:
+- **Multiroom conventions** (built, the host test is next): Pause, Play and Seek act on
+  the whole group, a pause elsewhere reaches the player (`request-state`), the group's
+  position and duration, shared controls, a moved room (redirect), the room's identity,
+  and the player's volume is the room's:
   [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md).
 - **One pipeline with both** a `snapsink` and a `snapsrc` of the same server: set
   `snapsink async=false` ([why](crates/gst-plugin-snapsink/README.md#asyncfalse)).
