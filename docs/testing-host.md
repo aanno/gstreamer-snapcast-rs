@@ -79,8 +79,8 @@ Four terminals in the repo root on the host; logs go to `target/dlna-logs/`.
 
 ```sh
 # once, and after changes
-make install                      # plugins, gst-snapcast-daemon and -session into ~/.local
-make dlna-build                   # dms, gmrender, gst-snapcast-session, dlna-relay into target/dlna
+make install                      # plugins, gst-snapcast-daemon, -session and dlna-relay into ~/.local
+make dlna-build                   # the forks dms and gmrender into target/dlna; checks the installed ones
 mkdir -p target/dlna-logs
 pgrep -a gst-snapcast-da          # an old daemon? stop its senders, or pkill -x gst-snapcast-da
 
@@ -113,8 +113,9 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
   session, and the daemon runs the helper `gst-snapcast-session` from next to its own
   binary (`make install` puts both into `~/.local/bin`; so after a change, `make
   install` and restart the daemon). The helpers' lines are in `daemon.log`. With
-  `-snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"`, dms runs that build of
-  the helper itself instead (host test 20).
+  `-snapcastFeeder "$HOME/.local/bin/gst-snapcast-session"` (or any build of it), dms
+  runs the helper itself instead (host test 20; `make dlna-build` linked one as
+  `target/dlna/gst-snapcast-session` until 2026-12-13).
 - **Where `daemon.log` is:** always `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log` (on
   Fedora `/run/user/<uid>/gst-snapcast/daemon.log`), whether terminal 0 or dms (or
   the first `snapsink`) started the daemon. After the test: `cp
@@ -1453,8 +1454,9 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     rooms play the plain files, in step but not in sync (as in test 26). This test
     measures the inference with real control points and other masters.
     - **Setup:**
-      1. On the host: `make dlna-build` (it builds the relay too:
-         `target/dlna/dlna-relay`). No devcontainer build during the test.
+      1. On the host: `make install` (the relay, on PATH) and `make dlna-build` (the
+         forks; until 2026-12-13 it also linked `target/dlna/dlna-relay`). No
+         devcontainer build during the test.
       2. The standard DLNA setup, without Snapcast:
          - dms without `-snapcastStream`;
          - both rooms without `--snapcast-sessions` and **without `--relay`**. Two
@@ -1464,8 +1466,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          `target/dlna-logs/dlna-relay.log`:
 
          ```sh
-         target/dlna/dlna-relay list
-         target/dlna/dlna-relay run "room 1" --follower "room 2" -v \
+         dlna-relay list
+         dlna-relay run "room 1" --follower "room 2" -v \
              2>&1 | tee target/dlna-logs/dlna-relay.log
          ```
 
@@ -1494,7 +1496,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
        room 1's track at room 1's position: `aligning the followers with the
        master`, then `Seek …` for room 2. `pos` on both: within a second.
     7. **Another master:** BubbleUPnP's own renderer on the phone ("Local renderer"),
-       or a TV or speaker, if there is one. `target/dlna/dlna-relay observe
+       or a TV or speaker, if there is one. `dlna-relay observe
        "<its name>" -v` first, then `run "<its name>" --follower "room 1"
        --follower "room 2"`, and steps 1–5 again. For the decision: which events it
        sends (a renderer that sends none breaks the relay), and whether its `RelTime`
@@ -1570,7 +1572,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
          up in one file; restart it the same way when a step says so):
 
          ```sh
-         target/dlna/dlna-relay run "room 1" --follower "room 2" -v \
+         dlna-relay run "room 1" --follower "room 2" -v \
              2>&1 | tee -a target/dlna-logs/dlna-relay.log
          ```
 
@@ -1642,7 +1644,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     10. **The relay restarts** while both play: Ctrl-C, start it again. `plays the
         master's item: in the group again`, and room 2 isn't restarted (no
         `SetAVTransportURI` in `r2`).
-    11. **`--all`:** `target/dlna/dlna-relay list` first. **Every renderer it lists
+    11. **`--all`:** `dlna-relay list` first. **Every renderer it lists
         follows with `--all`**: give each one that isn't a room `--except "<name>"`
         (a TV would start playing). Then `run "room 1" --all --except …`: the relay
         logs `following` for room 2 only, and steps 1 and 7 work as before. With

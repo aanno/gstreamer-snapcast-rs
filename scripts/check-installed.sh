@@ -1,5 +1,6 @@
 #!/bin/sh
-# Warns when the plugins GStreamer loads, or the daemon on PATH, are older than this
+# Warns when the plugins GStreamer loads, or the programs on PATH (the daemon, the
+# session tool, dlna-relay), are older than this
 # tree's sources: a `make install` is missing (host test 31, run 1, 2026-12-13: the
 # rooms ran a week-old snapsrc and stayed silent). Exit status 0 even then: a
 # warning, not an error. Run by `make dlna-build`; `make check-installed` alone.
@@ -11,11 +12,13 @@
 cd "$(dirname "$0")/.." || exit 0
 
 # The sources a binary is built from: its crate, the shared crates, the lock file and
-# the snapcast-rs submodule's crates.
-newer_source() { # file crate-dir
-	find "$2" crates/gst-snapcast-engine crates/gst-snapcast-common snapcast-rs/crates \
-		Cargo.lock -type f \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock \) \
-		-newer "$1" -print 2>/dev/null | head -1
+# the snapcast-rs submodule's crates (or other directories, given after the crate).
+newer_source() { # file crate-dir [dirs...]
+	file=$1
+	shift
+	[ $# -gt 1 ] || set -- "$1" crates/gst-snapcast-engine crates/gst-snapcast-common snapcast-rs/crates
+	find "$@" Cargo.lock -type f \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock \) \
+		-newer "$file" -print 2>/dev/null | head -1
 }
 
 stale=0
@@ -41,17 +44,30 @@ for element in snapsrc snapsink; do
 	fi
 done
 
-daemon=$(command -v gst-snapcast-daemon 2>/dev/null)
-if [ -z "$daemon" ]; then
-	echo "WARNING: no gst-snapcast-daemon on PATH: run 'make install' (and put ~/.local/bin on PATH)"
-	stale=1
-elif [ -n "$(newer_source "$daemon" crates/gst-snapcast-daemon)" ]; then
-	echo "WARNING: the daemon on PATH ($daemon) is older than the sources: run 'make install'," \
-		"then stop the running daemon (pgrep -a gst-snapcast-da; kill <pid>)"
-	stale=1
-else
-	echo "gst-snapcast-daemon: $daemon (up to date)"
-fi
+# The programs `make install` puts on PATH, with the sources each is built from.
+check_program() { # name hint crate-dir [dirs...]
+	name=$1
+	hint=$2
+	shift 2
+	path=$(command -v "$name" 2>/dev/null)
+	if [ -z "$path" ]; then
+		echo "WARNING: no $name on PATH: run 'make install' (and put ~/.local/bin on PATH)"
+		stale=1
+	elif [ -n "$(newer_source "$path" "$@")" ]; then
+		echo "WARNING: $name on PATH ($path) is older than the sources: run 'make install'$hint"
+		stale=1
+	else
+		echo "$name: $path (up to date)"
+	fi
+}
+check_program gst-snapcast-daemon \
+	", then stop the running daemon (pgrep -a gst-snapcast-da; kill <pid>)" \
+	crates/gst-snapcast-daemon
+# The daemon starts it for each session (dms's items), with snapsink built in.
+check_program gst-snapcast-session "" crates/gst-snapcast-session \
+	crates/gst-plugin-snapsink crates/gst-snapcast-engine crates/gst-snapcast-common \
+	snapcast-rs/crates
+check_program dlna-relay "" crates/dlna-relay rupnp
 
 # A running daemon keeps the binary it started from: `install` replaces the file (a new
 # inode), so the old one shows as "(deleted)" in /proc. dms and the first snapsink start

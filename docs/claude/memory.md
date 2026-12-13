@@ -283,6 +283,10 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   **Changed 2026-12-13 (user):** wanted again (a listener back, or `play`), an
   unheard session starts at the beginning, not where nobody heard it (host test 31
   step 11: a reused session began at 1:06).
+- 2026-12-13 (user): **`dlna-relay` and the session tool are built and installed with
+  the other crates** (`make release`/`install`/`dist`/`install-system`, into
+  `~/.local/bin` next to the daemon); `make dlna-build` builds only the forks dms and
+  gmrender, and `check-installed` checks all three programs on PATH.
 - 2026-12-03 (user): **Snapweb may go away when nothing plays** (the daemon runs a
   server only while a sender is connected).
 - 2026-12-03 (user): **`snapsrc` takes a group of its own on purpose** when joining a

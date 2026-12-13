@@ -40,8 +40,8 @@ implementations we looked at: [docs/dlna-implementations.md](docs/dlna-implement
 ```sh
 git clone --recurse-submodules git@github.com:aanno/gstreamer-snapcast-rs.git
 cd gstreamer-snapcast-rs
-make install              # the plugins, the shared server daemon, the session helper
-make dlna-build           # dms, gmediarender, … linked into target/dlna/
+make install              # the plugins, the shared server daemon, the session helper, dlna-relay
+make dlna-build           # the forks dms and gmediarender into target/dlna/
 
 # the media server
 target/dlna/dms -path ~/Music -friendlyName "dms snapcast" \

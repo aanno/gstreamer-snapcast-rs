@@ -542,7 +542,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
 
       ```sh
       make install                     # plugins, gst-snapcast-daemon and -session into ~/.local
-      make dlna-build                  # dms, gmrender, target/dlna/gst-snapcast-session
+      make dlna-build                  # dms, gmrender (and, until 2026-12-13, target/dlna/gst-snapcast-session)
       pgrep -a gst-snapcast-da         # an old daemon? Stop its senders, or:
       pkill -x gst-snapcast-da         # (only if nothing else uses it)
       mkdir -p target/dlna-logs
@@ -569,7 +569,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       ls "$MUSIC" | head -3
       target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
           -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-          -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session" \
+          -snapcastFeeder "$HOME/.local/bin/gst-snapcast-session" \
           2>&1 | tee target/dlna-logs/dms.log
       ```
 
@@ -1055,7 +1055,8 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       - `make install`: the plugins and the daemon (`~/.local/bin` must be on
         `PATH`).
       - `make dlna-build`: dms, gmrender and `target/dlna/gst-snapcast-session`
-        (`target/dlna/session-sender` before 2026-12-02).
+        (`target/dlna/session-sender` before 2026-12-02; since 2026-12-13 only the
+        forks: the helper is `make install`'s, `~/.local/bin/gst-snapcast-session`).
       - Terminal 0 (`make dlna-session`) isn't needed any more: dms starts the
         sessions.
       - Terminal 1, dms:
@@ -1063,7 +1064,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
         ```sh
         target/dlna/dms -path ~/Music -friendlyName "dms snapcast PoC" \
             -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-            -snapcastFeeder "$PWD/target/dlna/gst-snapcast-session"
+            -snapcastFeeder "$HOME/.local/bin/gst-snapcast-session"
         ```
 
       - Terminal 2: gmrender as in the setup above (`--snapcast-sessions`).

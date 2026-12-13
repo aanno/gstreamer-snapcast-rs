@@ -27,8 +27,8 @@ two rooms, 10 tracks each run, is from that time). This page is the main documen
   session, i.e. per item that a renderer plays as a session. Not the renderer:
   gmrender only *joins* sessions (with `snapsrc`).
 - **Building:** `make install` puts it into `~/.local/bin` next to the daemon, and
-  `make dist` ships it. `make dlna-build` links it as
-  `target/dlna/gst-snapcast-session`. By hand:
+  `make dist` ships it (`make dlna-build` linked it as `target/dlna/gst-snapcast-session`
+  until 2026-12-13; now `make check-installed` checks the installed one). By hand:
   `cargo build --release -p gst-snapcast-session`.
 
 ## Command line

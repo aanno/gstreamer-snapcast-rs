@@ -30,7 +30,7 @@ help:
 		/^$$/ { doc = ""; next } \
 		/^[a-z][a-z-]*:([^=]|$$)/ { if (doc) { t = $$1; sub(/:.*/, "", t); printf "  %-18s %s\n", t, doc }; doc = "" }' \
 		$(MAKEFILE_LIST)
-	@echo "After a change: 'make install' (plugins, daemon), then 'make dlna-build' for DLNA."
+	@echo "After a change: 'make install' (plugins, daemon, session tool, dlna-relay); 'make dlna-build' builds the DLNA forks."
 
 ## Warn if the plugins GStreamer loads, or the daemon on PATH, are older than the sources
 check-installed:
@@ -169,8 +169,9 @@ test-endurance:
 test-mdns:
 	cargo test -p gst-plugin-snapsrc --test mdns -- --ignored
 
-## DLNA PoC (docs/dlna-design.md): build the dms and gmrender-resurrect forks, dms's session
-## feeder (gst-snapcast-session) and the standalone relay (dlna-relay), into target/dlna.
+## DLNA PoC (docs/dlna-design.md): build the dms and gmrender-resurrect forks into
+## target/dlna. The session tool and dlna-relay come from 'make install' (on PATH), like
+## the daemon; this target checks that they are up to date.
 ## Needs Go, libupnp (Debian libupnp-dev, Fedora libupnp-devel), autotools and the
 ## GStreamer development files.
 ## GMR_CPPFLAGS: extra preprocessor flags for gmrender, e.g.
@@ -202,16 +203,11 @@ dlna-build:
 		    $(if $(GMR_CPPFLAGS),CPPFLAGS="$(GMR_CPPFLAGS)"); } && \
 		$(MAKE) && $(MAKE) install
 	ln -sf gmrender/bin/gmediarender $(DLNA_DIR)/gmediarender
-	# dms's session feeder (-snapcastFeeder): plays an item into a Snapcast stream.
-	cargo build --release -p gst-snapcast-session
-	# A relative link: target/ is shared by the devcontainer and the host, and an
-	# absolute one breaks on the other side (2026-11-28, DLNA test 13).
-	ln -sfn ../release/gst-snapcast-session $(DLNA_DIR)/gst-snapcast-session
-	# The standalone relay (docs/dlna-relay.md), linked the same way.
-	cargo build --release -p dlna-relay
-	ln -sfn ../release/dlna-relay $(DLNA_DIR)/dlna-relay
-	@echo "Built $(DLNA_DIR)/dms, $(DLNA_DIR)/gmediarender, $(DLNA_DIR)/gst-snapcast-session and $(DLNA_DIR)/dlna-relay"
-	@# The rooms load the installed plugins, not this tree's (host test 31, run 1).
+	@# Links of earlier builds: the installed programs are the ones to run (2026-12-13).
+	@rm -f $(DLNA_DIR)/gst-snapcast-session $(DLNA_DIR)/dlna-relay
+	@echo "Built $(DLNA_DIR)/dms and $(DLNA_DIR)/gmediarender"
+	@# The rooms load the installed plugins, the daemon starts the installed session
+	@# tool, and the relay runs from PATH: not this tree's (host test 31, run 1).
 	@scripts/check-installed.sh
 
 ## DLNA PoC: a file as a Snapcast session that obeys play/pause/seek (stands in for dms

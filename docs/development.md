@@ -93,9 +93,9 @@ make test-aloop    # timing on the snd-aloop card: receiver offset, drift (not p
 make test-aloop-shared  # the same with the sender in the shared server daemon
 make test-endurance  # an hour on the snd-aloop card: dropouts, offsets, memory (F3)
 make test-mdns     # mDNS discovery (needs multicast)
-make dlna-build    # the DLNA forks and tools into target/dlna (DLNA tests)
+make dlna-build    # the DLNA forks (dms, gmediarender) into target/dlna (DLNA tests)
 make doctor    # tools, elements, plugins and sound devices on this machine
-make check-installed  # the plugins GStreamer loads and the daemon: older than the sources? (in doctor, dlna-build)
+make check-installed  # the plugins GStreamer loads, the daemon, session tool and dlna-relay on PATH: older than the sources? (in doctor, dlna-build)
 make           # lists the targets (it builds nothing)
 ```
 

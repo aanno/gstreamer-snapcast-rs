@@ -27,7 +27,9 @@ How it works inside, and how it compares with gmrender's own relay:
   `~/.local/bin` (`sudo ./install.sh --system`: `/usr/local/bin`).
 - From the source tree: `make install` (with the plugins and the daemon), or just
   `cargo build --release -p dlna-relay` (`target/release/dlna-relay`).
-- For the DLNA test setup: `make dlna-build` links it as `target/dlna/dlna-relay`.
+- For the DLNA test setup the same: `make install` (since 2026-12-13 `make dlna-build`
+  builds only the forks dms and gmrender; `make check-installed` says whether the
+  `dlna-relay` on PATH is up to date).
 
 ## Commands
 

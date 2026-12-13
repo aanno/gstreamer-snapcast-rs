@@ -80,7 +80,7 @@ else
     warn "no Snapweb (the daemon looks for snapweb/index.html in ~/.local/share and \$XDG_DATA_DIRS; scripts/fetch-snapweb.sh gets it)"
 fi
 
-section "Up to date with this tree (the plugins GStreamer loads, the daemon)"
+section "Up to date with this tree (the plugins GStreamer loads, the programs on PATH)"
 "$(dirname "$0")/check-installed.sh" | while IFS= read -r line; do
     case "$line" in
     WARNING:*) warn "${line#WARNING: }" ;;
