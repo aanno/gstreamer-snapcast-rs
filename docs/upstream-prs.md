@@ -22,6 +22,7 @@ commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12.
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
 | gmrender-resurrect | PR #302, `GetMediaInfo` `PlayMedium` fix (branch `aanno/playmedium`) | open since 2026-12-12 | no answer yet |
 | gmrender-resurrect | PR #303, representations (branch `aanno/representation`, `bb94882`) | draft since 2026-12-12 | no answer yet |
+| gmrender-resurrect | volume levels rounded, not truncated (branch `aanno/rounding`, `65a8de1`, from master `8a99c64`; a level shown one lower, e.g. initial −55.2 dB as level 5) | prepared 2026-12-13, the user posts it | — |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
 | rupnp | issue #20, the fork's patches (subscriptions, actions, errors) | open since 2026-12-05 | no answer yet |
 | pwvucontrol | issue #125, the wrong output shown | open since 2026-11-30 | no answer yet |
