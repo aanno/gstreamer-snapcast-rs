@@ -3,7 +3,9 @@
 Status (2026-12-12): **PR A posted** as draft PR #303 (gmrender fork branch
 `aanno/representation`, `bb94882`); PR text in `docs/upstream/gmrender-pr-representations.md`.
 Decided (the user, 2026-12-12): section 2's option 1, no registry and no `--enable-*`
-options (section 3), at least for now. B not started. Agreed (the user, 2026-12-12):
+options (section 3), at least for now. **B started 2026-12-13:** step 1 in `snapsrc`;
+B's gmrender side goes to the fork branch `aanno/snapcast-on-representation`
+(decisions: `docs/claude/memory.md`, 2026-12-13). Agreed (the user, 2026-12-12):
 - **A, then B.** First a general "representations" feature in gmrender, the renderer's
   side of dms PR #205, without a Snapcast word (A). Then move the session control from
   gmrender into `snapsrc`, behind standard GStreamer mechanisms, so that upstream

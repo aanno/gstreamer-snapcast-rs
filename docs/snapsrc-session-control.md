@@ -1,6 +1,8 @@
 # Multiroom sources in GStreamer: conventions, and snapsrc's session control
 
-Status: **design, decided in its main points** (the user, 2026-12-12); nothing built.
+Status: **design, decided in its main points** (the user, 2026-12-12). Step 1 built
+(2026-12-13): conventions 3 and 6 in `snapsrc`; the gmrender side follows on the fork
+branch `aanno/snapcast-on-representation`.
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -67,6 +69,18 @@ what happens without it (section 2).
 Answered from the group's timeline: the last known position plus the time since, while
 the group plays; the duration of the group's current item. Format `TIME`. Until the
 source knows them, it answers as an ordinary live source does.
+
+**Position goes through the segment, not a query answer** (found 2026-12-13): a player
+asks its sinks (`GstBin` sends position queries to them), and `GstBaseSink` answers
+from its segment and the clock without asking upstream. Measured with playbin before
+the change: the time since this room started, while the group had played for seconds.
+So the source sends a new segment whose `time` is the group's position, keeping the
+running time (`start` = the next buffer's PTS, `base` = its running time). Then every
+player's position query is right, with nothing to know. `snapsrc` does that when a
+new position arrives and the stream time is more than 250 ms off; an audio sink
+doesn't resync on such a segment (`alsasink`, 2026-12-13). The duration does travel
+upstream, so it is a query answer. Without convention 4, a group paused while the room's
+pipeline plays on lets the position run on with the silence.
 
 ### 3.3 Paused or resumed elsewhere (4)
 
@@ -179,11 +193,15 @@ the fork keeps working on the host:
 
 | Step | `snapsrc` | gmrender (general) | Risk |
 |---|---|---|---|
-| 1 | position and duration queries (3); `transport-controls` (5); the `renderer-identity` context (6) | report `transport-controls`; answer `need-context` | low |
-| 2 | seek → the group's seek (2) | nothing | low |
+| 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | answer `need-context` | low |
+| 2 | seek → the group's seek (2); `transport-controls` (5) | report `transport-controls` | low |
 | 3 | section 4 settled; Pause and Play (1); `request-state` (4) | handle `request-state` | **the hard part** |
 | 4 | redirect (8) | follow a redirect | medium (a gap on a move) |
 | 5 | volume (9) | show playbin's volume and mute | medium (the fork's 300 lines) |
+
+`transport-controls` moved from step 1 to step 2 (2026-12-13): `shared=true` before
+`snapsrc` sends Pause or Seek to the group would be the dangerous case of convention 5
+in reverse. A relay would stop forwarding what nobody sends.
 
 Tests per step: `snapsrc` integration tests against an embedded server with a session
 (control API), as far as possible without sound devices; the host test with two rooms
