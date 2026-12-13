@@ -101,6 +101,26 @@
 //!
 //! While the session is paused, the server sends nothing and snapsrc fills silence
 //! ("Gaps"); the pipeline itself keeps playing.
+//!
+//! The multiroom conventions (`docs/snapsrc-session-control.md`) built so far:
+//!
+//! - **Position and duration (convention 3):** a player asks its sinks for the
+//!   position, and `GstBaseSink` answers from its segment and the clock without
+//!   asking upstream: the time since this room started (2026-12-13, playbin). So
+//!   snapsrc puts the group's position into the segment: when a new position
+//!   arrives (the sender reports the position listeners hear, in whole seconds, once
+//!   a second) and the stream time of the next buffer is more than
+//!   `POSITION_TOLERANCE_NS` off, it sends a new segment that keeps the running time
+//!   (`start` = the buffer's PTS, `base` = its running time) and sets `time` to the
+//!   group's position at the moment the buffer is heard. The running time is
+//!   untouched, so the timing is too. A duration query is answered with the track's
+//!   duration. While the group is paused and the pipeline isn't, the position runs
+//!   on with the silence (until convention 4 pauses the pipeline).
+//! - **The room's identity (convention 6):** at NULL → READY, snapsrc posts
+//!   `need-context` for `renderer-identity` unless it has that context already
+//!   (set on the element or a bin above it). A player answers with a context whose
+//!   structure has `name` and `id`; they become `display-name` and `host-id` unless
+//!   those properties are set.
 
 //! # Gaps
 //!
@@ -166,6 +186,12 @@ const DEFAULT_ADJUST_SINK: bool = true;
 const DEFAULT_APPLY_VOLUME: bool = true;
 /// Name of the element message with the session's stream properties.
 const SESSION_MESSAGE: &str = "snapcast-session";
+/// The context type a player answers with the room's name and id (convention 6).
+const IDENTITY_CONTEXT: &str = "renderer-identity";
+/// The stream time may be this far off the group's position before snapsrc sends a
+/// new segment. The anchor is good to tens of milliseconds (the sender reports when
+/// a second ticks over), a first one from the join up to a second.
+const POSITION_TOLERANCE_NS: i64 = 250_000_000;
 
 /// How long `create()` waits for a frame before it checks for a gap to fill.
 const GAP_POLL: std::time::Duration = std::time::Duration::from_millis(10);
@@ -235,6 +261,38 @@ struct Active {
     filling: bool,
     /// A frame held back while the silence up to it goes out first.
     pending: Option<client::PlayoutFrame>,
+    /// The `Anchor::generation` the segment was last checked against.
+    anchor_seen: u64,
+}
+
+/// The group's position as last reported, for the segment and the queries (see
+/// "Sessions" in the module docs).
+#[derive(Debug, Clone, PartialEq)]
+struct Anchor {
+    /// The position in ns at `at_usec` (`CLOCK_MONOTONIC`), if reported.
+    position_ns: Option<i64>,
+    at_usec: i64,
+    playing: bool,
+    duration_ns: Option<u64>,
+    /// Counts the anchors, so that `create()` sees a new one.
+    generation: u64,
+}
+
+impl Anchor {
+    /// The group's position at `now_usec` plus `ahead_ns`.
+    fn position_at(&self, now_usec: i64, ahead_ns: i64) -> Option<i64> {
+        let position = self.position_ns?;
+        if !self.playing {
+            return Some(position);
+        }
+        Some(position + (now_usec - self.at_usec) * 1000 + ahead_ns)
+    }
+}
+
+/// Seconds as reported by the session to ns (negative or not finite: none).
+fn secs_to_ns(secs: Option<f64>) -> Option<u64> {
+    secs.filter(|s| s.is_finite() && *s >= 0.0)
+        .map(|s| (s * 1e9) as u64)
 }
 
 pub struct SnapSrc {
@@ -252,6 +310,9 @@ pub struct SnapSrc {
     /// Commands to the session (with `stream` set). Not in `state`, for the same
     /// reason: the action signals must not wait for `create()`.
     session: Mutex<Option<SessionControl>>,
+    /// The group's position and duration (with `stream` set). Not in `state`: queries
+    /// must not wait for `create()`.
+    anchor: Mutex<Option<Anchor>>,
 }
 
 /// The track metadata `snapsrc` sends downstream as tags: title, artists, album.
@@ -305,6 +366,7 @@ impl Default for SnapSrc {
             volume: AtomicU32::new(100),
             muted: AtomicBool::new(false),
             session: Mutex::default(),
+            anchor: Mutex::default(),
         }
     }
 }
@@ -373,6 +435,7 @@ impl SnapSrc {
                 let Some(obj) = element.upgrade() else { break };
                 if let Some(p) = current {
                     gst::debug!(CAT, obj = obj, "Session properties {}", p.json);
+                    obj.imp().update_anchor(&p);
                     let track = TrackTags::from_properties(&p);
                     // Way a: no tag until there is metadata; afterwards every change,
                     // also to none (an empty list replaces the previous track's tags).
@@ -413,6 +476,90 @@ impl SnapSrc {
                 }
             }
         });
+    }
+
+    /// A new anchor when the position or the playback status changed. Other changes
+    /// (a title, a volume) keep the anchor: re-anchoring the same whole second later
+    /// would put the position behind.
+    fn update_anchor(&self, p: &SessionProperties) {
+        let position_ns = secs_to_ns(p.position_secs).map(|n| n as i64);
+        let playing = p.playback.as_deref() == Some("playing");
+        let duration_ns = secs_to_ns(p.duration_secs);
+        let mut anchor = self.anchor.lock().unwrap();
+        match anchor.as_mut() {
+            Some(a) if a.position_ns == position_ns && a.playing == playing => {
+                a.duration_ns = duration_ns;
+            }
+            _ => {
+                let generation = anchor.as_ref().map_or(1, |a| a.generation + 1);
+                *anchor = Some(Anchor {
+                    position_ns,
+                    at_usec: now_usec(),
+                    playing,
+                    duration_ns,
+                    generation,
+                });
+            }
+        }
+    }
+
+    /// Puts the group's position into the segment before `buffer` goes out (see
+    /// "Sessions" in the module docs). Called on the streaming thread, from
+    /// `create()`: `new_segment()` needs the stream lock.
+    fn follow_group_position(&self, active: &mut Active, buffer: &gst::BufferRef) {
+        let Some(anchor) = self.anchor.lock().unwrap().clone() else {
+            return;
+        };
+        let Some(pts) = buffer.pts() else { return };
+        let obj = self.obj();
+        let segment = obj.segment();
+        let Some(segment) = segment.downcast_ref::<gst::ClockTime>() else {
+            return;
+        };
+        // snapsrc's segments have rate 1, so signed arithmetic gives the running and
+        // stream time also before the segment's start: a latency change at startup
+        // resyncs the PTS backwards, before a segment set just before (seen
+        // 2026-12-13, alsasink: 1.32 s -> 1.11 s), and the sink would drop those
+        // buffers as outside the segment.
+        let ns = |t: Option<gst::ClockTime>| t.map_or(0, |t| t.nseconds() as i64);
+        let since_start = pts.nseconds() as i64 - ns(segment.start());
+        let running_ns = ns(segment.base()) + since_start;
+        let stream_ns = ns(segment.time()) + since_start;
+        if anchor.generation == active.anchor_seen && since_start >= 0 {
+            return;
+        }
+        active.anchor_seen = anchor.generation;
+        let (Some(clock), Some(base_time)) = (obj.clock(), obj.base_time()) else {
+            return;
+        };
+        if running_ns < 0 {
+            return; // before the pipeline started
+        }
+        // The buffer is heard at base time + running time + latency.
+        let latency_ns = self.pipeline_latency_ns.load(Ordering::Relaxed) as i64;
+        let heard_in_ns =
+            base_time.nseconds() as i64 + running_ns + latency_ns - clock.time().nseconds() as i64;
+        let Some(group_ns) = anchor.position_at(now_usec(), heard_in_ns) else {
+            return;
+        };
+        let group_ns = group_ns.max(0);
+        if since_start >= 0 && (stream_ns - group_ns).abs() <= POSITION_TOLERANCE_NS {
+            return;
+        }
+        let mut new = segment.clone();
+        new.set_start(pts);
+        new.set_base(gst::ClockTime::from_nseconds(running_ns as u64));
+        new.set_time(gst::ClockTime::from_nseconds(group_ns as u64));
+        new.set_position(pts);
+        gst::debug!(
+            CAT,
+            imp = self,
+            "Stream time {stream_ns} ns -> {} (the group's position), running time kept",
+            gst::ClockTime::from_nseconds(group_ns as u64)
+        );
+        if let Err(e) = obj.new_segment(new.upcast_ref()) {
+            gst::warning!(CAT, imp = self, "New segment for the position: {e}");
+        }
     }
 
     /// The `stream-control` action signal.
@@ -822,23 +969,77 @@ impl ElementImpl for SnapSrc {
         });
         PAD_TEMPLATES.as_ref()
     }
+
+    fn change_state(
+        &self,
+        transition: gst::StateChange,
+    ) -> Result<gst::StateChangeSuccess, gst::StateChangeError> {
+        if transition == gst::StateChange::NullToReady
+            && self.obj().context(IDENTITY_CONTEXT).is_none()
+        {
+            // Convention 6: a player answers synchronously (bus sync handler, then
+            // set_context()), so start() sees the context. Nobody answering is fine.
+            gst::debug!(CAT, imp = self, "Asking for the {IDENTITY_CONTEXT} context");
+            let message = gst::message::NeedContext::builder(IDENTITY_CONTEXT)
+                .src(&*self.obj())
+                .build();
+            let _ = self.obj().post_message(message);
+        }
+        self.parent_change_state(transition)
+    }
+}
+
+impl SnapSrc {
+    /// `display-name` and `host-id`, from the `renderer-identity` context where the
+    /// properties are empty (see "Sessions" in the module docs).
+    fn identity(&self, settings: &Settings) -> (String, String) {
+        let mut name = settings.display_name.clone();
+        let mut id = settings.host_id.clone();
+        if let Some(context) = self.obj().context(IDENTITY_CONTEXT) {
+            let s = context.structure();
+            let field = |f: &str| {
+                s.get::<Option<String>>(f)
+                    .ok()
+                    .flatten()
+                    .filter(|v| !v.is_empty())
+            };
+            if name.is_empty()
+                && let Some(n) = field("name")
+            {
+                name = n;
+            }
+            if id.is_empty()
+                && let Some(i) = field("id")
+            {
+                id = i;
+            }
+            gst::info!(
+                CAT,
+                imp = self,
+                "Room identity {s}: display-name {name:?}, host-id {id:?}"
+            );
+        }
+        (name, id)
+    }
 }
 
 impl BaseSrcImpl for SnapSrc {
     fn start(&self) -> Result<(), gst::ErrorMessage> {
         let settings = self.settings.lock().unwrap().clone();
         gst::info!(CAT, imp = self, "Starting with {settings:?}");
+        let (display_name, host_id) = self.identity(&settings);
+        *self.anchor.lock().unwrap() = None;
         let options = ClientOptions {
             host: settings.host,
             port: settings.port as u16,
             client_name: settings.client_name,
             instance: settings.instance,
             latency_ms: settings.latency_ms,
-            host_id: settings.host_id,
+            host_id,
             mdns_name: settings.mdns_name,
             stream: settings.stream.clone(),
             control_port: settings.control_port as u16,
-            display_name: settings.display_name,
+            display_name,
             log_id: self.obj().name().to_string(),
         };
         let client = client::connect(&options)
@@ -872,6 +1073,7 @@ impl BaseSrcImpl for SnapSrc {
             apply_volume: settings.apply_volume,
             filling: false,
             pending: None,
+            anchor_seen: 0,
         });
         Ok(())
     }
@@ -880,6 +1082,7 @@ impl BaseSrcImpl for SnapSrc {
         // Dropping the handle stops the client (and its session).
         *self.session.lock().unwrap() = None;
         *self.state.lock().unwrap() = None;
+        *self.anchor.lock().unwrap() = None;
         gst::info!(CAT, imp = self, "Stopped");
         Ok(())
     }
@@ -890,6 +1093,19 @@ impl BaseSrcImpl for SnapSrc {
             // so we add no latency, and the client queue lets us hold back
             // data for as long as downstream needs.
             q.set(true, gst::ClockTime::ZERO, gst::ClockTime::NONE);
+            return true;
+        }
+        if let gst::QueryViewMut::Duration(q) = query.view_mut()
+            && q.format() == gst::Format::Time
+            && let Some(duration) = self
+                .anchor
+                .lock()
+                .unwrap()
+                .as_ref()
+                .and_then(|a| a.duration_ns)
+        {
+            // The group's track (convention 3; the position is in the segment).
+            q.set(gst::ClockTime::from_nseconds(duration));
             return true;
         }
         BaseSrcImplExt::parent_query(self, query)
@@ -961,11 +1177,20 @@ impl PushSrcImpl for SnapSrc {
         &self,
         _buffer: Option<&mut gst::BufferRef>,
     ) -> Result<CreateSuccess, gst::FlowError> {
-        let obj = self.obj();
         let mut state = self.state.lock().unwrap();
         let Some(active) = state.as_mut() else {
             return Err(gst::FlowError::Flushing);
         };
+        let buffer = self.next_buffer(active)?;
+        self.follow_group_position(active, &buffer);
+        Ok(CreateSuccess::NewBuffer(buffer))
+    }
+}
+
+impl SnapSrc {
+    /// The next buffer: audio, or silence for a gap (see "Gaps").
+    fn next_buffer(&self, active: &mut Active) -> Result<gst::Buffer, gst::FlowError> {
+        let obj = self.obj();
         let mut flushing = self.flushing.subscribe();
 
         loop {
@@ -995,7 +1220,7 @@ impl PushSrcImpl for SnapSrc {
                             .next_pts()
                             .map(|next| due_ns.min(next + MAX_GAP_CHUNK_NS));
                         if let Some(buffer) = until.and_then(|u| Self::silence(active, u)) {
-                            return Ok(CreateSuccess::NewBuffer(buffer));
+                            return Ok(buffer);
                         }
                         continue;
                     };
@@ -1073,7 +1298,7 @@ impl PushSrcImpl for SnapSrc {
                     // frame contiguously (no resync, no DISCONT).
                     gst::debug!(CAT, imp = self, "Bridging {} µs with silence", hole / 1000);
                     active.pending = Some(frame);
-                    return Ok(CreateSuccess::NewBuffer(buffer));
+                    return Ok(buffer);
                 }
                 if -hole > min_jump && -hole <= MAX_BRIDGE_NS {
                     // This frame starts before the output's end: drop the overlap.
@@ -1137,7 +1362,7 @@ impl PushSrcImpl for SnapSrc {
                 );
             }
             active.buffers += 1;
-            if active.buffers % 256 == 0 {
+            if active.buffers.is_multiple_of(256) {
                 let (error_ns, corrected) = active.aligner.stats();
                 gst::debug!(
                     CAT,
@@ -1167,7 +1392,7 @@ impl PushSrcImpl for SnapSrc {
                 }
             }
             gst::trace!(CAT, imp = self, "Pushing {n_frames} frames, pts {pts}");
-            return Ok(CreateSuccess::NewBuffer(buffer));
+            return Ok(buffer);
         }
     }
 }

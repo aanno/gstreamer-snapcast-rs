@@ -19,7 +19,7 @@ path = "src/lib.rs"
 [dependencies]
 gst = { workspace = true }
 gst-snapcast-common = { workspace = true }
-gst-base = { workspace = true }
+gst-base = { workspace = true, features = ["v1_18"] } # BaseSrc::new_segment
 gst-audio = { workspace = true }
 gst-snapcast-engine = { workspace = true, features = ["client"] }
 tokio = { workspace = true }

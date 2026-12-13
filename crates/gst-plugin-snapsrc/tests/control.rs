@@ -736,3 +736,185 @@ impl StreamControl for gst::Bus {
         }
     }
 }
+
+/// Convention 3 (`docs/snapsrc-session-control.md`): a room that joins a playing
+/// session reports the group's position and the track's duration to its player,
+/// not the time since the room started (it did until 2026-12-13: playbin asks the
+/// sink, which answers from its segment).
+#[test]
+fn playbin_reports_the_groups_position_and_duration() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! taginject tags=\"title=Song,duration=(guint64)90000000000\" \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" buffer-ms=300 \
+           control-port={control_port} controls=play+pause+seek"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port)).ok()
+    });
+    // The group plays for a while before the room joins.
+    std::thread::sleep(Duration::from_secs(3));
+
+    let uri = format!("snapcast-tcp://127.0.0.1:{port}/s?control={control_port}");
+    let sink = gst::ElementFactory::make("fakesink")
+        .property("sync", true)
+        .build()
+        .unwrap();
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", &uri)
+        .property("audio-sink", &sink)
+        .build()
+        .unwrap();
+    player.set_state(gst::State::Playing).unwrap();
+
+    wait_until("the track's duration", || {
+        (player.query_duration::<gst::ClockTime>()? == gst::ClockTime::from_seconds(90))
+            .then_some(())
+    });
+    // What listeners hear: the sender's stream time less its buffer (snapsink's
+    // `position`). The first anchor (from the join) may be up to a second off; the
+    // next whole second corrects it.
+    std::thread::sleep(Duration::from_millis(1500));
+    for _ in 0..4 {
+        let heard = sender
+            .query_position::<gst::ClockTime>()
+            .expect("sender position")
+            .mseconds() as i64
+            - 300;
+        let room = player
+            .query_position::<gst::ClockTime>()
+            .expect("room position")
+            .mseconds() as i64;
+        assert!(
+            heard > 3000,
+            "the sender ran before the room joined: {heard} ms"
+        );
+        assert!(
+            (room - heard).abs() < 400,
+            "room at {room} ms, the group at {heard} ms"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    player.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}
+
+/// The name and id of client `id` in a `Server.GetStatus` result, if it is there.
+fn client_name(status: &Value, id: &str) -> Option<String> {
+    status["server"]["groups"]
+        .as_array()?
+        .iter()
+        .filter_map(|g| g["clients"].as_array())
+        .flatten()
+        .find(|c| c["id"] == id)?["config"]["name"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// A `renderer-identity` context with `name` and `id`.
+fn identity(name: &str, id: &str) -> gst::Context {
+    let mut context = gst::Context::new("renderer-identity", true);
+    {
+        let s = context.get_mut().unwrap().structure_mut();
+        s.set("name", name);
+        s.set("id", id);
+    }
+    context
+}
+
+/// Convention 6: snapsrc asks for the room's identity with `need-context`; the
+/// player's answer names its Snapcast client and gives its id. Set on a bin
+/// beforehand, the context needs no answer; set properties win.
+#[test]
+fn the_renderer_identity_context_names_the_client() {
+    init();
+    let (port, control_port) = (free_port(), free_port());
+    let sender = gst::parse::launch(&format!(
+        "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
+         ! snapsink port={port} mode=embedded stream=s mdns-name=\"\" \
+           control-port={control_port}"
+    ))
+    .unwrap();
+    sender.set_state(gst::State::Playing).unwrap();
+    wait_until("the control port", || {
+        TcpStream::connect(("127.0.0.1", control_port)).ok()
+    });
+    let status = || Controller::connect(control_port).call("Server.GetStatus", json!({}));
+
+    // 1. Answered on the bus, as gmrender will (a sync handler).
+    let asked = Arc::new(Mutex::new(0));
+    let receiver = |extra: &str| {
+        let pipeline = gst::parse::launch(&format!(
+            "snapsrc port={port} stream=s control-port={control_port} instance=1 {extra} \
+             ! fakesink"
+        ))
+        .unwrap();
+        let asked = asked.clone();
+        pipeline.bus().unwrap().set_sync_handler(move |_, message| {
+            if let gst::MessageView::NeedContext(m) = message.view()
+                && m.context_type() == "renderer-identity"
+            {
+                *asked.lock().unwrap() += 1;
+                let element = message
+                    .src()
+                    .unwrap()
+                    .downcast_ref::<gst::Element>()
+                    .unwrap();
+                element.set_context(&identity("Living room", "uuid:room-1"));
+            }
+            gst::BusSyncReply::Pass
+        });
+        pipeline.set_state(gst::State::Playing).unwrap();
+        pipeline
+    };
+    let first = receiver("");
+    wait_until("the client named after the room", || {
+        (client_name(&status(), "uuid:room-1")? == "Living room").then_some(())
+    });
+    assert_eq!(*asked.lock().unwrap(), 1);
+    first.set_state(gst::State::Null).unwrap();
+
+    // 2. Set properties win over the context.
+    let second = receiver("host-id=explicit display-name=Kitchen");
+    wait_until("the client with its own name and id", || {
+        (client_name(&status(), "explicit")? == "Kitchen").then_some(())
+    });
+    second.set_state(gst::State::Null).unwrap();
+
+    // 3. Set on playbin beforehand: its source inherits it, no question asked.
+    let uri = format!("snapcast-tcp://127.0.0.1:{port}/s?control={control_port}");
+    let player = gst::ElementFactory::make("playbin")
+        .property("uri", &uri)
+        .property(
+            "audio-sink",
+            gst::ElementFactory::make("fakesink").build().unwrap(),
+        )
+        .build()
+        .unwrap();
+    player.set_context(&identity("Bedroom", "uuid:room-2"));
+    let questions = Arc::new(Mutex::new(0));
+    {
+        let questions = questions.clone();
+        player.bus().unwrap().set_sync_handler(move |_, message| {
+            if let gst::MessageView::NeedContext(m) = message.view()
+                && m.context_type() == "renderer-identity"
+            {
+                *questions.lock().unwrap() += 1;
+            }
+            gst::BusSyncReply::Pass
+        });
+    }
+    player.set_state(gst::State::Playing).unwrap();
+    wait_until("the playbin client named after the room", || {
+        (client_name(&status(), "uuid:room-2")? == "Bedroom").then_some(())
+    });
+    assert_eq!(*questions.lock().unwrap(), 0);
+
+    player.set_state(gst::State::Null).unwrap();
+    sender.set_state(gst::State::Null).unwrap();
+}

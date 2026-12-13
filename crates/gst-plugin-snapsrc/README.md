@@ -44,9 +44,17 @@ engine's `client` feature); a plain receiver on an amplifier is simpler with
   module docs, "Sessions").
 - **Tags:** the session's title, artist and album, for the desktop mixer and the
   player's display.
-- Planned: GStreamer conventions for multiroom sources (state changes, seeks and
-  position act on the group; shared controls, identity, redirect):
-  [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
+- **Position and duration** (in a session): a player's position query shows the
+  group's position, also for a room that joined late, and a duration query the
+  track's length. `snapsrc` puts the position into the segment's stream time,
+  because sinks answer position queries themselves.
+- **The room's identity:** `snapsrc` asks for a `renderer-identity` GstContext
+  (`need-context` at NULL → READY; fields `name`, `id`). A player that answers, or
+  sets the context on its pipeline beforehand, names the Snapcast client (as
+  `display-name`) and gives its id (as `host-id`). The properties win if set.
+- These two are the first GStreamer conventions for multiroom sources. Planned: state
+  changes and seeks that act on the group, shared controls, redirect, volume.
+  Details: [docs/snapsrc-session-control.md](../../docs/snapsrc-session-control.md).
 
 ## Timing
 
