@@ -386,9 +386,13 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      Also decided (2026-12-12): the user's Pause is told apart by the pipeline's
      target state (a grace period only as fallback); session control on by default
      for session URIs; the redirect URL is optional (INFO log without it). **B
-     started 2026-12-13** (decision above): step 1 built in `snapsrc` (position and
-     duration, the `renderer-identity` context); next the gmrender commit answering
-     `need-context`, then step 2 (Seek, `transport-controls`). The Snapcast parts only
+     started 2026-12-13** (decision above): step 1 built: `snapsrc` (position and
+     duration, the `renderer-identity` context) and gmrender `3f04c2c` on
+     `aanno/snapcast-on-representation` (the identity as a persistent context on
+     playbin; tested in the devcontainer: Snapcast client named by UUID and friendly
+     name, `GetPositionInfo` shows the group's position). Next: step 2 (Seek,
+     `transport-controls`); on the gmrender branch also `f2a0433`, the
+     `--snapcast-sessions` shorthand and the pipewire-titles stopgap. The Snapcast parts only
      if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and

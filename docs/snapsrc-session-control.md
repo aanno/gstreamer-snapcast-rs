@@ -1,8 +1,9 @@
 # Multiroom sources in GStreamer: conventions, and snapsrc's session control
 
 Status: **design, decided in its main points** (the user, 2026-12-12). Step 1 built
-(2026-12-13): conventions 3 and 6 in `snapsrc`; the gmrender side follows on the fork
-branch `aanno/snapcast-on-representation`.
+(2026-12-13): conventions 3 and 6 in `snapsrc`, and gmrender's side on the fork branch
+`aanno/snapcast-on-representation` (`3f04c2c`: the identity as a context on playbin;
+the position needed no gmrender change: `GetPositionInfo` shows the group's).
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
 like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
@@ -193,7 +194,7 @@ the fork keeps working on the host:
 
 | Step | `snapsrc` | gmrender (general) | Risk |
 |---|---|---|---|
-| 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | answer `need-context` | low |
+| 1 | position and duration (3); the `renderer-identity` context (6). **Built 2026-12-13** | set the context on playbin (it passes it on; no `need-context` handler needed). **Built**, `3f04c2c` | low |
 | 2 | seek → the group's seek (2); `transport-controls` (5) | report `transport-controls` | low |
 | 3 | section 4 settled; Pause and Play (1); `request-state` (4) | handle `request-state` | **the hard part** |
 | 4 | redirect (8) | follow a redirect | medium (a gap on a move) |
