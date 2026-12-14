@@ -129,6 +129,15 @@ Run `make check` before declaring work done.
   project's own conventions; keep changes small and upstreamable where possible, and mark
   PoC-only hacks as such.
 
+## MPD submodules (design stage, `docs/claude/mpd-design.md`)
+
+- `mpd/rmpd` (fork `aanno/rmpd` of M0Rf30/rmpd, MIT OR Apache-2.0) and `mpd/rmpc`
+  (fork `aanno/rmpc` of mierak/rmpc, BSD-3-Clause). The same workflow as the DLNA
+  submodules; not part of `make check`.
+- **rmpc has rules for AI** (`mpd/rmpc/AGENTS.md`, `CONTRIBUTING.md`): `(AI-assisted)`
+  in every commit message; never create issues or PRs.
+- Linking our GPL crates makes the fork binaries GPL; upstream gets only protocol parts.
+
 ## Reference submodules (read-only)
 
 - `reference/snapcast` (C++ Snapcast, v0.35.0) and `reference/snapweb` (v0.9.3) are
