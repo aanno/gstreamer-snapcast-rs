@@ -20,3 +20,9 @@
 [submodule "rupnp"]
 	path = rupnp
 	url = git@github.com:aanno/rupnp.git
+[submodule "mpd/rmpd"]
+	path = mpd/rmpd
+	url = git@github.com:aanno/rmpd.git
+[submodule "mpd/rmpc"]
+	path = mpd/rmpc
+	url = git@github.com:aanno/rmpc.git
