@@ -234,14 +234,17 @@ master at v1.9.1 (`9472fa7`), without a Snapcast word.
 
 Our fork: `aanno/gmrender-resurrect` (the submodule `dlna/gmrender-resurrect`). It has
 these branches:
-- `aanno/fixes`: Snapcast sessions;
+- `aanno/fixes`: the Snapcast PoC; **frozen** (the user, 2026-12-14);
 - `aanno/relay`: the relay, without Snapcast; **frozen** (the user, 2026-12-12: the
   standalone `dlna-relay` is the way; no upstream PR for it for now);
 - `aanno/fixes-and-relay`: a test merge of the two;
 - `aanno/issue-296`;
 - `aanno/playmedium`: the `PlayMedium` fix below, on upstream's `master`;
 - `aanno/representation`: representations (the renderer's side of dms PR #205), on
-  upstream's `master`, prepared 2026-12-12 (below).
+  upstream's `master`, prepared 2026-12-12 (below);
+- `aanno/snapcast-on-representation`: B, the Snapcast session control through
+  `snapsrc`'s conventions, on top of `aanno/representation`; the submodule's branch
+  (since 2026-12-14).
 
 ### PR #303: "Ask media servers for other representations of an item (--representation)" (2026-12-12, draft)
 
