@@ -569,7 +569,6 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
       ls "$MUSIC" | head -3
       target/dlna/dms -path "$MUSIC" -friendlyName "dms snapcast PoC" \
           -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-          -snapcastFeeder "$HOME/.local/bin/gst-snapcast-session" \
           2>&1 | tee target/dlna-logs/dms.log
       ```
 
@@ -1063,8 +1062,7 @@ feeding a session with `go-gst` (step 4), two renderers in sync (step 5).
 
         ```sh
         target/dlna/dms -path ~/Music -friendlyName "dms snapcast PoC" \
-            -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705' \
-            -snapcastFeeder "$HOME/.local/bin/gst-snapcast-session"
+            -snapcastStream 'snapcast-tcp://{host}:1704/{stream}?control=1705'
         ```
 
       - Terminal 2: gmrender as in the setup above (`--snapcast-sessions`).

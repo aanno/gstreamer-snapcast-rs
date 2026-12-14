@@ -189,7 +189,13 @@ agents apply:**
 
 ## dms (`anacrolix/dms`)
 
-Our fork: `aanno/dms`, branch `aanno/fixes` (the submodule `dlna/dms`).
+Our fork: `aanno/dms` (the submodule `dlna/dms`). It has these branches:
+- `aanno/fixes`: the Snapcast PoC, on an old upstream master; **frozen** (the user,
+  2026-12-14);
+- `aanno/representation`: representations, PR #205 below, on upstream's v1.9.1;
+- `aanno/snapcast-on-representation`: the Snapcast representation (the package
+  `dlna/dms/snapcast`, `-snapcastStream`) on top of `aanno/representation`, the
+  next PR's candidate (2026-12-14). `-snapcastFeeder` is gone there.
 
 ### Issue #199: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
 

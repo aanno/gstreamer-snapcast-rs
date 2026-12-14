@@ -57,16 +57,14 @@ as positional arguments.
 
 ## The interface with dms
 
-Two ways, both in dms (`dlna/dms/dlna/dms/`); all control goes through Snapcast
-either way (next section):
+**The daemon supervises the helpers** (since 2026-12-02; in dms the package
+`dlna/dms/dlna/dms/snapcast`, `daemon.go`; in the daemon, the `sessions` module of
+`gst-snapcast-daemon`). dms asks the daemon, and the daemon starts the helper. All
+control goes through Snapcast (next section). (Until 2026-12-14, dms could also
+start the helper itself, with `-snapcastFeeder`; that way is gone, so sessions always
+outlive dms. Its contract is in the git history of this file.)
 
-- **The default (since 2026-12-02): the daemon supervises the helpers**
-  (`snapcast_daemon.go`, `DaemonFeeder`; in the daemon, the `sessions` module of
-  `gst-snapcast-daemon`). dms asks the daemon, and the daemon starts the helper.
-- **With `-snapcastFeeder`: dms starts the helper itself** (`snapcast_feeder.go`,
-  `ProcessFeeder`), e.g. to test another build, or without the daemon's sessions.
-
-### The default: dms asks the daemon
+### dms asks the daemon
 
 1. **Start.** A renderer's `GET` with `Accept: audio/x-snapcast-tcp` for an audio
    item makes dms look up the item's stream, `dms-` + the first 12 hex digits of
@@ -98,38 +96,6 @@ either way (next section):
    `GET` starts a new helper. The daemon holds each helper's stdin: if the daemon
    ends (or crashes), its helpers end too. A helper keeps the daemon alive, as
    every sender does.
-
-### With `-snapcastFeeder`: dms starts the helper
-
-The contract of `ProcessFeeder`, from before the daemon's sessions:
-
-1. **Start.** On the renderer's `GET`, if no helper runs for the stream, dms
-   starts `-snapcastFeeder`'s command with `--paused <absolute file> <stream>`
-   appended. A second room asking for the same item finds the running helper and
-   joins the same session.
-2. **Ready.** The helper builds its pipeline and prerolls it. Then `snapsink` has
-   its caps, and the stream exists on the Snapcast server. Now it prints
-   `ready <stream>` (the line protocol below). dms waits for it at most **10 s**
-   (`ReadyTimeout`). Only then does it answer the renderer with the session's URI,
-   which it builds from `-snapcastStream`. That's the guarantee the protocol needs:
-   a renderer never gets a URI for a stream that doesn't exist yet. On the host, a
-   helper once took 5 s (a network mount).
-3. **Not ready.** If the helper exits first, the 10 s pass, or its first line isn't
-   `snapcast-session 1` (dms then kills it), dms serves the plain media instead.
-4. **Running.** dms logs the helper's protocol lines (`ended`, `closing …`,
-   `error …`) and its stderr (`command pause`, `seek to 0:03:48`, warnings). It
-   doesn't act on them.
-5. **End.** The helper exits by itself: after `--idle-exit` seconds without
-   playing (ended or never started), after `--pause-exit` seconds paused, on a
-   pipeline error, or when its stdin closes. dms logs `snapcast session closed …
-   exit=…` and forgets the session. The daemon removes the released stream 60 s
-   later (stream linger).
-6. **If dms ends first:** dms holds each helper's stdin open and never writes to it.
-   When dms exits (or crashes), the kernel closes those pipes, and every helper
-   ends (it logs `closing stdin` if anyone still reads). The first host run
-   (2026-12-02) found helpers outliving dms: with dms gone, stderr was closed too,
-   and the helper's next log line panicked and hung it. Fixed the same day: writes
-   to stderr and stdout never fail the helper; a test closes all three pipes.
 
 ### The line protocol, version 1
 
@@ -210,7 +176,7 @@ It was built to get the PoC running, and that worked. Its weak points:
 | ~~**A cargo example**~~ | **Fixed 2026-12-02:** `gst-snapcast-session`, installed and shipped, without the `control` feature |
 | **A process per session** | About 17 MB and 5 threads each, plus GStreamer's start-up per track (ready in 0.1–5 s). A helper stays up to `--idle-exit` after its track (two run side by side at every track change) |
 | ~~**An informal contract**~~ | **Fixed 2026-12-02:** the line protocol, version 1 (above) |
-| ~~**No clean shutdown**~~ | **Fixed 2026-12-02:** a helper ends when its stdin closes, i.e. with its parent (the daemon, or dms with `-snapcastFeeder`) |
+| ~~**No clean shutdown**~~ | **Fixed 2026-12-02:** a helper ends when its stdin closes, i.e. with its parent, the daemon |
 | ~~**It can't know the listeners**~~ | **Fixed 2026-12-02:** `snapsink` posts its stream's listener count (`snapcast-stream-listeners`), and the helper pauses a session nobody hears (`--unheard-pause`, `unheard`; next section). It used to play on to its end (finding 5 in `docs/dlna-tests.md`) |
 | **Server options per sender** | The daemon takes server-wide options (ports, `buffer-ms`, Snapweb) from the first sender of a port, so every helper must be started with the same ones |
 | **GStreamer on the media server** | dms itself is pure Go; the helper brings GStreamer to the server machine |
@@ -220,8 +186,7 @@ It was built to get the PoC running, and that worked. Its weak points:
 1. **Make it a real tool.** **Done 2026-12-02** (the user's choices: a crate of its
    own, the shared server only with dms's values as defaults, stdout for the
    protocol and stderr for the log, dms follows): `gst-snapcast-session`, the line
-   protocol above, an exit when stdin closes, and dms uses it without
-   `-snapcastFeeder` when it is on `PATH`.
+   protocol above, an exit when stdin closes, and dms uses it through the daemon.
 2. **An ffmpeg feeder in dms** (designed in `docs/dlna-design.md`, "Feeding the session,
    later"). dms runs ffmpeg to raw PCM and feeds it into the daemon's Unix socket
    itself (a Go client of the IPC protocol, a few hundred lines). No GStreamer, and
@@ -229,8 +194,7 @@ It was built to get the PoC running, and that worked. Its weak points:
    it.
 3. **The daemon owns the sessions** (next section). Way a, the daemon supervises
    the helpers: **done 2026-12-02** (the user's choices: sessions outlive dms, which
-   finds them again; dms starts the daemon if none runs; `-snapcastFeeder` stays
-   for dms starting a helper itself; unheard sessions later, as a step of their
+   finds them again; dms starts the daemon if none runs; unheard sessions later, as a step of their
    own).
 4. **Unheard sessions.** **Done 2026-12-02** (the user's choices: pause in place and
    idle 120 s, after 5 s without listeners; the count in `snapsink`, for every
@@ -286,24 +250,11 @@ by moving the helper's code in as it is.
 
 ## Snapweb in this setup
 
-Snapweb (Snapcast's web UI) isn't served in the DLNA setup today.
-
-**Why:** the daemon has the control API and the web server built in, but it takes
-the server-wide options from the first sender of a port. `gst-snapcast-session` passes
-only `control-port` to `snapsink`, so the daemon opens JSON-RPC on TCP 1705 (which
-the renderers use), but no HTTP port and no Snapweb.
-
-**To serve it** (about an hour, plus a test):
-1. `gst-snapcast-session`: two options, `--http-port PORT` and `--snapweb-dir DIR`, passed
-   on to `snapsink`'s `http-port` and `snapweb-dir` properties (it has them).
-2. dms: no code change; the options go into `-snapcastFeeder`:
-   `-snapcastFeeder "gst-snapcast-session --http-port 1780 --snapweb-dir $HOME/.local/share/snapweb"`.
-   Every helper gets the same options, as required.
-3. Snapweb's files: `scripts/fetch-snapweb.sh`.
-
-Then Snapweb shows the `dms-…` streams with their titles and positions, the rooms
-and their volumes, and play and pause from Snapweb work (the helper obeys, gmrender
-follows).
+The daemon serves Snapweb by itself on port 1780 when Snapweb's files are installed
+(`scripts/fetch-snapweb.sh`, into `~/.local/share/snapweb`; options:
+`crates/gst-snapcast-daemon/README.md`). It shows the `dms-…` streams with their
+titles and positions, the rooms and their volumes, and play and pause from Snapweb
+work (the helper obeys, gmrender follows).
 
 **To make it good** (more work; the details are in `docs/dlna-design.md`, "Snapweb in this
 scenario"):
@@ -316,7 +267,3 @@ scenario"):
   grouped in Snapweb drag each other along. Decide first whether groups become
   follow groups (`docs/dlna-design.md`), a day or more with the follow design;
 - Snapweb's in-browser player needs WebSocket audio, which snapcast-rs doesn't have.
-
-With ways a or b (the daemon owns the sessions), the daemon itself could be started with the HTTP port
-and Snapweb's directory (its own options instead of the first sender's). That would
-be the cleaner place for it.

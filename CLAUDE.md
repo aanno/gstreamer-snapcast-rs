@@ -121,7 +121,8 @@ Run `make check` before declaring work done.
 
 - `dlna/dms` (fork `aanno/dms` of `anacrolix/dms`, Go) and `dlna/gmrender-resurrect`
   (fork `aanno/gmrender-resurrect` of `hzeller/gmrender-resurrect`, C), both on branch
-  `aanno/fixes`. Same workflow as `snapcast-rs`: develop and commit in the fork, then bump
+  `aanno/snapcast-on-representation` (on top of each one's `aanno/representation`,
+  the upstream PR; since 2026-12-14; dms's `aanno/fixes` is frozen). Same workflow as `snapcast-rs`: develop and commit in the fork, then bump
   the pointer here as its own commit (`build(deps): bump dms (<what>)`).
 - They are not part of `make check` and not of the Cargo workspace. Follow each
   project's own conventions; keep changes small and upstreamable where possible, and mark

@@ -68,7 +68,10 @@ From 2026-11-24 (the user), with later changes marked:
 7. **dms uses GStreamer for the PoC** for Snapcast sessions; ffmpeg stays for
    everything else. *Changed 2026-11-27:* not in-process through `go-gst`, but as a
    helper process per session (`session-sender`, now `gst-snapcast-session`, GStreamer with `snapsink`) behind a
-   `SessionFeeder` interface, so dms stays pure Go. See "Feeding the session".
+   `SessionFeeder` interface, so dms stays pure Go. *Changed 2026-12-14:* the
+   daemon runs the helpers, and dms's part is a `dms.Representation` (the package
+   `dlna/dms/snapcast` on the fork's branch `aanno/snapcast-on-representation`). See
+   "Feeding the session".
 8. **The renderer must know the new type and prefer it.** *Since 2026-11-27:* a
    renderer with sessions enabled (gmrender `--snapcast-sessions`) asks for a
    session first and plays it whenever the server offers one.
@@ -238,40 +241,34 @@ session URI.
 
 ### Feeding the session (built, PoC step 4)
 
-`dlna/dms/snapcast_feeder.go` in the fork. How to run it (options, building and
-placing the helper, logs, troubleshooting): `dlna/dms/README-snapcast.md`. Feeding
-sits behind an interface:
+In the fork's branch `aanno/snapcast-on-representation` (since 2026-12-14; before,
+`aanno/fixes`, now frozen): the package `dlna/dms/snapcast`, a `dms.Representation`
+(dms PR #205's interface: dms's core does the negotiation, the representation
+answers with the session URI). How to run it (options, building and placing the
+helper, logs, troubleshooting): `dlna/dms/README-snapcast.md`.
 
-```go
-type SessionFeeder interface {
-    // Returns once the stream exists on the Snapcast server; reuses a running session.
-    // itemURL: the item's own URL, published as the stream's metadata url.
-    Open(ctx context.Context, stream, path, itemURL string) error
-}
-```
-
-It is scoped to the session feed only, not to all of dms's media handling (the user
-asked whether the whole backend could be configurable, 2026-11-27). Probing,
+Feeding is scoped to the session feed only, not to all of dms's media handling (the
+user asked whether the whole backend could be configurable, 2026-11-27). Probing,
 transcoding and thumbnails are ffmpeg/ffprobe throughout dms, and abstracting all of
 that would be a large refactor with little gain.
 
-**`DaemonFeeder`** is the default since 2026-12-02: dms asks the Snapcast daemon
-(`OpenSession`), which starts and supervises the helpers, and sessions outlive dms
-(`docs/session-sender.md`, "The default: dms asks the daemon"). **`ProcessFeeder`**
-(`-snapcastFeeder '<command> <args>'`) is the implementation built for the PoC, still
-there for dms running a helper itself:
+**The daemon feeds the sessions** (since 2026-12-02): on a renderer's `GET`, dms asks
+the Snapcast daemon (`OpenSession`), which starts and supervises a helper per session,
+and sessions outlive dms (`docs/session-sender.md`, "dms asks the daemon"). The PoC's
+first way, `ProcessFeeder` (`-snapcastFeeder`: dms ran the helper itself), is gone
+since 2026-12-14 (the user).
 
-- **One helper process per session.** dms appends `--paused <file> <stream>` to the
-  command, waits for the helper's `ready <stream>` line (its line protocol,
-  `docs/session-sender.md`), and answers the renderer.
+- **One helper process per session.** The daemon starts it with `--paused <file>
+  <stream>`, waits for the helper's `ready <stream>` line (its line protocol,
+  `docs/session-sender.md`), and answers dms, which answers the renderer.
 - **Reuse:** a second `GET` for the same item finds the session running and gets the
   same URI. That's how a second room joins.
-- **Logging:** the helper's protocol lines and its stderr go into dms's log.
-- **Fallback:** if the helper can't start, isn't ready within 10 s, or speaks another
-  protocol version, the renderer gets the media.
+- **Logging:** the helper's protocol lines and its stderr go into the daemon's log.
+- **Fallback:** if the session can't be opened within 10 s, the renderer gets the
+  media.
 - **The helper** is `gst-snapcast-session` (`crates/gst-snapcast-session`, since
   2026-12-02; before, `snapsink`'s example `session-sender`). `make install` puts it
-  on `PATH`, where dms finds it by default; all about it: `docs/session-sender.md`. It plays the file through GStreamer into
+  next to the daemon, where the daemon finds it; all about it: `docs/session-sender.md`. It plays the file through GStreamer into
   `snapsink stream=<stream> mode=shared`, so all sessions share the daemon's server
   on one port.
 - **The helper handles the session's control itself:**
@@ -312,9 +309,10 @@ hold the port, and the next couldn't bind it. `shared` fails loudly instead.
 dms (Go) uses all of this without GStreamer, cgo or Rust in it (2026-12-03). The
 GStreamer part is in `gst-snapcast-session`, which the daemon starts. dms only:
 
-1. answers the negotiation on `/res` with the session's URI (`snapcast.go`);
+1. answers the negotiation on `/res` with the session's URI (`snapcast/snapcast.go`,
+   through dms's representations);
 2. names a stream per item;
-3. opens the session through the daemon's socket (`snapcast_daemon.go`, about 200
+3. opens the session through the daemon's socket (`snapcast/daemon.go`, about 200
    lines). That is two frames: `Hello`, then `OpenSession {stream, path, port,
    control_tcp_port, url}` → `SessionOpened` or `Error`. If no daemon answers, dms
    starts one.
@@ -328,7 +326,7 @@ gstreamer-snapcast-rs". The next step in that direction is the ffmpeg feeder
 
 ### Feeding the session, later: ffmpeg and the daemon socket
 
-A second `SessionFeeder` without GStreamer. dms already transcodes with ffmpeg. For a
+A second way to feed sessions, without GStreamer. dms already transcodes with ffmpeg. For a
 Snapcast session it would run ffmpeg to raw PCM at the item's rate and feed it into the
 daemon over its Unix socket (`docs/shared-server.md`, the IPC protocol): `Hello`,
 `Acquire`, then `Pcm` frames, `Properties` for title, artist, album, duration, position
@@ -495,9 +493,8 @@ aren't enough: two rooms can run on one machine (as in test 13).
      takes the port from `-snapcastStream`'s `control=`.
   5. dms answers X.
 - **JSON-RPC in Go:** `Server.GetStatus` (groups and their clients) and
-  `Group.SetStream`, over TCP. A few dozen lines; dms stays pure Go. It could sit
-  behind the `SessionFeeder` interface (a method `Move(from, to string, clients
-  []string)`), so that another feeder can do it its own way.
+  `Group.SetStream`, over TCP. A few dozen lines; dms stays pure Go. It would sit
+  in the package `dlna/dms/snapcast`.
 - **A switch:** `-snapcastFollow` (default on), to turn it off.
 - **The item's URL for the follower:** the helper publishes it in the stream's
   metadata, as `url`: dms passes `--item-url <the /res URL>` to the helper. A
@@ -848,7 +845,7 @@ places):
 |---|---|---|
 | A `Representation` interface with the negotiation on `/res` (`Accept`, `Vary`, `HEAD`) | yes: a renderer that asks for type X gets another form of the item (a session URI, a live transcode, a stream URL) | the first PR, with a test representation |
 | The Snapcast representation (URI templates, a stream per item, the daemon client) | no | a second PR, in a package of its own |
-| `-snapcastFeeder` (`ProcessFeeder`) | the general part: "run a command per item and offer what it prints" | decide: leave out, or offer in that general form |
+| ~~`-snapcastFeeder` (`ProcessFeeder`)~~ | the general part: "run a command per item and offer what it prints" | **left out (2026-12-05), removed (2026-12-14)**: the daemon is the one way |
 
 The fork's earlier non-Snapcast fixes (e.g. `ssdp/ssdp.go`) are no longer in its
 diff against upstream (2026-12-04).
@@ -884,9 +881,9 @@ Worth designing for now; not part of the PoC.
 | this repo, `snapsrc` + engine | Session state on the bus; `Stream.Control` and `Client.SetVolume` by action signals | **done** | ours |
 | this repo, `snapsink` | `position`, duration from a query, `stopped` after EOS; `gst-snapcast-session` (dms's helper, a tool of its own since 2026-12-02) | **done** | ours |
 | this repo, `snapsink` | Publish the session URI templates per transport | later | ours |
-| dms (fork) | Negotiation, transport by `Accept` | **done** | PR candidate, if dms wants it |
-| dms (fork) | A session per item: `SessionFeeder`, `ProcessFeeder` with `gst-snapcast-session` (its line protocol, the default feeder) | **done** | PR candidate, if dms wants it |
-| dms (fork) | An ffmpeg `SessionFeeder` (PCM into the daemon socket) | later, maybe | PR candidate, if dms wants it |
+| dms (fork) | Negotiation, transport by `Accept`: representations | **done** | PR #205 (`aanno/representation`) |
+| dms (fork) | A session per item through the daemon: the Snapcast representation | **done** | the next PR (`aanno/snapcast-on-representation`), after #205 |
+| dms (fork) | An ffmpeg feeder (PCM into the daemon socket) | later, maybe | PR candidate, if dms wants it |
 | gmrender-resurrect (fork) | Negotiation before playing, `Accept` from the GStreamer registry | **done** | PR candidate |
 | gmrender-resurrect (fork) | Session-aware Pause/Seek/position/volume, end of track | **done** | PR candidate |
 | snapcast-rs (fork) | WebSocket audio (L11), then `snapcast-ws` in both plugins | later | PR candidate |

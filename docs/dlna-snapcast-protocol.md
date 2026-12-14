@@ -381,7 +381,7 @@ properties (section 4), and the daemon's socket protocol for media servers
 
 | Part | Where | What |
 |---|---|---|
-| Media server | `dlna/dms` (fork, `dlna/dms/snapcast.go`, `snapcast_daemon.go`, `snapcast_feeder.go`; no GStreamer) | Negotiation on `/res`, transport by `Accept` q; a stream per item (`{stream}`) fed by a `SessionFeeder`; flags `-snapcastStream` (repeatable, one per transport), `-snapcastFeeder` |
+| Media server | `dlna/dms` (fork, branch `aanno/snapcast-on-representation`: the package `dlna/dms/snapcast`, a `dms.Representation`; no GStreamer) | Negotiation on `/res` by dms's representations, transport by `Accept` q; a stream per item (`{stream}`), opened by the Snapcast daemon; flag `-snapcastStream` (repeatable, one per transport) |
 | Renderer | `dlna/gmrender-resurrect` (fork, `src/snapcast_session.c`) | Negotiation before `set_uri`/`set_next_uri`, `Accept` from the GStreamer registry; flag `--snapcast-sessions` |
 | Snapcast client | `snapsrc` (`crates/gst-plugin-snapsrc/src/snapsrc/uri.rs`, `imp.rs` "Sessions") | `snapcast-tcp://` URI handler; properties `stream`, `control-port`; message `snapcast-session`; signals `stream-control`, `set-server-volume` |
 | Session control | `gst-snapcast-engine` (`src/client/session.rs`) | Join (`Server.GetStatus`, `Group.SetStream`) after each (re)connect; properties in, `Stream.Control`/`Client.SetVolume` out |

@@ -20,9 +20,9 @@ Two ways, which combine:
 
 | Role | App | With us | Upstream | How to get it |
 |---|---|---|---|---|
-| Media server | [dms](https://github.com/anacrolix/dms) | Snapcast sessions (our fork, `-snapcastStream`) | representations: PR [#205](https://github.com/anacrolix/dms/pull/205) open; Snapcast: issue [#199](https://github.com/anacrolix/dms/issues/199), maintainer open to it | build the fork: submodule `dlna/dms`, branch `aanno/fixes` |
+| Media server | [dms](https://github.com/anacrolix/dms) | Snapcast sessions (our fork, `-snapcastStream`) | representations: PR [#205](https://github.com/anacrolix/dms/pull/205) open; Snapcast: issue [#199](https://github.com/anacrolix/dms/issues/199), maintainer open to it | build the fork: submodule `dlna/dms`, branch `aanno/snapcast-on-representation` |
 | Media server | any other (rygel, …) | plain DLNA: fine as the source for `dlna-relay`; no sessions | | your distribution |
-| Renderer | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | Snapcast sessions (our fork, `--snapcast-sessions`), one volume per room | representations: draft PR [#303](https://github.com/hzeller/gmrender-resurrect/pull/303); issue [#301](https://github.com/hzeller/gmrender-resurrect/issues/301); PR [#302](https://github.com/hzeller/gmrender-resurrect/pull/302) (a fix) | build the fork: submodule `dlna/gmrender-resurrect`, branch `aanno/fixes` |
+| Renderer | [gmrender-resurrect](https://github.com/hzeller/gmrender-resurrect) | Snapcast sessions (our fork, `--snapcast-sessions`), one volume per room | representations: draft PR [#303](https://github.com/hzeller/gmrender-resurrect/pull/303); issue [#301](https://github.com/hzeller/gmrender-resurrect/issues/301); PR [#302](https://github.com/hzeller/gmrender-resurrect/pull/302) (a fix) | build the fork: submodule `dlna/gmrender-resurrect`, branch `aanno/snapcast-on-representation` |
 | Renderer | any other | master or follower of `dlna-relay` (tested with gmrender as the master; others still to test) | | your distribution |
 | Relay | `dlna-relay` | ours, shipped with this project | | `make install` or the tarball ([docs/install.md](docs/install.md)) |
 | Control point | BubbleUPnP (Android) | works best: titles, volume, queue | | app store |
