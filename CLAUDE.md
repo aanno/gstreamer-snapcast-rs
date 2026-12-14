@@ -45,7 +45,8 @@ Snapcast sessions in the dms and gmrender forks (`docs/dlna-design.md`), upstrea
 open (`docs/upstream-prs.md`); `dlna-relay` is a shipped tool (the gmrender relay is
 frozen on `aanno/relay`). B, the GStreamer multiroom conventions in `snapsrc`
 (`docs/snapsrc-session-control.md`), is built (2026-12-13, with gmrender's side on the
-fork branch `aanno/snapcast-on-representation`); next: the host test with two rooms. The table "What works today" in
+fork branch `aanno/snapcast-on-representation`) and passed host test 31 with two rooms
+(2026-12-13/14, runs 4 and 5; run 5 with dms's Snapcast representation). The table "What works today" in
 `README.md` is the public status; `docs/claude/memory.md` the detailed one.
 
 ## Documentation

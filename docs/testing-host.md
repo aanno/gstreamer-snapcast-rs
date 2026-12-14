@@ -1999,6 +1999,46 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         (`idle while the master plays: it joins now`, 11:47:07).
       - Room 2's gmrender started anew at 11:47:18: the user restarted it, as the
         test asks (no crash; the relay: `client error (Connect)` at 11:47:17).
+    - **Run 5, 2026-12-14 (15:57–16:09 local; dms from `aanno/snapcast-on-representation`
+      with `-snapcastStream`, gmrender from its branch of the same name; room 2 on
+      `pipewiresink` with titles): working by the logs.**
+      - **dms's representation:** each request logs `snapcast session offered`
+        and `serving representation … type=audio/x-snapcast-tcp`. The first GET
+        started the daemon (`started the Snapcast daemon`), a new item opened one
+        session (`reused=false`), the second room's GET reused it (`reused=true`),
+        and the HEADs opened nothing. When yaacc sent room 2 an item by IPv6
+        (`http://[fd0d:…]:1338/res?…`), dms still offered `snapcast-tcp://192.168.10.139:…`
+        (IPv4 first) and room 2 played it.
+      - Seven sessions, three track ends (EOS, `EndOfTrack`, both rooms on the
+        next item in one new session). Pause and Play from both control points. Four
+        seeks, one `setPosition` each: BubbleUPnP on room 1 to 3:53, yaacc on room 2
+        to 0:31 (room 2 alone), 1:28 and 3:51. Sessions closed 120 s after their
+        last play. An unheard session that was wanted again after it had closed
+        opened anew (16:05:00, `reused=false`).
+      - Room 2 was restarted twice (16:04:07, 16:07:52). The relay took it back
+        (`has no item any more: it joins anew`, `in the master's session: no Seek`).
+        An item of room 2's own took it out of the group (16:05:03) until it played
+        the master's item again (16:05:49), as in run 2.
+      - No warning or error in the rooms. In the relay, only `client error
+        (Connect)` during room 2's restart.
+      - **The seek hold (`70c22b7`), and what is left:** the relay saw exactly one
+        jump per seek (233, 88, 231 s), with no jump back like run 2's 219, 8,
+        219. But the room that seeks still shows the old position once: room 1
+        logged 3:53, then **0:08** 15 ms later, then 3:54. Room 2 did the same at
+        each of its three seeks (old position 0.1–0.8 s after the seek). It came
+        15 ms after `seek_group`, before any report from the sender, so it is not
+        a stale report. It is the pipeline's position: the buffers before the
+        seek, up to about one Snapcast buffer, are still on their way to the sink,
+        and the sink answers with their stream time. The relay polls once a
+        second, so it can still catch it, but in a session it only logs the jump
+        and sends nothing (run 2). Afterwards the position steps back by one
+        second (3:54 → 3:53, 1:29 → 1:28): the sender's first report corrects the
+        target set at the seek.
+      - **New:** most likely yaacc (the stream is named `YAACC YAACC 23aacdbc`)
+        sent the daemon's control port `Stream.AddStream` three times (16:07:18,
+        :31, :55) with `tcp://0.0.0.0:4953?…&mode=server&sampleformat=48000:16:2&codec=flac`.
+        snapcast-rs refuses it (`Dynamic stream addition requires
+        application-owned stream orchestration`, a WARN; `docs/dlna-controllers.md`).
 
 ## Gotchas
 

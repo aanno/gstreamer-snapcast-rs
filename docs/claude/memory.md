@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-14 (dms: the branch `aanno/snapcast-on-representation`, the Snapcast representation on top of PR #205, built; `-snapcastFeeder` gone; dms's and gmrender's `aanno/fixes` frozen; before: B: step 5, the volume, built; before: step 4, the redirect, built; package installs need the user's OK (CLAUDE.md); before: step 3, Pause and Play on the group, built; before: step 2, Seek, built; before: B started: step 1 in `snapsrc`, position and duration through the segment, the `renderer-identity` context; the gmrender branch `aanno/snapcast-on-representation` for B's general side; before: the documentation reorganised by readers: overview README, guides, crate READMEs; this repo on `main`; before: B's Pause detection, default and redirect decided, still planning; before: gmrender PR A, representations, posted as draft PR #303, the submodule back on `aanno/fixes`; B's design note: GStreamer conventions for multiroom sources; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-14 (host test 31 run 5 passed with dms from `aanno/snapcast-on-representation`; the old position right after a seek is the pipeline's, not a report; before: dms: the branch `aanno/snapcast-on-representation`, the Snapcast representation on top of PR #205, built; `-snapcastFeeder` gone; dms's and gmrender's `aanno/fixes` frozen; before: B: step 5, the volume, built; before: step 4, the redirect, built; package installs need the user's OK (CLAUDE.md); before: step 3, Pause and Play on the group, built; before: step 2, Seek, built; before: B started: step 1 in `snapsrc`, position and duration through the segment, the `renderer-identity` context; the gmrender branch `aanno/snapcast-on-representation` for B's general side; before: the documentation reorganised by readers: overview README, guides, crate READMEs; this repo on `main`; before: B's Pause detection, default and redirect decided, still planning; before: gmrender PR A, representations, posted as draft PR #303, the submodule back on `aanno/fixes`; B's design note: GStreamer conventions for multiroom sources; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -436,11 +436,15 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      sending Pause (cause open); a reused unheard session began at 1:06 (now starts
      at 0); a Seek right after Play was lost (gmrender pending seek). Run 2 worked;
      a stale report after a seek pulled the position back (now held off for 3 s);
-     next track from yaacc moves only the follower (the relay's design). Open
-     (2026-12-13): BubbleUPnP resending Pause in run 1 (not seen in run 2); seek hold
-     (`70c22b7`) and gmrender's kept seek (`4842bd7`) not yet host-tested; the
-     user's untracked `scripts/test-term4-relay.sh` still calls
-     `target/dlna/dlna-relay` (now `dlna-relay` from PATH). The user moved
+     next track from yaacc moves only the follower (the relay's design). Run 5
+     (2026-12-14, dms and gmrender from their `aanno/snapcast-on-representation`
+     branches): working by the logs. The relay saw one jump per seek. Left over:
+     the seeking room shows the old position once (0.1–0.8 s): it is the
+     pipeline's (buffers before the seek, still on their way to the sink), not a
+     report, so the seek hold can't catch it. That is cosmetic in a session. yaacc
+     tried `Stream.AddStream` (`mode=server`, refused; `docs/dlna-controllers.md`).
+     Open: BubbleUPnP resending Pause in run 1 (not seen since); gmrender's kept
+     seek (`4842bd7`) not yet needed in a host test. The user moved
      gmrender's pointer to `aanno/snapcast-on-representation` (2026-12-14). The
      Snapcast parts only if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
@@ -451,9 +455,9 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      `dlna/dms/snapcast`, `48ab867` `-snapcastStream`, `513c67f` README-snapcast.md;
      `go test -race ./...` passes; a devcontainer E2E with the daemon passed: HEAD
      only answers, GET opens, a second GET reuses, `*/*` and non-audio get the
-     media). The user moved both pointers (`9449394` for dms). Next for dms: a short host run (test 31
-     with dms from this branch); then wait for #205's review and offer this as the
-     next PR. The dms maintainer is interested; no answer from
+     media). The user moved both pointers (`9449394` for dms). Host test 31 run 5
+     (2026-12-14) passed with dms from this branch. Next: wait for #205's review,
+     then offer this as the next PR. The dms maintainer is interested; no answer from
      gmrender-resurrect yet (both contacted by 2026-12-02). 
    - Before any PR: the forks pushed, and the PoC state tested on the host.
 3. **The standalone DLNA relay, `dlna-relay`** (`docs/dlna-relay.md`; started
