@@ -35,6 +35,10 @@ RUN apt-get update \
         # PyGObject for quick GStreamer scripts. Debian's default nc; the Fedora host's
         # nc is Nmap's ncat with other flags, so scripts in the repo don't use nc.
         netcat-openbsd python3-gi \
+        # Building classic MPD (mpd/MPD, docs/gstreamer-plugins/mpd-snapcast.md): Meson,
+        # Ninja (ninja-build; generate-ninja is Google's GN), and fmt and gtest from
+        # Debian instead of Meson's wrap downloads.
+        meson ninja-build libfmt-dev libgtest-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

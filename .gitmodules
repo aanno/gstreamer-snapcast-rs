@@ -32,4 +32,4 @@
 
 [submodule "mpd/MPD"]
 	path = mpd/MPD
-	url = git@github.com:MusicPlayerDaemon/MPD.git
+	url = git@github.com:aanno/MPD.git
