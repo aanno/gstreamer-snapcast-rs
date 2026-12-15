@@ -391,6 +391,62 @@ fn properties_reach_controllers_and_commands_reach_the_sender() {
     );
 }
 
+/// The stream's status follows its audio, as with the C++ server: `playing`
+/// while sound arrives, `idle` once it stops (the sender stays connected).
+#[test]
+fn stream_status_follows_the_audio() {
+    const FRAME_US: i64 = 10_000;
+    let socket = start_daemon();
+    let (mut sender, answer) = Sender::acquire_with_control(&socket, 0, "status", Some(0));
+    let control = acquired(answer)
+        .control_tcp_port
+        .expect("the daemon serves the control API");
+    let status = || {
+        let reply = rpc(
+            control,
+            r#"{"jsonrpc":"2.0","id":1,"method":"Server.GetStatus"}"#,
+        );
+        reply["result"]["server"]["streams"][0]["status"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    assert_eq!(status(), "idle", "nothing sent yet");
+
+    // A quiet square wave in real time, until the status turns `playing`.
+    let mut tone = vec![0u8; 480 * 4];
+    for (i, sample) in tone.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let value: i16 = if (i / 2) % 48 < 24 { 1000 } else { -1000 };
+        sample.copy_from_slice(&value.to_le_bytes());
+    }
+    let t0 = now_usec() + 100_000;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut i = 0i64;
+    loop {
+        let ts = t0 + i * FRAME_US;
+        while now_usec() + 100_000 < ts {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        sender.send(&Message::Pcm {
+            timestamp_usec: ts,
+            data: tone.clone(),
+        });
+        i += 1;
+        if i % 10 == 0 && status() == "playing" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the stream never turned playing");
+    }
+
+    // No more audio: `idle` after the threshold.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while status() != "idle" {
+        assert!(Instant::now() < deadline, "the stream never turned idle");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(sender);
+}
+
 /// A sender that asks for them gets the stream's listener counts: 0, then 1
 /// while a client plays the stream, then 0 again.
 #[test]
