@@ -328,7 +328,7 @@ above, **on its first use outside this repository** (decided by the user,
 | `Error` | as above; then the daemon closes the connection |
 | `Pcm` (binary) | `timestamp_usec` (`i64` LE), then interleaved PCM (below) |
 | `Properties` | `title`, `artist` (list), `album`, `duration_secs`, `can_play`, `can_pause`, `can_go_next`, `can_go_previous`, `can_seek`, `playback` (`playing`, `paused`, `stopped`, `null`); optional: `position_secs`, `url`, and since 2026-12-15 `album_artist` (list), `track_number`, `art_url`, `loop_status` (`none`, `track`, `playlist`), `shuffle`, `volume` (0–100, the player's own volume, for every room on the stream), `mute` |
-| `Command` (daemon → sender) | `command` (`play`, `pause`, `playPause`, `stop`, `next`, `previous`, `seek`, `setPosition`, … as the controller sent it), `params` (a JSON value, `null` if none; since 2026-12-15), `params_json` (**deprecated** 2026-12-15: the same as JSON text; still sent for older senders, goes away with the next version) |
+| `Command` (daemon → sender) | `command` (`play`, `pause`, `playPause`, `stop`, `next`, `previous`, `seek`, `setPosition`, … as the controller sent it; `setProperty` with `params` `{"property", "value"}` for a controller's `Stream.SetProperty`, since 2026-12-15), `params` (a JSON value, `null` if none; since 2026-12-15), `params_json` (**deprecated** 2026-12-15: the same as JSON text; still sent for older senders, goes away with the next version) |
 | `Listeners` (daemon → sender) | `count`; only if `Acquire.listeners` was `true` |
 
 Rules an outside sender can't guess:
@@ -352,7 +352,7 @@ Rules an outside sender can't guess:
   default: the output's own, found with MPD's `streams` command, following
   `moveoutput`), `unheard_pause_secs` (optional; 0 or absent: never). The daemon is
   then the MPD client of that partition (the MPD bridge, `crates/gst-snapcast-daemon`,
-  module `mpd`): `Stream.Control` becomes MPD commands, MPD's state becomes the
+  module `mpd`): `Stream.Control` and `Stream.SetProperty` become MPD commands, MPD's state becomes the
   stream's properties. The sender gets no `Command`s, and its `Properties` are
   ignored; it sends only audio. An `address` that doesn't parse is refused with
   `Error` of kind `InvalidConfig`; an unreachable MPD is retried (1 s doubling to

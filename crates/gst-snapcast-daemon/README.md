@@ -66,8 +66,11 @@ of the output's partition, in the place of Snapcast's `meta_mpd.py`:
   seconds of playing with no Snapcast client listening, and never resumes by itself
   (off by default; see "Streams nobody hears").
 
-`Stream.SetProperty` (a controller setting the volume or repeat) doesn't reach MPD
-yet: snapcast-rs passes it on now, the daemon not yet.
+- A controller's `Stream.SetProperty` becomes MPD commands too: `volume` (`setvol`,
+  MPD's mixer, so every room on the stream), `shuffle` (`random`), `loopStatus`
+  (`repeat` and `single`). MPD has no mute and no rate; those are logged and ignored.
+  Snapweb doesn't send it (its volume sliders are the rooms'); `snapcast-rs`'s and
+  other controllers' do.
 
 ## Streams nobody hears
 

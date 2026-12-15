@@ -40,7 +40,7 @@ protocol for example.
 | DLNA with Snapcast sessions | proof of concept with our dms and gmrender forks; two rooms in sync on real hardware; upstream pull requests open | [README-dlna.md](README-dlna.md) |
 | `dlna-relay` | a tool, installed and shipped; tested with gmrender as the master | [crates/dlna-relay](crates/dlna-relay/README.md) |
 | Multiroom conventions for GStreamer players | works (host test with two rooms, 2026-12-14): Pause, Play and Seek on the group, position, duration, shared controls, a moved room, the room's identity and its volume | [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md) |
-| MPD | tried by hand with our MPD branches: MPD publishes its streams (RFC to MPD drafted); `mpd-follower` plays them, Snapcast in sync or httpd; an MPD output feeds the shared server, and Snapcast controllers play, pause, seek and skip in MPD | [crates/mpd-follower](crates/mpd-follower/README.md), [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md#mpd), [docs/claude/mpd-design.md](docs/claude/mpd-design.md) |
+| MPD | tried by hand with our MPD branches: MPD publishes its streams (RFC to MPD drafted); `mpd-follower` plays them, Snapcast in sync or httpd; an MPD output feeds the shared server, and Snapcast controllers play, pause, seek, skip and set volume, shuffle and repeat in MPD | [crates/mpd-follower](crates/mpd-follower/README.md), [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md#mpd), [docs/claude/mpd-design.md](docs/claude/mpd-design.md) |
 | Android (sender) | planned, not built | [docs/architecture.md](docs/architecture.md) |
 
 Main limitations: S16LE/S32LE input only; no authentication on the control API;

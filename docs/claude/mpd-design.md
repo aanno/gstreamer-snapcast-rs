@@ -129,7 +129,7 @@ the MPRIS integration uses it). The same mapping holds for any later sender.
 | `setPosition {position}` | `seekcur <position>` |
 | `seek {offset}` | `seekcur` to elapsed + offset |
 | `next` / `previous` | `next` / `previous` |
-| `Stream.SetProperty volume` / `mute` | `setvol` (software mixer) / volume 0 and back |
+| `Stream.SetProperty volume` / `mute` | `setvol` (software mixer) / ignored: MPD has no mute (as `meta_mpd.py`; built 2026-12-15) |
 | `Stream.SetProperty loopStatus` / `shuffle` | `repeat`/`single` / `random` |
 | anything else | ignored, logged |
 
@@ -146,10 +146,9 @@ already maps these (copy it).
   after a seek as the target, and don't let a poll in between pull it back.
 - **Volume** (decision 11): rmpd's `mixer_type = software` scales the PCM before it
   is sent, so it changes every room on the stream at once. Each room's own volume
-  stays a Snapcast client volume. Two gaps: snapcast-rs treats `Stream.SetProperty`
-  as "overwrite the metadata" (`snapcast-control/src/jsonrpc.rs`, `Stream.SetProperty`)
-  instead of passing it to the stream's owner as it does `Stream.Control`: a small
-  upstream PR. And Snapweb never sends a stream volume (only `Client.SetVolume`), so
+  stays a Snapcast client volume. snapcast-rs treated `Stream.SetProperty` as
+  "overwrite the metadata"; the fork passes it to the stream's owner now (`c08cfdb`,
+  an upstream candidate), and the daemon on to MPD. Still: Snapweb never sends a stream volume (only `Client.SetVolume`), so
   it takes `mpc volume` or another controller.
 - **Unheard detection:** `unheard_pause = 5`. After that many seconds with no
   listeners while playing, the partition is paused. It never resumes by itself (the
@@ -173,8 +172,8 @@ With decision 14, the MPD output needs only `Hello`, `Acquire`, `Pcm`, plus the
 optional `Acquire.mpd` (built in phase 5: `address`, `password`, `output`,
 `partition`, `unheard_pause_secs`).
 
-`Stream.SetProperty` (Spec B, volume) also needs the snapcast-rs change before the
-daemon can pass it on (to MPD, or to a sender as a `Command`).
+`Stream.SetProperty` (Spec B, volume) reaches MPD through the daemon's bridge, or a
+sender as the `Command` `setProperty` (2026-12-15).
 
 ## Spec B with classic MPD: built (2026-12-15)
 
@@ -436,5 +435,6 @@ rmpc's local playback → the MPD patch and RFC.
    kept (the user, 2026-12-15; documented with the other senders in the daemon's
    README, "Streams nobody hears").
 6. **`Stream.SetProperty`** (volume, repeat, shuffle from a controller): snapcast-rs
-   passes it to the stream's owner now (fork `c08cfdb`, path upstream, item 5); next:
-   through the engine and the IPC to the MPD bridge (and `snapsink`).
+   passes it to the stream's owner now (fork `c08cfdb`, path upstream, item 5), and
+   the engine on as the command `setProperty`: to the MPD bridge (`setvol`, `random`,
+   `repeat`/`single`), to IPC senders, and to `snapsink`'s bus (built 2026-12-15).

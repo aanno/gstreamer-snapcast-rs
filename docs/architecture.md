@@ -296,7 +296,8 @@ per shared server (feature `control`, `server::ControlOptions`), and its listene
 the event loop run on the engine runtime and stop with the server. Tags, `controls` and the
 playback status become stream properties (`StreamHandle::set_properties`);
 `Stream.Control` reaches the element through `StreamHandle::on_command` and becomes the
-element message `snapcast-stream-control`. The stream's listeners (connected clients in a
+element message `snapcast-stream-control`; so does `Stream.SetProperty`, as the command
+`setProperty` (`StreamCommand::SET_PROPERTY`, 2026-12-15). The stream's listeners (connected clients in a
 group that plays it) reach it through `StreamHandle::on_listeners` and become the element
 message `snapcast-stream-listeners` (fields `stream`, `listeners`; 2026-12-02). Plan:
 [claude/memory-old-2026-11-22.md](claude/memory-old-2026-11-22.md), P2.
