@@ -37,8 +37,10 @@ RUN apt-get update \
         netcat-openbsd python3-gi \
         # Building classic MPD (mpd/MPD, docs/gstreamer-plugins/mpd-snapcast.md): Meson,
         # Ninja (ninja-build; generate-ninja is Google's GN), and fmt and gtest from
-        # Debian instead of Meson's wrap downloads.
+        # Debian instead of Meson's wrap downloads. Its manual: Sphinx (python3-sphinx;
+        # sphinx-doc is only Sphinx's own documentation) and the theme MPD uses.
         meson ninja-build libfmt-dev libgtest-dev \
+        python3-sphinx python3-sphinx-rtd-theme \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

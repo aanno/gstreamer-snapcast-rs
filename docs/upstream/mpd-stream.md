@@ -15,8 +15,9 @@ the fork `aanno/MPD` (submodule `mpd/MPD`), four commits on `master` (6c78945fb)
 
 Built with `--werror`; the test suite passes (28 tests, one new: `TestOutput`, the
 URI builder); tried by hand with two httpd outputs (TCP and a local socket), a
-snapcast output and two partitions. Not checked: the Sphinx build of the docs (no
-`sphinx-build` here), GCC 12 and clang 14 (only GCC 14 here).
+snapcast output and two partitions. The manual builds with Sphinx 8.1 with the same
+10 warnings as `master` (none new), and the new anchors and links resolve. Not
+checked: GCC 12 and clang 14 (only GCC 14 here).
 
 The text below the line is the draft. The notes for our discussion are at the end.
 

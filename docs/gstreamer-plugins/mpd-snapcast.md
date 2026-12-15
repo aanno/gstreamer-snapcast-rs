@@ -1087,5 +1087,8 @@ Findings while building:
   minutes the first time), `meson test -C output/dev`. httpd and snapcast are built
   even with `auto_features=disabled`. Running it by hand: `output/dev/mpd --no-daemon
   <conf>` (0.26 has no daemon mode left).
+- The manual: `sphinx-build -b html -d <out>/doctrees doc <out>/html` (or
+  `-Ddocumentation=enabled`). `master` gives 10 warnings (duplicate "musicbrainz"
+  targets, the theme option `github_url`, `--verbose`); the branch adds none.
 
 The RFC draft: `docs/upstream/mpd-stream.md`.
