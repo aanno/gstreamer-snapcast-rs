@@ -148,6 +148,12 @@ pub struct StreamMetadata {
     /// The location of the media (Snapcast's `url`), e.g. the URL a renderer
     /// that is moved onto the stream reports to its control point.
     pub url: Option<String>,
+    /// Album artists (Snapcast's `albumArtist`).
+    pub album_artist: Vec<String>,
+    /// The track number on the album disc (Snapcast's `trackNumber`).
+    pub track_number: Option<u32>,
+    /// The location of an image of the track or album (Snapcast's `artUrl`).
+    pub art_url: Option<String>,
 }
 
 impl StreamMetadata {
@@ -167,6 +173,15 @@ impl StreamMetadata {
         }
         if let Some(url) = &self.url {
             metadata.insert("url".into(), url.clone().into());
+        }
+        if !self.album_artist.is_empty() {
+            metadata.insert("albumArtist".into(), self.album_artist.clone().into());
+        }
+        if let Some(track) = self.track_number {
+            metadata.insert("trackNumber".into(), track.into());
+        }
+        if let Some(art_url) = &self.art_url {
+            metadata.insert("artUrl".into(), art_url.clone().into());
         }
         metadata.into()
     }
@@ -228,6 +243,37 @@ impl PlaybackStatus {
     }
 }
 
+/// The repeat mode of a stream's player (`loopStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopStatus {
+    /// Playback stops after the last track.
+    None,
+    /// The current track repeats.
+    Track,
+    /// The playlist repeats.
+    Playlist,
+}
+
+impl LoopStatus {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Track => "track",
+            Self::Playlist => "playlist",
+        }
+    }
+
+    #[cfg_attr(not(feature = "shared"), allow(dead_code))]
+    pub(crate) fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "none" => Some(Self::None),
+            "track" => Some(Self::Track),
+            "playlist" => Some(Self::Playlist),
+            _ => None,
+        }
+    }
+}
+
 /// What controllers see of a stream (its Snapcast `properties`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StreamProperties {
@@ -240,6 +286,15 @@ pub struct StreamProperties {
     /// Playback position in seconds (`None`: not reported), as Snapcast's
     /// `position` property. Listeners hear it about the server buffer later.
     pub position_secs: Option<f64>,
+    /// Repeat mode (`None`: not reported).
+    pub loop_status: Option<LoopStatus>,
+    /// Random order (`None`: not reported).
+    pub shuffle: Option<bool>,
+    /// The player's own volume in percent, 0–100 (`None`: not reported). It
+    /// applies to every room on the stream; each room's volume is separate.
+    pub volume: Option<u8>,
+    /// The player's mute state (`None`: not reported).
+    pub mute: Option<bool>,
 }
 
 impl StreamProperties {
@@ -261,6 +316,18 @@ impl StreamProperties {
         if let Some(position) = self.position_secs {
             map.insert("position".to_owned(), position.into());
         }
+        if let Some(loop_status) = self.loop_status {
+            map.insert("loopStatus".to_owned(), loop_status.as_str().into());
+        }
+        if let Some(shuffle) = self.shuffle {
+            map.insert("shuffle".to_owned(), shuffle.into());
+        }
+        if let Some(volume) = self.volume {
+            map.insert("volume".to_owned(), volume.min(100).into());
+        }
+        if let Some(mute) = self.mute {
+            map.insert("mute".to_owned(), mute.into());
+        }
         map
     }
 }
@@ -271,9 +338,9 @@ pub struct StreamCommand {
     /// The command: `play`, `pause`, `playPause`, `stop`, `next`, `previous`,
     /// `seek`, `setPosition`, … (as the controller sent it).
     pub command: String,
-    /// Its parameters as JSON text (`null` if none), e.g. `{"offset":30}` for
-    /// `seek` or `{"position":90}` for `setPosition`.
-    pub params_json: String,
+    /// Its parameters (`null` if none), e.g. `{"offset":30}` for `seek` or
+    /// `{"position":90}` for `setPosition`.
+    pub params: serde_json::Value,
 }
 
 /// Receives the commands for one stream; runs on the engine runtime, so it must
@@ -942,10 +1009,7 @@ async fn drain_events(
             // Clone the handler out of the lock: it may take a while.
             let handler = handlers.lock().unwrap().get(&stream_id).cloned();
             match handler {
-                Some(handler) => handler(StreamCommand {
-                    command,
-                    params_json: params.to_string(),
-                }),
+                Some(handler) => handler(StreamCommand { command, params }),
                 None => tracing::info!(stream_id, command, "No handler for stream command"),
             }
         }
@@ -1285,6 +1349,9 @@ mod tests {
             metadata: StreamMetadata {
                 title: Some("Song".into()),
                 artist: vec!["Band".into()],
+                album_artist: vec!["Various".into()],
+                track_number: Some(6),
+                art_url: Some("http://host/cover.jpg".into()),
                 ..StreamMetadata::default()
             },
             controls: StreamControls {
@@ -1293,6 +1360,10 @@ mod tests {
             },
             playback: Some(PlaybackStatus::Playing),
             position_secs: Some(12.0),
+            loop_status: Some(LoopStatus::Playlist),
+            shuffle: Some(true),
+            volume: Some(80),
+            mute: Some(false),
         })
         .unwrap();
         let (command_tx, command_rx) = std::sync::mpsc::channel();
@@ -1309,11 +1380,18 @@ mod tests {
             let metadata = &reply["result"]["server"]["streams"][0]["properties"]["metadata"];
             if metadata["title"] == "Song" {
                 assert_eq!(metadata["artist"], serde_json::json!(["Band"]));
+                assert_eq!(metadata["albumArtist"], serde_json::json!(["Various"]));
+                assert_eq!(metadata["trackNumber"], 6);
+                assert_eq!(metadata["artUrl"], "http://host/cover.jpg");
                 let properties = &reply["result"]["server"]["streams"][0]["properties"];
                 assert_eq!(properties["canControl"], true);
                 assert_eq!(properties["canGoNext"], true);
                 assert_eq!(properties["canPlay"], false);
                 assert_eq!(properties["playbackStatus"], "playing");
+                assert_eq!(properties["loopStatus"], "playlist");
+                assert_eq!(properties["shuffle"], true);
+                assert_eq!(properties["volume"], 80);
+                assert_eq!(properties["mute"], false);
                 break;
             }
             assert!(std::time::Instant::now() < deadline, "metadata not applied");
@@ -1329,7 +1407,7 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("command");
         assert_eq!(command.command, "next");
-        assert_eq!(command.params_json, "{}");
+        assert_eq!(command.params, serde_json::json!({}));
 
         // The control ports close with the server.
         drop(a);

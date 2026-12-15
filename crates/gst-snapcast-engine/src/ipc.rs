@@ -274,15 +274,67 @@ pub struct Properties {
     /// The media's location (metadata `url`). Optional on the wire.
     #[serde(default)]
     pub url: Option<String>,
+    /// Album artists (metadata `albumArtist`). Optional on the wire (since
+    /// 2026-12-15, as all fields below).
+    #[serde(default)]
+    pub album_artist: Vec<String>,
+    /// The track number on the album disc (metadata `trackNumber`).
+    #[serde(default)]
+    pub track_number: Option<u32>,
+    /// An image of the track or album (metadata `artUrl`).
+    #[serde(default)]
+    pub art_url: Option<String>,
+    /// Repeat mode: `none`, `track`, `playlist`, or `None`: not reported.
+    #[serde(default)]
+    pub loop_status: Option<String>,
+    /// Random order, `None`: not reported.
+    #[serde(default)]
+    pub shuffle: Option<bool>,
+    /// The player's own volume in percent, 0–100, `None`: not reported.
+    #[serde(default)]
+    pub volume: Option<u8>,
+    /// The player's mute state, `None`: not reported.
+    #[serde(default)]
+    pub mute: Option<bool>,
 }
 
 /// A player command from a controller for the stream (JSON-RPC `Stream.Control`).
+///
+/// Build it with [`Command::new`], which fills the deprecated `params_json` too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Command {
     /// The command, as the controller sent it (`play`, `next`, `seek`, …).
     pub command: String,
-    /// Its parameters as JSON text.
+    /// Its parameters, `null` if none. Absent from daemons before 2026-12-15,
+    /// which sent only `params_json`.
+    #[serde(default)]
+    pub params: serde_json::Value,
+    /// **Deprecated** (2026-12-15): the parameters as JSON text. The daemon still
+    /// sends it for older senders, which require it; readers use `params` (see
+    /// [`Command::params`]). Goes away with the next protocol version.
+    #[serde(default)]
     pub params_json: String,
+}
+
+impl Command {
+    /// A command with `params`, filling the deprecated `params_json` as well.
+    pub fn new(command: impl Into<String>, params: serde_json::Value) -> Self {
+        Self {
+            command: command.into(),
+            params_json: params.to_string(),
+            params,
+        }
+    }
+
+    /// The parameters: `params`, or, from a daemon before 2026-12-15 that sent
+    /// only `params_json`, those parsed (`null` if they are no JSON).
+    pub fn params(&self) -> serde_json::Value {
+        if self.params.is_null() && !self.params_json.trim().is_empty() {
+            serde_json::from_str(&self.params_json).unwrap_or(serde_json::Value::Null)
+        } else {
+            self.params.clone()
+        }
+    }
 }
 
 /// The stream's listeners: connected clients in a group that plays it (see
@@ -432,8 +484,8 @@ mod convert {
 
     use super::{Command, ErrorKind, IpcError, Properties, ServerSettings, StreamSettings};
     use crate::server::{
-        ControlOptions, Mode, PlaybackStatus, ServerOptions, StreamCommand, StreamControls,
-        StreamMetadata, StreamOptions, StreamProperties,
+        ControlOptions, LoopStatus, Mode, PlaybackStatus, ServerOptions, StreamCommand,
+        StreamControls, StreamMetadata, StreamOptions, StreamProperties,
     };
     use crate::{EngineError, PcmFormat};
 
@@ -512,12 +564,19 @@ mod convert {
                 playback: p.playback.map(|s| s.as_str().to_owned()),
                 position_secs: p.position_secs,
                 url: p.metadata.url.clone(),
+                album_artist: p.metadata.album_artist.clone(),
+                track_number: p.metadata.track_number,
+                art_url: p.metadata.art_url.clone(),
+                loop_status: p.loop_status.map(|l| l.as_str().to_owned()),
+                shuffle: p.shuffle,
+                volume: p.volume,
+                mute: p.mute,
             }
         }
     }
 
     impl From<&Properties> for StreamProperties {
-        /// An unknown `playback` value counts as not reported.
+        /// An unknown `playback` or `loop_status` value counts as not reported.
         fn from(p: &Properties) -> Self {
             Self {
                 metadata: StreamMetadata {
@@ -526,6 +585,9 @@ mod convert {
                     album: p.album.clone(),
                     duration_secs: p.duration_secs,
                     url: p.url.clone(),
+                    album_artist: p.album_artist.clone(),
+                    track_number: p.track_number,
+                    art_url: p.art_url.clone(),
                 },
                 controls: StreamControls {
                     play: p.can_play,
@@ -536,24 +598,25 @@ mod convert {
                 },
                 playback: p.playback.as_deref().and_then(PlaybackStatus::from_str),
                 position_secs: p.position_secs,
+                loop_status: p.loop_status.as_deref().and_then(LoopStatus::from_str),
+                shuffle: p.shuffle,
+                volume: p.volume,
+                mute: p.mute,
             }
         }
     }
 
     impl From<&StreamCommand> for Command {
         fn from(c: &StreamCommand) -> Self {
-            Self {
-                command: c.command.clone(),
-                params_json: c.params_json.clone(),
-            }
+            Self::new(c.command.clone(), c.params.clone())
         }
     }
 
     impl From<Command> for StreamCommand {
         fn from(c: Command) -> Self {
             Self {
+                params: c.params(),
                 command: c.command,
-                params_json: c.params_json,
             }
         }
     }
@@ -676,12 +739,19 @@ mod tests {
             can_play: true,
             can_go_next: true,
             playback: Some("playing".into()),
+            album_artist: vec!["Various".into()],
+            track_number: Some(6),
+            art_url: Some("http://host/cover.jpg".into()),
+            loop_status: Some("playlist".into()),
+            shuffle: Some(false),
+            volume: Some(80),
+            mute: Some(true),
             ..Properties::default()
         }));
-        round_trip(Message::Command(Command {
-            command: "seek".into(),
-            params_json: r#"{"offset":30}"#.into(),
-        }));
+        round_trip(Message::Command(Command::new(
+            "seek",
+            serde_json::json!({"offset": 30}),
+        )));
         round_trip(Message::Listeners(Listeners { count: 2 }));
         round_trip(Message::Pcm {
             timestamp_usec: -5,
@@ -715,6 +785,62 @@ mod tests {
         )
         .unwrap();
         assert_eq!(open.url, None);
+    }
+
+    #[test]
+    fn commands_carry_params_and_the_deprecated_params_json() {
+        let command = Command::new("seek", serde_json::json!({"offset": 30}));
+        let json = serde_json::to_value(&command).unwrap();
+        assert_eq!(json["params"], serde_json::json!({"offset": 30}));
+        assert_eq!(
+            json["params_json"], r#"{"offset":30}"#,
+            "older senders need it"
+        );
+        // A daemon before 2026-12-15 sent only `params_json`.
+        let old: Command =
+            serde_json::from_str(r#"{"command":"seek","params_json":"{\"offset\":30}"}"#).unwrap();
+        assert_eq!(old.params(), serde_json::json!({"offset": 30}));
+        // A future daemon may send only `params`.
+        let new: Command = serde_json::from_str(r#"{"command":"next","params":{}}"#).unwrap();
+        assert_eq!(new.params(), serde_json::json!({}));
+        assert_eq!(new.params_json, "");
+    }
+
+    #[test]
+    fn older_properties_have_none_of_the_newer_fields() {
+        // A sender before 2026-12-15 sent these fields only.
+        let p: Properties = serde_json::from_str(
+            r#"{"title":"Song","artist":[],"album":null,"duration_secs":null,
+                "can_play":true,"can_pause":true,"can_go_next":false,
+                "can_go_previous":false,"can_seek":false,"playback":"paused"}"#,
+        )
+        .unwrap();
+        assert!(p.album_artist.is_empty());
+        assert_eq!(
+            (p.track_number, p.loop_status, p.shuffle, p.volume, p.mute),
+            (None, None, None, None, None)
+        );
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn properties_convert_both_ways_and_ignore_unknown_loop_status() {
+        use crate::server::{LoopStatus, StreamProperties};
+        let wire = Properties {
+            loop_status: Some("track".into()),
+            volume: Some(40),
+            album_artist: vec!["A".into()],
+            ..Properties::default()
+        };
+        let engine = StreamProperties::from(&wire);
+        assert_eq!(engine.loop_status, Some(LoopStatus::Track));
+        assert_eq!(engine.metadata.album_artist, vec!["A".to_owned()]);
+        assert_eq!(Properties::from(&engine), wire);
+        let unknown = Properties {
+            loop_status: Some("sometimes".into()),
+            ..Properties::default()
+        };
+        assert_eq!(StreamProperties::from(&unknown).loop_status, None);
     }
 
     #[test]

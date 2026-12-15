@@ -152,7 +152,7 @@ fn tags_and_commands_pass_through_the_daemon() {
     let control = free_port();
     let pipeline = gst::parse::launch(&format!(
         "audiotestsrc is-live=true ! audio/x-raw,format=S16LE,rate=48000,channels=2 \
-         ! taginject tags=\"title=Song,artist=Band\" \
+         ! taginject tags=\"title=Song,artist=Band,album-artist=Various,track-number=(uint)6\" \
          ! snapsink name=sink port={port} stream=tagged mode=shared control-port={control} \
            controls=next mdns-name=\"\""
     ))
@@ -171,6 +171,11 @@ fn tags_and_commands_pass_through_the_daemon() {
                 properties["metadata"]["artist"],
                 serde_json::json!(["Band"])
             );
+            assert_eq!(
+                properties["metadata"]["albumArtist"],
+                serde_json::json!(["Various"])
+            );
+            assert_eq!(properties["metadata"]["trackNumber"], 6);
             assert_eq!(properties["canGoNext"], true);
             assert_eq!(properties["playbackStatus"], "playing");
             break;
@@ -191,6 +196,7 @@ fn tags_and_commands_pass_through_the_daemon() {
     assert_eq!(structure.name(), "snapcast-stream-control");
     assert_eq!(structure.get::<&str>("command").unwrap(), "next");
     assert_eq!(structure.get::<&str>("stream").unwrap(), "tagged");
+    assert_eq!(structure.get::<&str>("params").unwrap(), "{}");
     pipeline.set_state(gst::State::Null).unwrap();
 }
 

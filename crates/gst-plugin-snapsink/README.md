@@ -48,10 +48,10 @@ all snapsinks on one port share: the first snapsink to start sets them. With
 
 ## Messages and tags
 
-- **Tags** (title, artist, album, duration; a location tag as `url`) become the
-  stream's metadata, which Snapweb and other controllers show.
+- **Tags** (title, artist, album, album artist, track number, duration; a location
+  tag as `url`) become the stream's metadata, which Snapweb and other controllers show.
 - **`snapcast-stream-control`** (element message; fields `stream`, `command`,
-  `params`): a player button pressed in a controller, for the application to act on.
+  `params` as JSON text): a player button pressed in a controller, for the application to act on.
 - **`snapcast-stream-listeners`** (element message; fields `stream`, `listeners`):
   the number of connected clients in a group that plays the stream, at the start and
   whenever it changes. `gst-snapcast-session` pauses a session nobody has heard for 5 s

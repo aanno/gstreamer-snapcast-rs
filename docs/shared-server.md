@@ -313,8 +313,44 @@ daemon. The part they use is **stable since protocol version 2**:
   compatible way first.
 - New `Error` kinds: a reader treats an unknown kind as a plain error.
 
-The sender's part (`Acquire`, `Pcm`, …) is used only by this repository's plugins
-and may change with them, under the same version rules.
+### The sender's part: a draft contract (2026-12-15)
+
+The sender's part (`Acquire`, `Pcm`, …) is used only by this repository's plugins so
+far. It becomes a stable contract, under the rules above, **on its first use outside
+this repository** (the user, 2026-12-15): planned is an audio output of MPD
+(`docs/claude/mpd-design.md`). Until then it may change with the plugins, under the
+same version rules. What an outside sender needs:
+
+| Frame | Fields |
+|---|---|
+| `Hello` → `Welcome` | as above |
+| `Acquire` | `server`: `port`, `buffer_ms`, `mdns_name`, `control_tcp_port`, `control_http_port`, `snapweb_dir` (`null`: off or unset; the first acquirer of a port decides them); `stream`: `name`, `codec` (`pcm`, `flac`), `rate`, `bits`, `channels`, `log_id`; `listeners` (optional, default `false`) |
+| `Acquired` | `port`, `control_tcp_port`, `control_http_port`, `server` (the options in effect) |
+| `Error` | as above; then the daemon closes the connection |
+| `Pcm` (binary) | `timestamp_usec` (`i64` LE), then interleaved PCM (below) |
+| `Properties` | `title`, `artist` (list), `album`, `duration_secs`, `can_play`, `can_pause`, `can_go_next`, `can_go_previous`, `can_seek`, `playback` (`playing`, `paused`, `stopped`, `null`); optional: `position_secs`, `url`, and since 2026-12-15 `album_artist` (list), `track_number`, `art_url`, `loop_status` (`none`, `track`, `playlist`), `shuffle`, `volume` (0–100, the player's own volume, for every room on the stream), `mute` |
+| `Command` (daemon → sender) | `command` (`play`, `pause`, `playPause`, `stop`, `next`, `previous`, `seek`, `setPosition`, … as the controller sent it), `params` (a JSON value, `null` if none; since 2026-12-15), `params_json` (**deprecated** 2026-12-15: the same as JSON text; still sent for older senders, goes away with the next version) |
+| `Listeners` (daemon → sender) | `count`; only if `Acquire.listeners` was `true` |
+
+Rules an outside sender can't guess:
+
+- **One stream per connection:** `Hello`, then one `Acquire`; closing the connection
+  releases the stream (see "Lifetime" for the linger time).
+- **The clock:** `timestamp_usec` is `CLOCK_MONOTONIC` in µs on the daemon's host,
+  the server time of the frame's first sample; clients play it one server buffer
+  (`buffer_ms`) later (see "Timing"). So senders run on the same host.
+- **PCM:** interleaved, signed integer, little endian, in the format of `Acquire`
+  (`bits` 16: 2 bytes a sample, `bits` 32: 4 bytes), whole frames only, at most
+  `MAX_FRAME_LEN` (4 MiB) a frame.
+- **Pacing:** the sender paces itself, at most about 200 ms ahead of `now`
+  (`snapsink`'s `MAX_AHEAD_USEC`); the daemon adds no buffer and blocks a sender
+  that runs far ahead (see "Timing", backpressure).
+- **Properties** are sent whole, when they change; the position only on a state
+  change or a seek (controllers extrapolate it).
+- **Starting the daemon:** connect to the socket; if nobody listens, start
+  `gst-snapcast-daemon --log $XDG_RUNTIME_DIR/gst-snapcast/daemon.log` detached
+  (`$GST_SNAPCAST_DAEMON` names another binary) and retry for up to 5 s. Concurrent
+  starts are safe (see "Discovery, autospawn and the singleton").
 
 ## Timing
 

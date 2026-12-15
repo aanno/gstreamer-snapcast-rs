@@ -345,6 +345,9 @@ fn properties_reach_controllers_and_commands_reach_the_sender() {
         artist: vec!["Band".into()],
         can_go_next: true,
         playback: Some("playing".into()),
+        album_artist: vec!["Various".into()],
+        loop_status: Some("track".into()),
+        volume: Some(70),
         ..Properties::default()
     }));
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -362,6 +365,12 @@ fn properties_reach_controllers_and_commands_reach_the_sender() {
             assert_eq!(properties["canGoNext"], true);
             assert_eq!(properties["canPlay"], false);
             assert_eq!(properties["playbackStatus"], "playing");
+            assert_eq!(
+                properties["metadata"]["albumArtist"],
+                serde_json::json!(["Various"])
+            );
+            assert_eq!(properties["loopStatus"], "track");
+            assert_eq!(properties["volume"], 70);
             break;
         }
         assert!(
@@ -377,10 +386,7 @@ fn properties_reach_controllers_and_commands_reach_the_sender() {
     );
     assert_eq!(
         sender.recv(),
-        Message::Command(Command {
-            command: "next".into(),
-            params_json: "{}".into(),
-        })
+        Message::Command(Command::new("next", serde_json::json!({})))
     );
 }
 

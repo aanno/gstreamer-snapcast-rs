@@ -230,6 +230,12 @@ fn metadata_from_tags(tags: &gst::TagListRef) -> StreamMetadata {
         url: tags
             .get::<gst::tags::Location>()
             .map(|v| v.get().to_owned()),
+        album_artist: tags
+            .iter_tag::<gst::tags::AlbumArtist>()
+            .map(|v| v.get().to_owned())
+            .collect(),
+        track_number: tags.get::<gst::tags::TrackNumber>().map(|v| v.get()),
+        art_url: None,
     }
 }
 
@@ -253,6 +259,7 @@ impl SnapSink {
             controls: self.settings.lock().unwrap().controls.to_stream_controls(),
             playback: *self.playback.lock().unwrap(),
             position_secs: self.position_secs.lock().unwrap().map(|s| s as f64),
+            ..StreamProperties::default()
         };
         if active.published.as_ref() == Some(&properties) {
             return;
@@ -764,12 +771,12 @@ impl BaseSinkImpl for SnapSink {
                 obj = element,
                 "Stream command '{}' {}",
                 command.command,
-                command.params_json
+                command.params
             );
             let structure = gst::Structure::builder("snapcast-stream-control")
                 .field("stream", &stream_name)
                 .field("command", &command.command)
-                .field("params", &command.params_json)
+                .field("params", command.params.to_string())
                 .build();
             let _ = element.post_message(
                 gst::message::Element::builder(structure)
