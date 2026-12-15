@@ -1141,8 +1141,6 @@ Details, my choices (default stream name `mpd-<output>`, the stream appearing wi
 first playback, unheard detection off by default) and what was tried:
 `docs/claude/mpd-design.md`, "Spec B with classic MPD: built".
 
-Building: nlohmann_json came through MPD's own wrap (`meson subprojects download
-nlohmann_json`, hash-checked; `wrap_mode=nodownload` otherwise stays), configured with
-`-Dnlohmann_json=enabled -Dsnapcast_daemon=enabled`. The downloaded files are in the
-submodule's `.git/info/exclude`. The Debian package `nlohmann-json3-dev` in the
-Dockerfile would replace the download.
+Building: nlohmann_json from the Debian package `nlohmann-json3-dev` (in the
+Dockerfile since 2026-12-15; first it came through MPD's wrap, now removed),
+configured with `-Dnlohmann_json=enabled -Dsnapcast_daemon=enabled`.

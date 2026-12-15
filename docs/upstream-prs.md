@@ -110,9 +110,11 @@ Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
 | `1b5b3b5` | feat(server): add and remove embedder-fed streams while the server runs | **design discussion: issue #99**; L1 depends on it |
 | `60cb098` | feat(control): make JWT authentication an optional feature `auth` | **in issue #98**; builds on `9a4c2b4` |
 | `fdfcab9` | fix(proto): accept Server Settings with missing fields, as the C++ client does | not offered yet; a good small PR (2026-12-15): without it no snapcast-rs client can connect to MPD's built-in Snapcast server, which sends only `bufferMs` |
+| `df784eb` | fix(server): report a stream's status, playing or idle, as the C++ server does | not offered yet (2026-12-15): every stream was `idle`, playing or not; now `playing` while non-silent audio arrives, `idle` 100 ms after silence or no data, each change a `Stream.OnUpdate` |
+| `c08cfdb` | fix(control): accept Stream.SetProperty as specified and forward it to the stream | not offered yet (2026-12-15): the specified `{id, property, value}`, checked like the C++ server, becomes `ServerEvent::StreamSetProperty` for the stream's owner (as `Stream.Control` does); the old `properties` form stays |
 
-So: 6 of the 14 commits are in upstream, as 5 adapted commits. 1 is in PR #97, 3
-are in design issues (#98, #99), and 4 have not been offered yet.
+So: 6 of the 16 commits are in upstream, as 5 adapted commits. 1 is in PR #97, 3
+are in design issues (#98, #99), and 6 have not been offered yet.
 
 **What follows for the fork:** `aanno/fixes` still holds our original versions of the
 six merged commits. When it is rebased on upstream 0.18.2 (fork `main` is at 0.18.1,
@@ -148,11 +150,9 @@ All three from the maintainer's answer are posted (2026-12-05): PR #97 and issue
 - Not offered yet: `ca0fb89` (TimeSyncUsable), `5b77ff7` (client info in the
   status), `4f8cb71` (the distribution as OS), `da298e3` (README features),
   `fdfcab9` (Server Settings defaults, MPD interop; independent of the others, the
-  easiest to offer).
-- Not built yet, found in MPD's phase 5 (2026-12-15): `Stream.SetProperty` passed to
-  the stream's owner (as `Stream.Control` is) instead of overwriting its metadata
-  (needed for a controller's volume, repeat and shuffle to reach MPD); and the stream
-  `status` (`snapcast-server` reports every stream as `idle`, playing or not).
+  easiest to offer), `df784eb` (the stream status) and `c08cfdb`
+  (`Stream.SetProperty` to the stream's owner), both found in MPD's phase 5 and
+  independent of #98/#99 in content, though `c08cfdb` touches `snapcast-control`.
 
 ## PipeWire (`gitlab.freedesktop.org/pipewire/pipewire`)
 

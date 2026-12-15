@@ -63,10 +63,25 @@ of the output's partition, in the place of Snapcast's `meta_mpd.py`:
 - It finds the output's partition with MPD's `streams` command and follows
   `moveoutput`; it reconnects to MPD (1 s doubling to 30 s).
 - With `unheard_pause` set on the output, it pauses the partition after that many
-  seconds of playing with no Snapcast client listening, and never resumes by itself.
+  seconds of playing with no Snapcast client listening, and never resumes by itself
+  (off by default; see "Streams nobody hears").
 
 `Stream.SetProperty` (a controller setting the volume or repeat) doesn't reach MPD
-yet: snapcast-rs keeps it as metadata instead of passing it on.
+yet: snapcast-rs passes it on now, the daemon not yet.
+
+## Streams nobody hears
+
+The daemon counts a stream's listeners: connected clients in a group that plays it.
+What happens when a stream plays to nobody depends on its sender, not on the daemon:
+
+| Sender | Pauses when nobody listens | Why | Setting |
+|---|---|---|---|
+| [`gst-snapcast-session`](../gst-snapcast-session/README.md) (dms's DLNA sessions) | **yes**, after 5 s; then it idles and closes | a session is opened for rooms: nobody listening means it was abandoned | `--unheard-pause SECS`, `0`: never |
+| MPD's `snapcast_daemon` output (section "MPD") | **no** by default; if set, it pauses the partition and never resumes it | MPD is a player of its own: play may be pressed before a room joins, or heard through another output | `unheard_pause "SECS"` on the output |
+| [`snapsink`](../gst-plugin-snapsink/README.md) | **never** by itself | an element only reports: the count goes on the bus (`snapcast-stream-listeners`), the application decides | none |
+
+(Decided: the session helper's 5 s by the user, 2026-12-02; MPD's default off,
+2026-12-15.)
 
 ## For integrators
 

@@ -158,3 +158,26 @@ Decided with the user on 2026-12-15:
 - **The framing** ("MPD stays the player; the client is one more listener") is on
   purpose: a proposal that reads like "play on the client" (Subsonic style) is the
   one most likely to be refused (round 3's verdict).
+
+## Still missing, after the planned steps (to decide later)
+
+Listed on 2026-12-15, assuming the snapcast-rs fixes (stream status,
+`Stream.SetProperty`), `setProperty` through to MPD and rmpc's local playback
+(phase 6) are done. Nothing here is decided yet.
+
+1. **The MPD sender's timing is not measured.** The `snapcast_daemon` output was only
+   checked by ear; its offset and drift against the Snapcast timeline need an aloop
+   run, as `snapsink` had (`make test-aloop`). The biggest gap for a sync product.
+2. **A system MPD can't reach the per-user daemon.** The daemon lives in one user's
+   `$XDG_RUNTIME_DIR`; MPD often runs as a system service under its own user. The
+   output's `socket` setting is a workaround, not a design.
+3. **The stream appears only with MPD's first playback** (MPD enables an output
+   then), so Snapweb can't start MPD before that.
+4. **No host test with real rooms** for MPD; everything ran in the devcontainer.
+5. **MPD's software volume is unverified** with a non-DSD source (needs an MPD build
+   with a PCM decoder).
+6. **Smaller ones:** cover art (`artUrl`) isn't served; an MPD password, GCC 12 and
+   clang 14 are untried; `mpd-follower` isn't in `make install` and has no user
+   service.
+7. **Not ours to do:** posting this RFC; offering the snapcast-rs commits upstream
+   (the CLA); rmpd's real partitions, if we touch rmpd at all.

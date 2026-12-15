@@ -227,8 +227,9 @@ Not shown: the software mixer scaling the audio (MPD applies it before convertin
 DSD to PCM, so it does nothing with a DSD source; the volume property itself is
 right), a real sound card, an MPD password, GCC 12 or clang 14.
 
-Found on the way: **snapcast-rs reports every stream's status as `idle`**, playing or
-not (`snapcast-server` never sets `playing`); an upstream candidate.
+Found on the way: **snapcast-rs reported every stream's status as `idle`**, playing or
+not (`snapcast-server` never set `playing`); fixed in the fork (`df784eb`, 2026-12-15,
+an upstream candidate), with a daemon test (`stream_status_follows_the_audio`).
 
 ## The PoC on rmpd
 
@@ -411,7 +412,8 @@ Euphonica when a GUI client is wanted.
    protocol surface; the Snapcast output (an IPC sender, no GPL dependency).
 4. rmpc: attribute parsing and `streams` in `rmpc-mpd` (small); local playback with
    `mpd-stream-player`. Under rmpc's AI rules: the user opens the PRs.
-5. snapcast-rs: `Stream.SetProperty` passed to the stream's owner.
+5. snapcast-rs: `Stream.SetProperty` passed to the stream's owner (built in the fork,
+   `c08cfdb`).
 
 PoC order: the IPC fixes and the `snapsrc` `uri` property → rmpd (variant a or b)
 with the Snapcast output and httpd attributes → `mpd-stream-player` and the follower →
@@ -430,6 +432,9 @@ rmpc's local playback → the MPD patch and RFC.
 4. **Timing:** after dms #205 and the gmrender PRs have answers, unless MPD is what
    the user wants for daily use (agreed 2026-12-15).
 5. **Phase 5's choices** ("Spec B with classic MPD: built"): the default stream name,
-   the stream appearing with the first playback, unheard detection off by default.
-6. **`Stream.SetProperty`** (volume, repeat, shuffle from a controller): needs
-   snapcast-rs to pass it to the stream's owner (path upstream, item 5).
+   the stream appearing with the first playback. Unheard detection off by default:
+   kept (the user, 2026-12-15; documented with the other senders in the daemon's
+   README, "Streams nobody hears").
+6. **`Stream.SetProperty`** (volume, repeat, shuffle from a controller): snapcast-rs
+   passes it to the stream's owner now (fork `c08cfdb`, path upstream, item 5); next:
+   through the engine and the IPC to the MPD bridge (and `snapsink`).
