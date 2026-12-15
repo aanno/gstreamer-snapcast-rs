@@ -811,7 +811,7 @@ records the second round of the discussion and the plan. Nothing is implemented 
   Zeroconf). No JSON-RPC, so no Snapweb, no groups, no choice of stream, no control.
   Not what we want as our path (the user: "nothing near to what we want"), but it
   matters twice: it is a **second upstream vehicle for Spec A** besides httpd
-  (`stream_uri: snapcast-tcp://:1704/`, `stream_mime: audio/x-snapcast-tcp`, no stream
+  (`stream_uri: snapcast-tcp://<MPD>:1704/`, `stream_mime: audio/x-snapcast-tcp`, no stream
   name, no control), and the RFC's reviewers will know it, so the RFC must say what
   our daemon adds (one server for all sources, Snapweb and groups, control flowing
   back). To test: does `snapsrc` play from MPD's built-in server?
@@ -1091,4 +1091,7 @@ Findings while building:
   `-Ddocumentation=enabled`). `master` gives 10 warnings (duplicate "musicbrainz"
   targets, the theme option `github_url`, `--verbose`); the branch adds none.
 
-The RFC draft: `docs/upstream/mpd-stream.md`.
+The RFC draft: `docs/upstream/mpd-stream.md`. After the discussion with the user
+(2026-12-15), the host of a `stream_uri` without `bind_to_address` is the placeholder
+`<MPD>` (`http://<MPD>:8000/`) instead of empty; the four commits were rewritten
+(fixups, the messages adjusted), each built again with `--werror`, tests green.

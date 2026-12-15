@@ -72,8 +72,11 @@ dots.
 | `stream_id` | A stable name on the distribution side; compare streams by this, not by URI | no |
 | `stream_listeners` | The number of consumers, if the output can observe them | no |
 
-- An output without an endpoint (disabled, not acquired yet) leaves out `stream_uri`.
-- `outputset` on a `stream_*` name answers `ACK [2@0] {outputset} read-only attribute`.
+- An output without an endpoint (not acquired yet, a local socket) leaves out
+  `stream_uri`. In the upstream branch (2026-12-15) the attributes stay published
+  while the output is disabled: they describe the configuration, and clients check
+  `outputenabled` (simpler, no thread-safety question in the plugins).
+- `outputset` on a `stream_*` name answers `ACK [2@0] {outputset} Read-only attribute`.
 - Any change to a reserved attribute, including one the plugin makes itself, emits
   `changed: output`. Plugins need a path for "my attributes changed".
 - Values must not contain newlines. That would break the line protocol.
@@ -86,19 +89,27 @@ streams
 outputid: 3
 outputname: Snapcast
 partition: kitchen
-stream_uri: snapcast-tcp://:1704/mpd-kitchen?control=1705
+outputenabled: 1
+stream_uri: snapcast-tcp://<MPD>:1704/mpd-kitchen?control=1705
 stream_mime: audio/x-snapcast-tcp
 stream_id: mpd-kitchen
 stream_listeners: 2
 OK
 ```
 
-**The host in `stream_uri`: relative (decided 2026-12-15, the user).** A `stream_uri`
-without a host resolves against the host the client used to reach MPD. The server
+`streams` also prints `outputenabled` (2026-12-15, the upstream branch).
+`stream_id` and `stream_listeners` are not in the upstream branch; the RFC asks about
+them (`docs/upstream/mpd-stream.md`, question 5).
+
+**The host in `stream_uri`: a placeholder (decided 2026-12-15, the user; first an
+empty host).** Without a configured address, the host is the literal `<MPD>`
+(`http://<MPD>:8000/`); the client replaces it with the host it used to reach MPD.
+`<MPD>` is no valid host, so an unreplaced URI fails at once, and it reads better
+than `http://:8000/`. The server
 stays stateless and the attributes stay plain stored values. An optional configured
 `advertise_host` publishes a complete URI (NAT, proxies). The client must resolve the
-URI before passing it on: an empty host means mDNS to `snapsrc`, so an unresolved URI
-must never reach it. Unix-socket clients resolve against `localhost`. Filling in the
+URI before passing it on (with the empty host, an unresolved URI would have meant
+mDNS to `snapsrc`; `<MPD>` removes that trap). Unix-socket clients resolve against `localhost`. Filling in the
 host per connection (dms's way) stays possible later as an addition.
 
 ## Spec B: control flowing back
