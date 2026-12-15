@@ -175,7 +175,10 @@ Listed on 2026-12-15, assuming the snapcast-rs fixes (stream status,
    then), so Snapweb can't start MPD before that.
 4. **No host test with real rooms** for MPD; everything ran in the devcontainer.
 5. **MPD's software volume is unverified** with a non-DSD source (needs an MPD build
-   with a PCM decoder).
+   with a PCM decoder). And **Snapweb can't set the stream's volume** (nor repeat or
+   shuffle): it only knows room volumes, so these stay with MPD clients or other
+   Snapcast controllers (`crates/gst-snapcast-daemon/README.md`, "Volume: two kinds,
+   and Snapweb has only one"). A Snapweb change would be upstream work there.
 6. **Smaller ones:** cover art (`artUrl`) isn't served; an MPD password, GCC 12 and
    clang 14 are untried; `mpd-follower` isn't in `make install` and has no user
    service.

@@ -148,8 +148,9 @@ already maps these (copy it).
   is sent, so it changes every room on the stream at once. Each room's own volume
   stays a Snapcast client volume. snapcast-rs treated `Stream.SetProperty` as
   "overwrite the metadata"; the fork passes it to the stream's owner now (`c08cfdb`,
-  an upstream candidate), and the daemon on to MPD. Still: Snapweb never sends a stream volume (only `Client.SetVolume`), so
-  it takes `mpc volume` or another controller.
+  an upstream candidate), and the daemon on to MPD. Still: Snapweb neither sets nor shows a stream's
+  volume, repeat or shuffle: the daemon's README, "Volume: two kinds, and Snapweb has
+  only one".
 - **Unheard detection:** `unheard_pause = 5`. After that many seconds with no
   listeners while playing, the partition is paused. It never resumes by itself (the
   session helper's rule).

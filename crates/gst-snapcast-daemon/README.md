@@ -65,12 +65,32 @@ of the output's partition, in the place of Snapcast's `meta_mpd.py`:
 - With `unheard_pause` set on the output, it pauses the partition after that many
   seconds of playing with no Snapcast client listening, and never resumes by itself
   (off by default; see "Streams nobody hears").
-
 - A controller's `Stream.SetProperty` becomes MPD commands too: `volume` (`setvol`,
   MPD's mixer, so every room on the stream), `shuffle` (`random`), `loopStatus`
   (`repeat` and `single`). MPD has no mute and no rate; those are logged and ignored.
-  Snapweb doesn't send it (its volume sliders are the rooms'); `snapcast-rs`'s and
-  other controllers' do.
+
+### Volume: two kinds, and Snapweb has only one
+
+A room on an MPD stream has two volumes:
+
+| Volume | What it changes | Set with |
+|---|---|---|
+| **The stream's**: MPD's mixer (`mixer_type "software"` on the output) | every room on the stream at once, before the audio is sent | an MPD client (`mpc volume`, rmpc, …), or a Snapcast controller's `Stream.SetProperty volume` |
+| **The room's**: the Snapcast client's volume | one room | any Snapcast controller (`Client.SetVolume`) |
+
+**Snapweb (0.9.3) can't change the stream's volume.** It sends only
+`Client.SetVolume`; its group slider moves the volumes of the group's rooms. It also
+doesn't show the stream's `volume`, `loopStatus` or `shuffle`, and sends no
+`Stream.SetProperty` at all (checked in `reference/snapweb`, 2026-12-15). With
+Snapweb alone, repeat, shuffle and the stream's volume are set from an MPD client.
+The other properties need a controller that sends `Stream.SetProperty`. Which ones
+do is untested; the daemon test and a JSON-RPC request by hand show that the path
+works.
+
+Without a mixer (no `mixer_type`), MPD reports no volume and refuses `setvol` (the
+daemon logs it). The
+software mixer does nothing for a DSD source: MPD applies it before converting DSD
+to PCM (seen 2026-12-15). With a non-DSD source it is untested.
 
 ## Streams nobody hears
 
