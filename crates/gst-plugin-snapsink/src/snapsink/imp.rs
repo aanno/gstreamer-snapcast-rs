@@ -35,7 +35,9 @@
 //! artist, album, duration, and a location tag as `url`), shown by controllers. `controls` announces which player
 //! commands the stream accepts (Snapweb shows those buttons); each command arrives as
 //! an element message `snapcast-stream-control` (fields `stream`, `command`,
-//! `params`) on the bus, and the application acts on it. The playback status follows
+//! `params`) on the bus, and the application acts on it. A controller's
+//! `Stream.SetProperty` arrives as the command `setProperty`, `params`
+//! `{"property", "value"}`. The playback status follows
 //! the element's state. These stream properties are republished only when they
 //! change, not for every tag event (decoders send bitrate updates).
 //!

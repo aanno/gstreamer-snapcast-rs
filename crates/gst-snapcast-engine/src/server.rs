@@ -332,15 +332,45 @@ impl StreamProperties {
     }
 }
 
-/// A player command for a stream from a controller (JSON-RPC `Stream.Control`).
+/// A player command for a stream from a controller: JSON-RPC `Stream.Control`,
+/// or `Stream.SetProperty` as the command [`StreamCommand::SET_PROPERTY`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamCommand {
     /// The command: `play`, `pause`, `playPause`, `stop`, `next`, `previous`,
-    /// `seek`, `setPosition`, … (as the controller sent it).
+    /// `seek`, `setPosition`, … (as the controller sent it), or `setProperty`.
     pub command: String,
-    /// Its parameters (`null` if none), e.g. `{"offset":30}` for `seek` or
-    /// `{"position":90}` for `setPosition`.
+    /// Its parameters (`null` if none), e.g. `{"offset":30}` for `seek`,
+    /// `{"position":90}` for `setPosition` or
+    /// `{"property":"volume","value":40}` for `setProperty`.
     pub params: serde_json::Value,
+}
+
+impl StreamCommand {
+    /// The command for a controller's `Stream.SetProperty`: a player property
+    /// to set (`loopStatus`, `shuffle`, `volume`, `mute`, `rate`), with
+    /// `params` `{"property": …, "value": …}`. The server has checked the value
+    /// (`loopStatus` one of `none`/`track`/`playlist`, `shuffle` and `mute`
+    /// booleans, `volume` an integer, `rate` a number); the stream's owner
+    /// applies it and reports the new state with the stream's properties, or
+    /// ignores what it can't do.
+    pub const SET_PROPERTY: &str = "setProperty";
+
+    /// A [`Self::SET_PROPERTY`] command.
+    pub fn set_property(property: impl Into<String>, value: serde_json::Value) -> Self {
+        Self {
+            command: Self::SET_PROPERTY.into(),
+            params: serde_json::json!({ "property": property.into(), "value": value }),
+        }
+    }
+
+    /// The property and its value, if this is a [`Self::SET_PROPERTY`] command.
+    pub fn as_set_property(&self) -> Option<(&str, &serde_json::Value)> {
+        if self.command != Self::SET_PROPERTY {
+            return None;
+        }
+        let property = self.params.get("property")?.as_str()?;
+        Some((property, self.params.get("value")?))
+    }
 }
 
 /// Receives the commands for one stream; runs on the engine runtime, so it must
@@ -404,7 +434,7 @@ struct ServerEntry {
     control_ports: (Option<u16>, Option<u16>),
     /// Tasks to abort with the server (the control listeners).
     tasks: Vec<tokio::task::AbortHandle>,
-    /// Where `Stream.Control` commands go.
+    /// Where `Stream.Control` (and `Stream.SetProperty`) commands go.
     handlers: CommandHandlers,
     /// Who wants to know the streams' listeners.
     listeners: Arc<ListenerWatch>,
@@ -980,8 +1010,8 @@ fn start_server(
     }))
 }
 
-/// Logs the server's events until it stops, hands `Stream.Control` commands to
-/// the handler of their stream, and has the listeners counted again when they may
+/// Logs the server's events until it stops, hands `Stream.Control` and
+/// `Stream.SetProperty` commands to the handler of their stream, and has the listeners counted again when they may
 /// have changed.
 async fn drain_events(
     mut events: mpsc::Receiver<ServerEvent>,
@@ -1000,18 +1030,28 @@ async fn drain_events(
         ) {
             listeners.changed.notify_one();
         }
-        if let ServerEvent::StreamControl {
-            stream_id,
-            command,
-            params,
-        } = event
-        {
-            // Clone the handler out of the lock: it may take a while.
-            let handler = handlers.lock().unwrap().get(&stream_id).cloned();
-            match handler {
-                Some(handler) => handler(StreamCommand { command, params }),
-                None => tracing::info!(stream_id, command, "No handler for stream command"),
-            }
+        let (stream_id, command) = match event {
+            ServerEvent::StreamControl {
+                stream_id,
+                command,
+                params,
+            } => (stream_id, StreamCommand { command, params }),
+            ServerEvent::StreamSetProperty {
+                stream_id,
+                property,
+                value,
+            } => (stream_id, StreamCommand::set_property(property, value)),
+            _ => continue,
+        };
+        // Clone the handler out of the lock: it may take a while.
+        let handler = handlers.lock().unwrap().get(&stream_id).cloned();
+        match handler {
+            Some(handler) => handler(command),
+            None => tracing::info!(
+                stream_id,
+                command = command.command,
+                "No handler for stream command"
+            ),
         }
     }
 }
@@ -1408,6 +1448,19 @@ mod tests {
             .expect("command");
         assert_eq!(command.command, "next");
         assert_eq!(command.params, serde_json::json!({}));
+
+        // So does Stream.SetProperty, as the command `setProperty`.
+        rpc_over_tcp(
+            tcp,
+            r#"{"jsonrpc":"2.0","id":4,"method":"Stream.SetProperty","params":{"id":"x","property":"volume","value":40}}"#,
+        );
+        let command = command_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("setProperty");
+        assert_eq!(
+            command.as_set_property(),
+            Some(("volume", &serde_json::json!(40)))
+        );
 
         // The control ports close with the server.
         drop(a);

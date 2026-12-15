@@ -389,6 +389,17 @@ fn properties_reach_controllers_and_commands_reach_the_sender() {
         sender.recv(),
         Message::Command(Command::new("next", serde_json::json!({})))
     );
+    rpc(
+        control,
+        r#"{"jsonrpc":"2.0","id":3,"method":"Stream.SetProperty","params":{"id":"tagged","property":"shuffle","value":true}}"#,
+    );
+    assert_eq!(
+        sender.recv(),
+        Message::Command(Command::new(
+            "setProperty",
+            serde_json::json!({"property": "shuffle", "value": true})
+        ))
+    );
 }
 
 /// The stream's status follows its audio, as with the C++ server: `playing`

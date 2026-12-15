@@ -331,7 +331,9 @@ pub struct Properties {
     pub mute: Option<bool>,
 }
 
-/// A player command from a controller for the stream (JSON-RPC `Stream.Control`).
+/// A player command from a controller for the stream (JSON-RPC `Stream.Control`,
+/// or `Stream.SetProperty` as the command `setProperty` with `params`
+/// `{"property", "value"}`: see `server::StreamCommand::SET_PROPERTY`).
 ///
 /// Build it with [`Command::new`], which fills the deprecated `params_json` too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

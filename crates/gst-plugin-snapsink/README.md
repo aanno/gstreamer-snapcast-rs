@@ -52,6 +52,10 @@ all snapsinks on one port share: the first snapsink to start sets them. With
   tag as `url`) become the stream's metadata, which Snapweb and other controllers show.
 - **`snapcast-stream-control`** (element message; fields `stream`, `command`,
   `params` as JSON text): a player button pressed in a controller, for the application to act on.
+  A controller's `Stream.SetProperty` arrives the same way, as the command `setProperty`
+  with `params` `{"property": …, "value": …}` (`loopStatus`, `shuffle`, `volume`,
+  `mute`, `rate`; the value checked by the server); the application applies it and
+  reports the new state, or ignores it. Not gated by `controls`.
 - **`snapcast-stream-listeners`** (element message; fields `stream`, `listeners`):
   the number of connected clients in a group that plays the stream, at the start and
   whenever it changes. `gst-snapcast-session` pauses a session nobody has heard for 5 s
