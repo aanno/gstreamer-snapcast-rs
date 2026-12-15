@@ -1,0 +1,23 @@
+[package]
+name = "mpd-follower"
+description = "A room that plays whenever an MPD partition plays: the stream its outputs publish"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Like mpd-stream-player (docs/claude/mpd-design.md, decision 13): no GPL crate of
+# ours is linked; snapsrc is loaded at runtime as an installed GStreamer plugin.
+license = "MIT OR Apache-2.0"
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+mpd-stream-player = { path = "../mpd-stream-player" }
+mpd_client = "1.4"
+gst = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+
+[lints]
+workspace = true

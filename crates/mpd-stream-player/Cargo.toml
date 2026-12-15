@@ -1,0 +1,20 @@
+[package]
+name = "mpd-stream-player"
+description = "Plays the stream an MPD output publishes (stream_uri), following the partition's state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Not the workspace's GPL-3.0-only: MPD clients (rmpc, the follower) link this
+# library under their own licences (docs/claude/mpd-design.md, decision 13). It
+# depends on gstreamer-rs only, never on our GPL crates: snapsrc is found at runtime
+# as an installed GStreamer plugin.
+license = "MIT OR Apache-2.0"
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+gst = { workspace = true }
+
+[lints]
+workspace = true
