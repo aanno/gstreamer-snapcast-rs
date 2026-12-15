@@ -3,7 +3,8 @@
 # plugins snapsink and snapsrc, the shared server daemon gst-snapcast-daemon, the
 # session tool gst-snapcast-session (a media server's session feeder), and the DLNA
 # relay dlna-relay (renderers follow a master renderer; dlna-relay.service is an
-# example systemd user unit for it, not installed).
+# example systemd user unit for it, not installed), and mpd-follower (a room that
+# plays whenever an MPD partition plays).
 # Packed into the tarball as install.sh; run it from the unpacked directory.
 #
 # Usage: ./install.sh              for the current user (no root):
@@ -34,7 +35,7 @@ done
 here=$(cd "$(dirname "$0")" && pwd)
 plugins=(libgstsnapsink.so libgstsnapsrc.so)
 daemon=gst-snapcast-daemon
-bins=("$daemon" gst-snapcast-session dlna-relay)
+bins=("$daemon" gst-snapcast-session dlna-relay mpd-follower)
 
 if [ "$system" = 1 ]; then
     if [ -z "${PLUGIN_DIR:-}" ]; then

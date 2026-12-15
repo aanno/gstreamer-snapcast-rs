@@ -5,9 +5,9 @@
 PLUGIN_PATH := $(CURDIR)/target/debug
 PLUGINS := libgstsnapsink.so libgstsnapsrc.so
 DAEMON := gst-snapcast-daemon
-# Installed and shipped binaries: the daemon, and the session tool (dms's session
-# feeder, docs/session-sender.md).
-BINS := $(DAEMON) gst-snapcast-session dlna-relay
+# Installed and shipped binaries: the daemon, the session tool (dms's session
+# feeder, docs/session-sender.md), the DLNA relay and the MPD follower (README-mpd.md).
+BINS := $(DAEMON) gst-snapcast-session dlna-relay mpd-follower
 RELEASE_DIR := $(CURDIR)/target/release
 
 # Per-user GStreamer plugin directory (scanned automatically, no root needed).
@@ -30,7 +30,7 @@ help:
 		/^$$/ { doc = ""; next } \
 		/^[a-z][a-z-]*:([^=]|$$)/ { if (doc) { t = $$1; sub(/:.*/, "", t); printf "  %-18s %s\n", t, doc }; doc = "" }' \
 		$(MAKEFILE_LIST)
-	@echo "After a change: 'make install' (plugins, daemon, session tool, dlna-relay); 'make dlna-build' builds the DLNA forks."
+	@echo "After a change: 'make install' (plugins, daemon, session tool, dlna-relay, mpd-follower); 'make dlna-build' builds the DLNA forks."
 
 ## Warn if the plugins GStreamer loads, or the daemon on PATH, are older than the sources
 check-installed:
@@ -80,8 +80,9 @@ release:
 	cargo build --release -p gst-snapcast-daemon
 	cargo build --release -p gst-snapcast-session
 	cargo build --release -p dlna-relay
+	cargo build --release -p mpd-follower
 
-## A tarball for users: plugins, daemon, session tool, DLNA relay, install.sh, README.txt
+## A tarball for users: plugins, daemon, session tool, DLNA relay, MPD follower, install.sh, README.txt
 ## and an example systemd unit for the relay (target/dist/<name>.tar.gz).
 ## Unpack it and run ./install.sh (no root) or sudo ./install.sh --system.
 DIST_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)

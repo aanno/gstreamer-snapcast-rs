@@ -10,10 +10,13 @@ gstreamer-snapcast-rs: Snapcast multiroom audio as GStreamer elements
   dlna-relay            a UPnP control point: other DLNA renderers play what one
                         renderer (the master) plays; needs neither GStreamer nor
                         Snapcast, and keeps rooms exactly in sync with Snapcast sessions
+  mpd-follower          a room that plays whenever an MPD partition plays: the stream
+                        its output publishes (needs an MPD that publishes streams)
 
 Contents
   lib/gstreamer-1.0/    libgstsnapsink.so, libgstsnapsrc.so
-  bin/                  gst-snapcast-daemon, gst-snapcast-session, dlna-relay
+  bin/                  gst-snapcast-daemon, gst-snapcast-session, dlna-relay,
+                        mpd-follower
   install.sh            installs them (see ./install.sh --help)
   dlna-relay.service    an example systemd user unit for dlna-relay (see inside)
   fetch-snapweb.sh      downloads Snapweb, the web UI, to ~/.local/share/snapweb; the daemon

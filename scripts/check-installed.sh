@@ -1,6 +1,6 @@
 #!/bin/sh
 # Warns when the plugins GStreamer loads, or the programs on PATH (the daemon, the
-# session tool, dlna-relay), are older than this
+# session tool, dlna-relay, mpd-follower), are older than this
 # tree's sources: a `make install` is missing (host test 31, run 1, 2026-12-13: the
 # rooms ran a week-old snapsrc and stayed silent). Exit status 0 even then: a
 # warning, not an error. Run by `make dlna-build`; `make check-installed` alone.
@@ -68,6 +68,8 @@ check_program gst-snapcast-session "" crates/gst-snapcast-session \
 	crates/gst-plugin-snapsink crates/gst-snapcast-engine crates/gst-snapcast-common \
 	snapcast-rs/crates
 check_program dlna-relay "" crates/dlna-relay rupnp
+check_program mpd-follower "" crates/mpd-follower crates/mpd-stream-player \
+	crates/mpd-partition
 
 # A running daemon keeps the binary it started from: `install` replaces the file (a new
 # inode), so the old one shows as "(deleted)" in /proc. dms and the first snapsink start

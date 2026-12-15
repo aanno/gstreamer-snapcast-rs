@@ -11,6 +11,7 @@ What gets installed:
 | `gst-snapcast-daemon` | the shared Snapcast server, started by `snapsink` ([README](../crates/gst-snapcast-daemon/README.md)) |
 | `gst-snapcast-session` | a media file as a Snapcast session, started by the daemon ([README](../crates/gst-snapcast-session/README.md)) |
 | `dlna-relay` | DLNA renderers that follow a master ([README](../crates/dlna-relay/README.md)) |
+| `mpd-follower` | a room that plays whenever an MPD partition plays ([README](../crates/mpd-follower/README.md)) |
 
 ## From the source tree
 
