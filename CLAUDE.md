@@ -135,6 +135,10 @@ Run `make check` before declaring work done.
   `aanno/rmpd` of M0Rf30/rmpd, MIT OR Apache-2.0), `mpd/rmpc` (fork `aanno/rmpc` of
   mierak/rmpc, BSD-3-Clause), `mpd/mpd_client` (reference for the follower). The same workflow as the DLNA
   submodules; not part of `make check`.
+- **MPD's rules** (`mpd/MPD/doc/developer.rst`): the change is explained in the commit
+  message (problem, cause, fix), not the PR; a `NEWS` line for visible changes; one
+  change per commit, every commit compiles; subjects `component/sub: what`; tabs,
+  C++23 (GCC 12, clang 14). No rules on AI there; the user writes PR texts.
 - **rmpc has rules for AI** (`mpd/rmpc/AGENTS.md`, `CONTRIBUTING.md`): `(AI-assisted)`
   in every commit message; never create issues or PRs.
 - No linking of our GPL crates into them (decided 2026-12-15): rmpd talks to the daemon

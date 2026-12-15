@@ -1001,3 +1001,60 @@ integration, without expecting the MPD community to adopt our daemon.
 
 1. Spec B: b1 or b2?
 2. Phase 1: go?
+
+---
+
+# Phase 2, 2026-12-15: MPD's contribution rules, the fork
+
+**The fork:** `mpd/MPD`, remotes `origin` = `aanno/MPD` (the fork, the user's),
+`upstream` = `MusicPlayerDaemon/MPD`; branch `master`. Note: `.gitmodules` still names
+the upstream URL for `mpd/MPD`, while the other forks name the fork's (rmpc, rmpd).
+
+**MPD's rules** (`doc/developer.rst`, "Submitting Patches" and "Code Style"; no
+`CONTRIBUTING` file, no PR template; the issue templates are bug report and feature
+request, and questions go to GitHub Discussions):
+
+- Pull requests on GitHub. **The change is documented in the commit message, not the
+  PR description:** the problem, the cause, and how the patch fixes it.
+- Every user- or developer-visible change gets a line in `NEWS`.
+- One change per commit; no refactoring or style fixes mixed into a fix. Several
+  commits per PR are fine (they cherry-pick). Amend instead of "fixup" commits;
+  rebased, never merged; every commit in a series compiles.
+- Address all review comments before asking for another review. "Do not submit code
+  you have not tested and/or do not understand."
+- Branches: `master` for features (the next major release, 0.26), `v0.25.x` for bug
+  fixes only. Spec A is a feature: against `master`.
+- Code: tabs (width 8); C++23, compiling with GCC 12 and clang 14; exception-safe;
+  CamelCase for classes and functions, lower_case for variables; documented APIs; no
+  `<filesystem>`, `<iostream>`, `<regex>`; errors as exceptions (`std::runtime_error`),
+  `noexcept` where nothing throws, `assert()` for bugs. Build with `--werror` and as
+  many plugins as possible.
+- Commit subjects: `component/sub: what` (e.g. `decoder/gme: implement
+  memory_decode()`), a body explaining why. No trailers in the history
+  (`Signed-off-by`, `Co-Authored-By`: none in the last 200 commits).
+- **AI:** no rules in the repository, and none found published (searched
+  2026-12-15). So: disclose honestly in the PR (the user writes PR texts), keep
+  every commit tested and understood (their own rule above).
+- Licence: GPL-2.0-or-later (`COPYING`, `LICENSES/`); new files carry
+  `SPDX-License-Identifier: GPL-2.0-or-later` and `Copyright The Music Player Daemon
+  Project`.
+
+**What this means for Spec A** (phase 3):
+
+1. Before code goes upstream: a feature request or a Discussion with the RFC (the
+   user writes it), so the maintainer can say no to the shape before we polish it.
+2. The series, one change per commit, each with a `NEWS` line where visible:
+   `output/Interface: let plugins report attribute changes` →
+   `output/httpd: publish stream_uri and stream_mime` →
+   `output/snapcast: publish stream_uri and stream_mime` →
+   `command/output: refuse outputset on stream_* attributes` →
+   `command: add "streams"` → `doc/protocol.rst` (or the doc in each commit).
+3. In the fork: a branch `aanno/stream-attributes` on `master` for that series (the
+   upstream candidate), and later a branch for our Snapcast daemon output on top of
+   it (fork only).
+
+**Building it here:** httpd and snapcast outputs are on by default and need no extra
+library (the wave encoder is built in; `nlohmann_json` is optional, only for the
+snapcast output's tags). Missing in the devcontainer: `meson` (≥ 1.2) and `ninja`;
+`fmt` and `gtest` would come as Meson wraps (downloads) unless `libfmt-dev` and
+`libgtest-dev` are installed. GCC 14 is there. Installing needs the user's OK.
