@@ -21,7 +21,7 @@
 
 mod player;
 
-pub use player::{Error, Event, Player, RoomSettings, Settings};
+pub use player::{Error, Event, Player, RoomSettings, Settings, init};
 
 /// The host of a `stream_uri` that the client replaces with the host it reached MPD at.
 pub const HOST_PLACEHOLDER: &str = "<MPD>";

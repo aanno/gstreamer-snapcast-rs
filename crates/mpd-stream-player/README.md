@@ -12,7 +12,9 @@ the parts every such client needs, and no MPD library:
   client reached MPD at; IPv6 in brackets.
 - **The player** (`Player`): a `playbin` per endpoint, rebuilt only when the endpoint
   changes. Snapcast streams get the room's `host-id`, `display-name`, `client-name`
-  and `latency-ms` on `snapsrc` (by property name, in `source-setup`). Events
+  and `latency-ms` on `snapsrc` (by property name, in `source-setup`), and
+  `session-control=false`: the player follows MPD and never acts on the group (with
+  session control, joining a paused stream would resume it). Events
   (`Playing`, `Ended`, snapsrc's `Session` messages) come through a callback and carry
   a generation, so late events of a replaced pipeline are told apart.
 

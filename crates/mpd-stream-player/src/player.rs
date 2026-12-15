@@ -109,6 +109,12 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Initializes GStreamer, as [`Player::new`] needs; for clients that don't use
+/// GStreamer themselves. Calling it again (or after `gst::init()`) is fine.
+pub fn init() -> Result<(), Error> {
+    gst::init().map_err(|e| Error(format!("initializing GStreamer: {e}")))
+}
+
 struct Running {
     endpoint: Endpoint,
     pipeline: gst::Element,
@@ -125,7 +131,7 @@ pub struct Player {
 }
 
 impl Player {
-    /// A player that plays nothing yet. `gst::init()` must have been called.
+    /// A player that plays nothing yet. GStreamer must be initialized ([`init`]).
     pub fn new(settings: Settings, on_event: impl Fn(Event) + Send + Sync + 'static) -> Self {
         Self {
             settings,
@@ -256,6 +262,11 @@ fn configure_room(source: &gst::Element, room: &RoomSettings) {
         ("display-name", room.display_name.as_deref()),
         ("client-name", Some(room.client_name.as_str())),
         ("latency-ms", Some(latency.as_str())),
+        // The player follows the partition's state; it never acts on the group.
+        // With session control, snapsrc takes the pipeline's start (PAUSED →
+        // PLAYING) as the user's Play and resumes the stream, so a client that
+        // joins a paused partition would resume MPD.
+        ("session-control", Some("false")),
     ];
     for (name, value) in values {
         if let Some(value) = value
