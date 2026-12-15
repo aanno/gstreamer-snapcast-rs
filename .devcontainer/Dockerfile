@@ -45,6 +45,13 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Nightly rustfmt, only for the rmpc fork (mpd/rmpc): its rustfmt.toml uses unstable
+# options, so it is formatted with `cargo +nightly fmt --all`. Our own crates and
+# snapcast-rs use the stable toolchain (rust-toolchain.toml). Writable for vscode,
+# like the base image's toolchains.
+RUN rustup toolchain install nightly --profile minimal --component rustfmt \
+    && chmod -R a+w "${RUSTUP_HOME:-/usr/local/rustup}"
+
 # Mount point of the Claude Code config volume (see devcontainer.json "mounts"). It must
 # exist and belong to vscode, so that Podman copies this ownership into the new, empty
 # named volume; otherwise the volume would be owned by root.
