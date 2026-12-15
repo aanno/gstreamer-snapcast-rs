@@ -23,6 +23,10 @@ protocols, e.g. MPD, can follow), built in Rust on the embeddable engines of the
 - `dlna-relay` (`crates/dlna-relay`): the standalone DLNA relay, a UPnP control point
   without GStreamer and Snapcast, on the `rupnp/` submodule (fork, fixes go upstream like
   snapcast-rs's; `docs/dlna-relay.md`).
+- `mpd-stream-player` (`crates/mpd-stream-player`, library) and `mpd-follower`
+  (`crates/mpd-follower`, binary): playing the stream an MPD partition publishes.
+  **MIT OR Apache-2.0, not GPL**: they must never depend on our GPL crates; `snapsrc` is
+  loaded at runtime as an installed plugin (`docs/claude/mpd-design.md`, decisions 9, 13).
 
 Architecture, dependency rules (with reasons), threads, logging and the interfaces
 (environment variables, debug categories): `docs/architecture.md`. Keep it current.

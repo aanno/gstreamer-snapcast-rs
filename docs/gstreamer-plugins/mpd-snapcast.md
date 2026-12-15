@@ -1095,3 +1095,33 @@ The RFC draft: `docs/upstream/mpd-stream.md`. After the discussion with the user
 (2026-12-15), the host of a `stream_uri` without `bind_to_address` is the placeholder
 `<MPD>` (`http://<MPD>:8000/`) instead of empty; the four commits were rewritten
 (fixups, the messages adjusted), each built again with `--werror`, tests green.
+
+---
+
+# Phase 4, 2026-12-15: the client side, built
+
+Two new crates in this workspace, MIT OR Apache-2.0 (decision 13), with no GPL crate
+of ours as a dependency:
+
+- `crates/mpd-stream-player`: the play rule, the choice of stream, the `<MPD>`
+  placeholder, a `playbin` per endpoint; tests against a small HTTP server streaming
+  WAV like MPD's httpd output.
+- `crates/mpd-follower`: `mpd_client` plus the library; one partition per process,
+  waits for a partition that doesn't exist yet, reconnects, one follower per room
+  (lock file).
+
+Tried by hand against the fork's MPD (details in `crates/mpd-follower/README.md`):
+httpd and MPD's built-in snapcast output both play the test tone correctly, pause,
+partitions and reconnects behave as designed.
+
+**Answer to the open question "does `snapsrc` play from MPD's built-in server?":**
+yes, after a fix in snapcast-rs. MPD sends Server Settings as `{"bufferMs": 1000}`;
+snapcast-rs required `latency`, `volume` and `muted` too, while the C++ client reads
+them with defaults. The fork commit `fdfcab9` gives them the C++ defaults; it is a
+small upstream PR candidate.
+
+**Test tone without decoders:** MPD built with `-Dauto_features=disabled` has only the
+DSD decoders (`dsf`, `dsdiff`). A DSF file with a sigma-delta-modulated sine plays,
+and MPD converts it to PCM for the outputs. The generator was a 30-line Python script
+(not kept in the repository).
+

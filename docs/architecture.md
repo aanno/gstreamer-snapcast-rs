@@ -117,6 +117,8 @@ integrators**: one element instead of a FIFO and a daemon.
 | `crates/gst-plugin-snapsink` | yes | `snapsink` (`GstBaseSink`): PCM in, Snapcast stream out (`libgstsnapsink.so`) |
 | `crates/gst-plugin-snapsrc` | yes | `snapsrc` (live `GstPushSrc`): Snapcast in, timestamped PCM out (`libgstsnapsrc.so`) |
 | `crates/dlna-relay` | **no** | The standalone DLNA relay (`docs/dlna-relay.md`): a UPnP control point that watches a master renderer, deduces its commands (`dlna-relay observe`) and gives them to followers (`dlna-relay run`). It has no Snapcast and does not use the engine. It is built on the `rupnp` fork |
+| `crates/mpd-stream-player` | yes | **MIT OR Apache-2.0.** Plays the stream an MPD output publishes (`stream_uri`), following the partition's state: the play rule, the choice of stream, the `<MPD>` placeholder, a `playbin` per endpoint (`docs/claude/mpd-design.md`, "The client side"). gstreamer-rs only, no MPD library |
+| `crates/mpd-follower` | yes | **MIT OR Apache-2.0.** A room that plays whenever an MPD partition plays: `mpd_client` (MPD's `idle`) plus `mpd-stream-player` |
 | `snapcast-rs/` (submodule) | no | `snapcast-server`, `snapcast-client`, `snapcast-proto`; our fork, changes go upstream |
 | `rupnp/` (submodule) | no | The UPnP library (fork `aanno/rupnp`, branch `aanno/fixes`, its own workspace, excluded from ours); fixes go upstream |
 

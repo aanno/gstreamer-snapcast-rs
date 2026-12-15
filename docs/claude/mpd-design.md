@@ -1,6 +1,8 @@
 # MPD and Snapcast: design (draft)
 
-Status 2026-12-15: **design; phase 1 built** (the IPC changes and `snapsrc`'s `uri`).
+Status 2026-12-15: **phases 1–4 built**: the IPC changes and `snapsrc`'s `uri`;
+Spec A in the MPD fork (the RFC `docs/upstream/mpd-stream.md`); `mpd-stream-player` and
+`mpd-follower` (the client side, below).
 This is a condensed version of the design conversation in
 `docs/gstreamer-plugins/mpd-snapcast.md` (the user's raw notes, with decisions revised
 along the way; its sections "Review 2026-12-15" and "Round 3" hold the findings, the
@@ -298,6 +300,19 @@ like the library: `mpd_client` (MIT OR Apache-2.0, tokio) for the idle loop, plu
 `mpd-stream-player`. Configuration: the MPD server, the partition, the room identity,
 a fallback URL for stock MPD.
 
+**Built (2026-12-15):** `crates/mpd-stream-player` and `crates/mpd-follower`
+(their READMEs: options, behaviour, what was tried). As designed, with these
+details: the pipeline is `playbin` for both kinds; an HTTP stream is torn down on
+pause and rebuilt on play; a pipeline that ends by itself is rebuilt after a backoff
+(1 s doubling to 30 s), never by `update`; events carry a generation, so late events
+of a stopped pipeline are ignored; the `streams` command first, the attributes in
+`outputs` on a server without it (stock MPD, untested). `mpd_client`'s idle follows a
+`partition` switch on the same connection (tried). **`snapsrc` plays from MPD's
+built-in snapcast output** (the question of phase 4), once snapcast-rs reads MPD's
+short Server Settings (`{"bufferMs": 1000}`; fork commit `fdfcab9`, an upstream
+candidate in `docs/upstream-prs.md`). Without a stream name in the URI there is no
+session: the room joins the server's only stream, no Snapweb control.
+
 ## Licenses and contribution rules
 
 - **No linking across licences** (decision 9). snapcast-rs and this repo are
@@ -350,8 +365,11 @@ rmpc's local playback → the MPD patch and RFC.
 
 1. **rmpd variant a or b:** ask rmpd's maintainer about per-partition players (the
    user writes the issue).
-2. **The follower's details:** one partition per process or several; how it names
-   its room (`host-id`); where it runs (a user service next to the daemon?).
+2. **The follower's details** (built 2026-12-15, my choices, open to change): one
+   partition per process (`--partition`); the room's `host-id` is
+   `HOSTNAME-mpd-PARTITION` unless `--room`, one follower per room and machine (a lock
+   file); it waits for a partition that doesn't exist yet. Still open: where it runs
+   (a user service next to the daemon? not in `make install` yet).
 3. **Euphonica** instead of or besides rmpc, when a GUI is wanted.
 4. **Timing:** after dms #205 and the gmrender PRs have answers, unless MPD is what
    the user wants for daily use (agreed 2026-12-15).

@@ -109,6 +109,7 @@ Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
 | `da298e3` | docs(readme): build features overview for all crates | not offered |
 | `1b5b3b5` | feat(server): add and remove embedder-fed streams while the server runs | **design discussion: issue #99**; L1 depends on it |
 | `60cb098` | feat(control): make JWT authentication an optional feature `auth` | **in issue #98**; builds on `9a4c2b4` |
+| `fdfcab9` | fix(proto): accept Server Settings with missing fields, as the C++ client does | not offered yet; a good small PR (2026-12-15): without it no snapcast-rs client can connect to MPD's built-in Snapcast server, which sends only `bufferMs` |
 
 So: 6 of the 14 commits are in upstream, as 5 adapted commits. 1 is in PR #97, 3
 are in design issues (#98, #99), and 4 have not been offered yet.
@@ -145,7 +146,9 @@ All three from the maintainer's answer are posted (2026-12-05): PR #97 and issue
   `ClientConfig::player_stream` field to `SnapClient::set_player_stream(false)`.
 - PRs for #98 and #99 once the maintainer has answered, rebased on `main`.
 - Not offered yet: `ca0fb89` (TimeSyncUsable), `5b77ff7` (client info in the
-  status), `4f8cb71` (the distribution as OS), `da298e3` (README features).
+  status), `4f8cb71` (the distribution as OS), `da298e3` (README features),
+  `fdfcab9` (Server Settings defaults, MPD interop; independent of the others, the
+  easiest to offer).
 
 ## PipeWire (`gitlab.freedesktop.org/pipewire/pipewire`)
 
