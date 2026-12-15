@@ -1058,3 +1058,34 @@ library (the wave encoder is built in; `nlohmann_json` is optional, only for the
 snapcast output's tags). Missing in the devcontainer: `meson` (≥ 1.2) and `ninja`;
 `fmt` and `gtest` would come as Meson wraps (downloads) unless `libfmt-dev` and
 `libgtest-dev` are installed. GCC 14 is there. Installing needs the user's OK.
+
+---
+
+# Phase 3, 2026-12-15: Spec A in MPD, built
+
+Branch `aanno/stream-attributes` in `mpd/MPD` (fork `aanno/MPD`), on `master`
+6c78945fb, not pushed. Four commits, each built with `--werror`, the test suite green
+(28 tests, one new):
+
+1. `output/httpd: publish the attributes "stream_uri" and "stream_mime"` (with the
+   helper `src/output/StreamUri.cxx`, its test `test/output/TestStreamUri.cxx`, the
+   convention in `protocol.rst`, "Stream attributes");
+2. `output/snapcast: publish …` (`snapcast-tcp://HOST:PORT/`, `audio/x-snapcast-tcp`);
+3. `command/output: refuse "outputset" on the reserved "stream_*" attributes`;
+4. `command: add "streams"`.
+
+Findings while building:
+
+- **No new plugin API needed:** the URIs come from the configuration, and enabling or
+  disabling an output already emits `idle output`. Attributes are published whether
+  the output is enabled or not; clients check `outputenabled`. `stream_listeners`
+  (dynamic) is left for later; it would need such an API.
+- `outputs` hides the attributes of outputs in other partitions (`output/Print.cxx`),
+  which is the reason for `streams`.
+- Building: `meson setup output/dev --werror -Dauto_features=disabled -Dtest=true
+  -Dwrap_mode=nodownload -Ddocumentation=disabled`, `ninja -C output/dev` (about 2
+  minutes the first time), `meson test -C output/dev`. httpd and snapcast are built
+  even with `auto_features=disabled`. Running it by hand: `output/dev/mpd --no-daemon
+  <conf>` (0.26 has no daemon mode left).
+
+The RFC draft: `docs/upstream/mpd-stream.md`.
