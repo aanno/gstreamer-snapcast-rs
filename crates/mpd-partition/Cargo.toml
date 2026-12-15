@@ -1,0 +1,20 @@
+[package]
+name = "mpd-partition"
+description = "A connection to one MPD partition: the address, joining or waiting for the partition, the streams its outputs publish"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Like mpd-stream-player (docs/claude/mpd-design.md, decision 13): shared by
+# mpd-follower and the daemon's MPD bridge, so it must not depend on our GPL crates.
+license = "MIT OR Apache-2.0"
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+mpd_client = "1.4"
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

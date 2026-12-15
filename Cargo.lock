@@ -628,6 +628,8 @@ name = "gst-snapcast-daemon"
 version = "0.1.0"
 dependencies = [
  "gst-snapcast-engine",
+ "mpd-partition",
+ "mpd_client",
  "serde_json",
  "tokio",
  "tracing",
@@ -1118,11 +1120,21 @@ name = "mpd-follower"
 version = "0.1.0"
 dependencies = [
  "gstreamer",
+ "mpd-partition",
  "mpd-stream-player",
  "mpd_client",
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "mpd-partition"
+version = "0.1.0"
+dependencies = [
+ "mpd_client",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

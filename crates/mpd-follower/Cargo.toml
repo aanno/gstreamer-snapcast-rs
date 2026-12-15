@@ -13,6 +13,7 @@ publish = false
 
 [dependencies]
 mpd-stream-player = { path = "../mpd-stream-player" }
+mpd-partition = { path = "../mpd-partition" }
 mpd_client = "1.4"
 gst = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }

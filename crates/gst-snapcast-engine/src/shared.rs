@@ -305,6 +305,7 @@ fn handshake(
             server: ipc::ServerSettings::from_options(server),
             stream: ipc::StreamSettings::from_options(stream),
             listeners: true,
+            mpd: None,
         }),
     )
     .map_err(broken)?;

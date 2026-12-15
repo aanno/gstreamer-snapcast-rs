@@ -34,6 +34,7 @@
 
 #![warn(missing_docs)]
 
+pub mod mpd;
 pub mod sessions;
 
 use std::io::{BufReader, BufWriter};
@@ -305,6 +306,7 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
         server: server_settings,
         stream: stream_settings,
         listeners: wants_listeners,
+        mpd: mpd_control,
     } = match ipc::read_message(&mut reader)? {
         Some(Message::Acquire(acquire)) => acquire,
         Some(Message::OpenSession(request)) => {
@@ -352,7 +354,30 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
             return ipc::write_message(&mut writer, &Message::Error((&e).into()));
         }
     };
-    tracing::info!(stream = %handle.name(), port = handle.port(), "Stream acquired");
+    let handle = Arc::new(handle);
+    // An MPD output's stream: the daemon is the MPD client (`mpd`), and the
+    // sender only sends audio.
+    let bridge = match mpd_control {
+        Some(control) => {
+            let for_bridge = Arc::clone(&handle);
+            let publish: mpd::Publish = Arc::new(move |properties| {
+                if let Err(e) = for_bridge.set_properties(properties) {
+                    tracing::warn!(error = %e, "Stream properties from MPD not applied");
+                }
+            });
+            match mpd::Bridge::start(handle.name(), control, publish) {
+                Ok(bridge) => Some(bridge),
+                Err(e) => return reject(&mut writer, ErrorKind::InvalidConfig, e),
+            }
+        }
+        None => None,
+    };
+    tracing::info!(
+        stream = %handle.name(),
+        port = handle.port(),
+        mpd = bridge.is_some(),
+        "Stream acquired"
+    );
     ipc::write_message(
         &mut writer,
         &Message::Acquired(Acquired {
@@ -376,20 +401,31 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
                 }
             }
         })?;
+    let to_bridge = bridge.as_ref().map(mpd::Bridge::input);
     let commands = outgoing.clone();
-    handle.on_command(move |command| {
-        tracing::debug!(command = %command.command, "Stream command for the sender");
-        let _ = commands.send(Message::Command((&command).into()));
+    let commands_to_bridge = to_bridge.clone();
+    handle.on_command(move |command| match &commands_to_bridge {
+        Some(bridge) => bridge.command(command),
+        None => {
+            tracing::debug!(command = %command.command, "Stream command for the sender");
+            let _ = commands.send(Message::Command((&command).into()));
+        }
     });
     // The stream's listener counts, for a sender that asked (`Acquire.listeners`):
     // `snapsink` posts them as `snapcast-stream-listeners`, and the session helper
-    // pauses a session nobody hears ("unheard", `docs/session-sender.md`).
-    if wants_listeners {
-        let listeners = outgoing.clone();
+    // pauses a session nobody hears ("unheard", `docs/session-sender.md`). The
+    // MPD bridge does the same for its partition.
+    if wants_listeners || to_bridge.is_some() {
+        let listeners = wants_listeners.then(|| outgoing.clone());
         let stream = handle.name().to_owned();
         handle.on_listeners(move |count| {
             tracing::info!(stream, count, "Stream listeners");
-            let _ = listeners.send(Message::Listeners(ipc::Listeners { count }));
+            if let Some(listeners) = &listeners {
+                let _ = listeners.send(Message::Listeners(ipc::Listeners { count }));
+            }
+            if let Some(bridge) = &to_bridge {
+                bridge.listeners(count);
+            }
         });
     }
 
@@ -403,6 +439,9 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
                     let _ = outgoing.send(Message::Error((&e).into()));
                     break Ok(());
                 }
+            }
+            Ok(Some(Message::Properties(_))) if bridge.is_some() => {
+                tracing::debug!("Properties from an MPD output ignored: the daemon reads MPD");
             }
             Ok(Some(Message::Properties(properties))) => {
                 if let Err(e) = handle.set_properties(&(&properties).into()) {
@@ -423,6 +462,10 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
         }
     };
     tracing::info!(stream = %handle.name(), "Stream released");
+    // The bridge first: it holds the handle to publish properties.
+    if let Some(bridge) = bridge {
+        bridge.stop();
+    }
     // Releasing the stream also drops the command handler and its sender, so
     // the writer thread ends once it has sent what is queued.
     drop(handle);

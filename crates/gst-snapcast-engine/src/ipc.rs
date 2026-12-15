@@ -23,7 +23,10 @@
 //! ([`PROTOCOL_VERSION`]): sender and daemon must speak the same version. The part
 //! media servers use ([`Hello`], [`OpenSession`], [`SessionOpened`], [`IpcError`])
 //! is a stable contract since version 2, used outside this repository (dms); its
-//! rules for changes are in `docs/shared-server.md`, "Stability".
+//! rules for changes are in `docs/shared-server.md`, "Stability". The sender's part
+//! ([`Acquire`], [`Message::Pcm`], [`Properties`], [`Command`], [`Listeners`]) is
+//! stable too, since 2026-12-15 (MPD's `snapcast_daemon` output, which sets
+//! [`Acquire::mpd`]).
 //!
 //! # Time
 //!
@@ -157,6 +160,36 @@ pub struct Acquire {
     /// know the frame.
     #[serde(default)]
     pub listeners: bool,
+    /// The stream is an MPD output's: the daemon controls that MPD itself (since
+    /// 2026-12-15). Optional on the wire.
+    #[serde(default)]
+    pub mpd: Option<MpdControl>,
+}
+
+/// Control of an MPD partition by the daemon ([`Acquire::mpd`]): the daemon is an
+/// MPD client for the stream, in the place of Snapcast's `meta_mpd.py`. It turns the
+/// controllers' `Stream.Control` into MPD commands and MPD's state into the
+/// stream's properties, so the sender (an MPD output plugin) sends only audio. The
+/// daemon then sends the sender no [`Command`]s, and ignores its [`Properties`].
+/// Design: `docs/claude/mpd-design.md`, decision 14.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MpdControl {
+    /// Where MPD listens, in the `MPD_HOST` form: `host`, `host:port`,
+    /// `[v6]:port` or the path of a local socket (port 6600 if none).
+    pub address: String,
+    /// MPD's password, if it needs one.
+    #[serde(default)]
+    pub password: Option<String>,
+    /// The name of the sender's output in MPD (`outputname`): the daemon finds
+    /// its partition with MPD's `streams` command and follows `moveoutput`.
+    pub output: String,
+    /// The partition to control instead (`None`: the output's).
+    #[serde(default)]
+    pub partition: Option<String>,
+    /// Pause the partition after that many seconds of playing to nobody (no
+    /// listeners on the stream); `None` or 0: never. It never resumes by itself.
+    #[serde(default)]
+    pub unheard_pause_secs: Option<u32>,
 }
 
 /// The daemon acquired the stream.
@@ -706,8 +739,21 @@ mod tests {
         }));
         round_trip(Message::Acquire(Acquire {
             server: server.clone(),
-            stream,
+            stream: stream.clone(),
             listeners: true,
+            mpd: None,
+        }));
+        round_trip(Message::Acquire(Acquire {
+            server: server.clone(),
+            stream,
+            listeners: false,
+            mpd: Some(MpdControl {
+                address: "/run/mpd/socket".into(),
+                password: Some("secret".into()),
+                output: "Snapcast (rooms)".into(),
+                partition: None,
+                unheard_pause_secs: Some(5),
+            }),
         }));
         round_trip(Message::Acquired(Acquired {
             port: 1704,
@@ -770,11 +816,24 @@ mod tests {
             server,
             stream,
             listeners: true,
+            mpd: None,
         })
         .unwrap();
         json.as_object_mut().unwrap().remove("listeners");
+        json.as_object_mut().unwrap().remove("mpd");
         let acquire: Acquire = serde_json::from_value(json).unwrap();
         assert!(!acquire.listeners);
+        assert_eq!(acquire.mpd, None);
+    }
+
+    #[test]
+    fn an_mpd_output_names_only_the_address_and_its_output() {
+        // What the MPD output plugin sends at least (the C++ side).
+        let mpd: MpdControl =
+            serde_json::from_str(r#"{"address":"localhost:6600","output":"Snapcast"}"#).unwrap();
+        assert_eq!(mpd.password, None);
+        assert_eq!(mpd.partition, None);
+        assert_eq!(mpd.unheard_pause_secs, None);
     }
 
     #[test]

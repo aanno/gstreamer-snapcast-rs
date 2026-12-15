@@ -9,6 +9,7 @@ members = [
     "crates/gst-snapcast-session",
     "crates/dlna-relay",
     "crates/mpd-stream-player",
+    "crates/mpd-partition",
     "crates/mpd-follower",
 ]
 # snapcast-rs is a git submodule with its own Cargo workspace. We consume its

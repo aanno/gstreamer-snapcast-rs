@@ -123,6 +123,7 @@ impl Sender {
                 log_id: format!("test-{stream}"),
             },
             listeners,
+            mpd: None,
         }));
         let answer = sender.recv();
         (sender, answer)
