@@ -902,3 +902,102 @@ here, on its first outside use.
 2. Spec B in MPD: hook (a), self-client (b) or daemon bridge (c)?
 3. rmpd's partitions: do we contribute them even if MPD becomes the server?
 4. Phase 1 can start now, independent of 1–3. Go?
+
+---
+
+# Round 3, 2026-12-15: the server, Spec B, a verdict
+
+## Decided (the user)
+
+1. **Classic MPD for now.** The findings on rmpd stay recorded above ("rmpd's real
+   partitions (variant a), sized") for later.
+2. **rmpd only partitions first:** if we touch rmpd at all (unclear), we first build
+   real partitions, offer them upstream, and build our parts on top of them.
+3. **Spec B in MPD: a client of its own MPD** (option b), the cleanest of the three.
+   Spec B is needed with classic MPD too.
+4. Update these notes before phase 1.
+
+## Spec B: where the MPD client lives
+
+A correction first: the precedent is not in MPD. It is Snapcast's control script
+`meta_mpd.py` (`reference/snapcast/server/etc/plug-ins/`): the C++ snapserver starts
+it beside a stream, and it is an MPD client. It turns `Stream.Control` and
+`Stream.SetProperty` (`volume` included) into MPD commands, and MPD's `idle` into the
+stream's properties. MPD itself contains no such client (its `python/` directory holds
+build scripts).
+
+So option b is proven; the open choice is **who** is the client:
+
+| | b1. The C++ output plugin connects to its own MPD | b2. Our daemon is the client (meta_mpd.py's place) |
+|---|---|---|
+| How | The plugin opens a client connection to MPD's own socket, sends `partition <p>`, and turns the daemon's `Command` frames into commands; it reads `idle` for the properties | The output's `Acquire` names MPD's address and partition; the daemon runs an MPD client (Rust, `mpd_client`) for that stream: `Stream.Control`/`SetProperty` → MPD commands, `idle` → properties |
+| C++ in MPD | Output plus a protocol client, threads, reconnects | **Only audio and attributes**: no `Command`, no `Properties` frames |
+| Code shared | None with the follower | The MPD side of the follower (`mpd_client`, state reading) |
+| Precedent | None in MPD; unusual for an output to talk to its own server | Exactly `meta_mpd.py`'s architecture, inside our daemon instead of a script |
+| Costs | Knows MPD's socket and password from its config | A new optional `Acquire` field (`mpd: {address, partition, password}`), compatible; the daemon gets an MPD client |
+| Upstream | The Snapcast sender stays in the fork either way | Same; but less C++ to keep alive in a fork |
+
+**My recommendation: b2.** It is your choice (the client of its own MPD), placed where
+Snapcast itself puts it. The fork's C++ shrinks to a plain IPC audio sender, and the
+MPD knowledge lives in Rust, shared with the follower. The IPC's sender part then
+needs no `Command`/`Properties` from outside senders at first, which makes its
+first outside use (and the stability declaration) smaller.
+
+## Verdict: does this make MPD more versatile, and Snapcast more popular with MPD users?
+
+**Snapcast is already the multiroom answer for MPD.** Snapcast's own README calls
+MPD "one of the most generic ways to use Snapcast" and documents the `fifo` setup
+first; Volumio and RuneAudio are MPD-based. So the question is not "will MPD users
+discover Snapcast", but "will it get easier and do more".
+
+What the parts give, honestly:
+
+1. **Spec A (discovery) in upstream MPD: the most valuable part, and cheap.** It
+   turns today's workarounds (myMPD, O!MPD, MMC4W, mpd-remote-streamer: all on a
+   configured URL) into one protocol feature any client can use, with httpd and with
+   MPD's built-in snapcast output, without any software of ours. If it lands, MPD
+   gets more versatile in a real, small way: every client can offer "listen here".
+   Risk: acceptance upstream (a strict maintainer; framing matters, see the "play on
+   the server" note above). Even if refused, it costs little.
+2. **Clients as Snapcast rooms (`mpd-stream-player`, the follower, rmpc):** real value
+   for the people who want it ("this laptop plays along, in sync"), but a niche, and
+   it depends on client authors adopting it. The follower is the piece most likely to
+   be used on its own: it needs no client change.
+3. **Our Snapcast sender and daemon for MPD:** it replaces `fifo` plus
+   `meta_mpd.py` plus a separate snapserver with one output line, per partition, and
+   puts MPD next to DLNA and GStreamer sources in one Snapcast server with Snapweb.
+   That is our project's story more than the MPD community's: it needs our daemon,
+   which is new, Rust and unknown there, while the existing users run the C++
+   snapserver and the setup they have works. Expect few switchers; it is a showcase.
+
+**Verdict:** Yes for versatility, mostly through Spec A, which is small and upstream.
+Snapcast's popularity among MPD users would grow only a little: it is already the
+default, and what we remove is configuration pain, not a barrier. The biggest gain
+is for this project: MPD becomes one more source of the shared server, and the
+protocol work gives us credibility upstream. So: aim for Spec A upstream as the main
+goal, treat the client side as the user-facing demo, and the sender as our
+integration, without expecting the MPD community to adopt our daemon.
+
+## Plan, revised
+
+1. **Phase 1 (this repository, now):** the IPC changes (`params`, `params_json`
+   deprecated, the new `Properties` fields, `snapsink` tags, the outside sender's
+   rules) and `snapsrc`'s `uri` property with the old properties deprecated. If b2 is
+   chosen, the `Acquire` field for MPD control is designed here but built in phase 5.
+2. **Phase 2:** read MPD's contribution rules (AI included); a fork `aanno/MPD` (the
+   checkout is `MPD/` at the top level).
+3. **Phase 3:** Spec A in MPD: `GetAttributes` for httpd and snapcast, the read-only
+   guard, the attribute-changed notification, `streams`, `protocol.rst`.
+4. **Phase 4:** `mpd-stream-player` and the follower (`mpd_client`), tested against
+   phase 3 with httpd and MPD's built-in snapcast output (does `snapsrc` play from
+   it?).
+5. **Phase 5:** our Snapcast output in MPD (an IPC audio sender) and Spec B (b2: the
+   daemon as MPD client, sharing the follower's MPD code). The IPC's sender part is
+   declared stable here.
+6. **Phase 6:** rmpc's local playback; the RFC to MPD; DASH/HLS as later examples;
+   rmpd's partitions if we touch rmpd.
+
+## Questions for the next round
+
+1. Spec B: b1 or b2?
+2. Phase 1: go?
