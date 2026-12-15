@@ -4,10 +4,10 @@ Guidance for Claude Code (and other agents) working in this repository.
 
 ## What this is
 
-Snapcast multiroom audio made easy, for GStreamer apps and DLNA/UPnP AV (other
-protocols, e.g. MPD, can follow), built in Rust on the embeddable engines of the
+Snapcast multiroom audio made easy, for GStreamer apps, DLNA/UPnP AV and (a proof of
+concept) MPD, built in Rust on the embeddable engines of the
 `snapcast-rs` submodule. Readers and their entry points: `README.md` (overview),
-`README-gstreamer.md`, `README-dlna.md`, `README-protocols.md`. The crates:
+`README-gstreamer.md`, `README-dlna.md`, `README-mpd.md`, `README-protocols.md`. The crates:
 
 - `snapsink` (`crates/gst-plugin-snapsink`, `GstBaseSink`): PCM in, embedded Snapcast **server** stream out.
 - `snapsrc` (`crates/gst-plugin-snapsrc`, live `GstPushSrc`): embedded Snapcast **client** in, timestamped PCM out.

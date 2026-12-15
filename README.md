@@ -2,11 +2,10 @@
 
 Synchronized multiroom audio with [Snapcast](https://github.com/badaix/snapcast), easy
 and with little configuration: from GStreamer apps, and from DLNA/UPnP AV media
-servers, renderers and control points. Built on the Snapcast engines of
+servers, renderers and control points, and from MPD. Built on the Snapcast engines of
 [snapcast-rs](https://github.com/metaneutrons/snapcast-rs), in Rust; no separate
 `snapserver` or `snapclient` needed, and the C++ Snapcast, its clients and Snapweb
-work with it. Other protocols can be added from the same building blocks, the MPD
-protocol for example.
+work with it. Other protocols can be added from the same building blocks.
 
 ## Pick your way in
 
@@ -14,6 +13,7 @@ protocol for example.
 |---|---|
 | use GStreamer apps, or write one, and want them to play in several rooms | [README-gstreamer.md](README-gstreamer.md) |
 | use DLNA: a media server, renderers, a control point such as BubbleUPnP | [README-dlna.md](README-dlna.md) |
+| use MPD and want its music in several rooms | [README-mpd.md](README-mpd.md) |
 | want to bring Snapcast to another protocol, media server or app | [README-protocols.md](README-protocols.md) |
 
 ## Highlights
@@ -28,6 +28,9 @@ protocol for example.
 - **`dlna-relay`:** every DLNA renderer plays what one of them plays. Any renderer, no
   configuration beyond naming the master; renderers that come and go are found again.
   ([crates/dlna-relay](crates/dlna-relay/README.md))
+- **MPD in every room:** an MPD output feeds the shared server, Snapcast controllers
+  control MPD, and `mpd-follower` makes a machine a room that plays whenever MPD
+  plays. Needs our MPD fork for now. ([README-mpd.md](README-mpd.md))
 - **Media servers without GStreamer** (dms is Go) open sessions on a small, stable socket
   protocol. ([README-protocols.md](README-protocols.md))
 
@@ -40,7 +43,8 @@ protocol for example.
 | DLNA with Snapcast sessions | proof of concept with our dms and gmrender forks; two rooms in sync on real hardware; upstream pull requests open | [README-dlna.md](README-dlna.md) |
 | `dlna-relay` | a tool, installed and shipped; tested with gmrender as the master | [crates/dlna-relay](crates/dlna-relay/README.md) |
 | Multiroom conventions for GStreamer players | works (host test with two rooms, 2026-12-14): Pause, Play and Seek on the group, position, duration, shared controls, a moved room, the room's identity and its volume | [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md) |
-| MPD | tried by hand with our MPD branches: MPD publishes its streams (RFC to MPD drafted); `mpd-follower` and our rmpc fork (local playback) play them, Snapcast in sync or httpd; an MPD output feeds the shared server, and Snapcast controllers play, pause, seek, skip and set volume, shuffle and repeat in MPD | [crates/mpd-follower](crates/mpd-follower/README.md), [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md#mpd), [docs/claude/mpd-design.md](docs/claude/mpd-design.md) |
+| MPD | proof of concept, tried by hand with our MPD and rmpc forks: MPD publishes its streams (RFC to MPD drafted); `mpd-follower` and our rmpc fork (local playback) play them, Snapcast in sync or httpd; an MPD output feeds the shared server, and Snapcast controllers play, pause, seek, skip and set volume, shuffle and repeat in MPD | [README-mpd.md](README-mpd.md), [docs/claude/mpd-design.md](docs/claude/mpd-design.md) |
+| `mpd-follower` | a tool, installed and shipped; tried by hand with our MPD fork (Snapcast in sync, httpd) | [crates/mpd-follower](crates/mpd-follower/README.md) |
 | Android (sender) | planned, not built | [docs/architecture.md](docs/architecture.md) |
 
 Main limitations: S16LE/S32LE input only; no authentication on the control API;
@@ -75,7 +79,7 @@ Requirements, system-wide installs, paths and ports: [docs/install.md](docs/inst
 
 ## Documentation map
 
-- **Guides:** `README-gstreamer.md`, `README-dlna.md`, `README-protocols.md`.
+- **Guides:** `README-gstreamer.md`, `README-dlna.md`, `README-mpd.md`, `README-protocols.md`.
 - **Reference:** each crate's `README.md`; `gst-inspect-1.0 snapsink` / `snapsrc`.
 - **Using it:** [install](docs/install.md), [your own pipelines](docs/pipelines.md),
   [PipeWire desktops](docs/pipewire.md).

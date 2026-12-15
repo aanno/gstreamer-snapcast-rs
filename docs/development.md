@@ -19,10 +19,14 @@ Installing for use: [install.md](install.md).
 │   ├── gst-snapcast-session/  # a media file as a Snapcast session (dms's session feeder)
 │   ├── gst-plugin-snapsink/   # -> libgstsnapsink.so  (element: snapsink)
 │   ├── gst-plugin-snapsrc/    # -> libgstsnapsrc.so   (element: snapsrc)
-│   └── dlna-relay/            # standalone DLNA relay (no GStreamer, no Snapcast)
+│   ├── dlna-relay/            # standalone DLNA relay (no GStreamer, no Snapcast)
+│   ├── mpd-partition/         # a connection to one MPD partition (MIT OR Apache-2.0)
+│   ├── mpd-stream-player/     # plays the stream an MPD output publishes (MIT OR Apache-2.0)
+│   └── mpd-follower/          # a room that plays whenever an MPD partition plays
 ├── snapcast-rs/               # git submodule (fork of metaneutrons/snapcast-rs), own Cargo workspace
 ├── rupnp/                     # git submodule (fork of jakobhellermann/rupnp, UPnP), own Cargo workspace
 ├── dlna/                      # git submodules: the dms and gmrender-resurrect forks (DLNA)
+├── mpd/                       # git submodules: classic MPD, rmpd and rmpc forks, mpd_client
 ├── reference/                 # read-only submodules, not fetched by default: C++ snapcast, snapweb
 ├── docs/
 │   ├── architecture.md        # crates and their rules, threads, logging, interfaces
@@ -95,7 +99,7 @@ make test-endurance  # an hour on the snd-aloop card: dropouts, offsets, memory 
 make test-mdns     # mDNS discovery (needs multicast)
 make dlna-build    # the DLNA forks (dms, gmediarender) into target/dlna (DLNA tests)
 make doctor    # tools, elements, plugins and sound devices on this machine
-make check-installed  # the plugins GStreamer loads, the daemon, session tool and dlna-relay on PATH: older than the sources? (in doctor, dlna-build)
+make check-installed  # the plugins GStreamer loads, the daemon, session tool, dlna-relay and mpd-follower on PATH: older than the sources? (in doctor, dlna-build)
 make           # lists the targets (it builds nothing)
 ```
 

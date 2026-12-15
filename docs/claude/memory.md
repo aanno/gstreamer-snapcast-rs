@@ -531,7 +531,12 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
    `aanno/local-playback`, 2 commits, not pushed; feature `local_playback`), on
    `mpd-stream-player`, which now turns `snapsrc`'s session control off (joining a
    paused partition resumed it). Tried by hand (`docs/claude/mpd-design.md`, "rmpc's
-   local playback: built"). Open: phase 5's choices (open point 5), the missing
+   local playback: built"); the key `H` switches it, the header shows it (third fork
+   commit). `make install` and `make dist` ship `mpd-follower`; the guide
+   `README-mpd.md`; nightly rustfmt in the Dockerfile (for rmpc only). The RFC to MPD
+   is unlikely to be accepted soon (the user, 2026-12-15: one overwhelmed
+   maintainer), so stock-MPD paths matter more (open point 0 in `mpd-design.md`).
+   Next: the user tests MPD in the coming days. Open: phase 5's choices (open point 5), the missing
    pieces in `docs/upstream/mpd-stream.md`; the `mpd/MPD` and `mpd/rmpc` pointers
    are the user's to commit.
 6. **Not scheduled:** the wander experiment (Open items); finishing `snapsink` (L6,

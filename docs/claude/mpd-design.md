@@ -268,7 +268,14 @@ How it is built, my choices (open to change):
 - **`mpd-stream-player` is a path dependency** into this repo (rmpc's workspace
   `Cargo.toml`). Upstream would need it published on crates.io.
 - **The config is read at the start only;** rmpc's config hot reload doesn't restart
-  local playback. No key to switch it on and off yet.
+  local playback.
+- **The key `H`** (action `ToggleLocalPlayback`; `L` is the queue's SelectAlbum)
+  switches it on and off (built 2026-12-15, third fork commit). With the feature built
+  in it is always available: without a `local_playback` section it starts off with
+  the defaults; `enabled` sets the state at the start. The default header shows it
+  as `H` in the `[zxcvH]` box (status property `LocalPlayback`), the `States` widget
+  as "Local". Tried by hand: off at the start, `H` joins, `H` again leaves, the
+  header's `H` turns bold yellow.
 
 Tried by hand (2026-12-15, the fork's MPD with the `snapcast_daemon` output, rmpc in
 a pseudo-terminal, sink `fakesink sync=true`): rmpc joins the stream as the room
@@ -475,6 +482,14 @@ with the Snapcast output and httpd attributes → `mpd-stream-player` and the fo
 rmpc's local playback → the MPD patch and RFC.
 
 ## Open points
+
+0. **The RFC to MPD is unlikely to be accepted soon** (the user, 2026-12-15): MPD is
+   widely used but maintained by one person, who is overwhelmed by AI-generated
+   submissions. So the forks stay the way to run this for now, and anything that
+   works with stock MPD is worth more than before: e.g. stream discovery without
+   Spec A (the daemon's mDNS announcement, or MPD's client-to-client channels,
+   Option D in `docs/gstreamer-plugins/mpd-snapcast.md`), or audio from a stock MPD
+   output (`fifo`/`pipe`) into the daemon, with the bridge as today. To discuss.
 
 1. **rmpd variant a or b:** ask rmpd's maintainer about per-partition players (the
    user writes the issue).
