@@ -766,3 +766,139 @@ idle event.
 **What should the follower follow?** I'm proposing it follows **the partition's state**, so it plays whenever anyone plays, not only when our PoC client does. Following only our client would need a marker of who started playback, which MPD doesn't have, and that would bring back something like a claim. Is following the partition state what you mean?
 
 
+
+---
+
+# Review 2026-12-15: decisions, findings, plan
+
+The condensed design is `docs/claude/mpd-design.md` (decisions 1–13 there). This section
+records the second round of the discussion and the plan. Nothing is implemented yet.
+
+## Decided in this round (the user)
+
+1. **IPC fixes: yes.** `Command` gets `params` (a JSON value); `params_json` is
+   deprecated (still sent, removed with the next version bump). `Properties` gets the
+   new optional fields, including `album_artist` and `track_number` (filled by
+   `snapsink` from GStreamer tags). The sender part is declared stable **only on its
+   first outside use**.
+2. **`snapsrc` gets a `uri` property**, and the properties it replaces (`host`, `port`,
+   `stream`, `control-port`) are deprecated: they keep working, marked with GLib's
+   `DEPRECATED` flag and in the README, and are removed later.
+3. **DASH: a misfit for now**, kept as a later example for Spec A. dash-mpd-rs parses,
+   generates and downloads DASH manifests; it has no packager and no server, and can't
+   play live manifests. A DASH output would need a segmenter (GStreamer's `dashsink`)
+   and an HTTP server; playback works with `dashdemux2`. Latency 2–6 s, no sync
+   between rooms. Value as an example: `stream_mime: application/dash+xml` shows Spec A
+   doesn't care about the transport. (Beware: in DASH, "MPD" is the manifest.)
+4. **The follower uses `mpd_client`** (MIT OR Apache-2.0, tokio; reference checkout
+   `mpd/mpd_client`), not the `mpd` crate (its `Output` has no attributes, and it has
+   no raw commands and no `partition`). `mpd_client` has `raw_command`, so `partition`,
+   `streams` and `outputs` with attributes work; subsystem changes come as connection
+   events. To check: does its idle follow a `partition` switch on the same connection?
+
+## Findings
+
+**Classic MPD** (reference checkout `MPD/`, GPL-2.0-or-later):
+
+- **Spec A is small there.** Every output plugin can already override
+  `AudioOutput::GetAttributes()` and `SetAttribute()` (`src/output/Interface.hxx`; ALSA
+  does it for `dop` and `allowed_formats`). httpd and snapcast would return
+  `stream_uri`/`stream_mime`, and `SetAttribute` refuses `stream_*`. New: a way for a
+  plugin to say "my attributes changed" (`idle output`), and the `streams` command.
+- **MPD already has a `snapcast` output** (since 0.23, `src/output/plugins/snapcast/`,
+  about 1100 lines): a minimal Snapcast server inside MPD, one per output and port,
+  with the stream protocol only (WAV, `bufferMs` 1000 fixed, tags as `StreamTags`,
+  Zeroconf). No JSON-RPC, so no Snapweb, no groups, no choice of stream, no control.
+  Not what we want as our path (the user: "nothing near to what we want"), but it
+  matters twice: it is a **second upstream vehicle for Spec A** besides httpd
+  (`stream_uri: snapcast-tcp://:1704/`, `stream_mime: audio/x-snapcast-tcp`, no stream
+  name, no control), and the RFC's reviewers will know it, so the RFC must say what
+  our daemon adds (one server for all sources, Snapweb and groups, control flowing
+  back). To test: does `snapsrc` play from MPD's built-in server?
+- **Real partitions** exist (each with its own queue, player and outputs), so
+  "partition = stream" needs no refactor.
+- MPD uses `nlohmann_json` already (the snapcast plugin), so an IPC sender in C++ has
+  its JSON library.
+- **Spec B is the hard part in MPD:** output plugins only see `AudioOutputClient`
+  (`ChunksConsumed`, `ApplyEnabled`); they never control the player, by design. A
+  `Command` from the daemon must reach the partition's `PlayerControl` and playlist.
+  Options: (a) a new hook from the output to its partition (an upstream design
+  question); (b) the output connects to its own MPD as a client (like `meta_mpd.py`);
+  (c) the daemon runs a small bridge that turns `Command` frames into MPD commands.
+  To discuss.
+- Contribution rules (and any rules on AI) still to read before contributing.
+
+**rmpd's real partitions (variant a), sized:**
+
+- The state is built for it: `AppState` is a `Clone` of `Arc`s, each connection owns
+  its clone and knows its partition. A per-partition bundle (queue, status, engine,
+  `atomic_state`, `stream_title`, `playback_error_count`, `stop_on_error`) swapped
+  into the connection's clone on `partition` leaves the command handlers (about 300
+  uses of `state.queue`/`status`/`engine`) untouched.
+- `PlaybackEngine::set_outputs` exists, and outputs carry their partition: one engine
+  per partition; `moveoutput` updates two engines.
+- The work: about 12 files. The event bus gets a partition tag (the engine emits 40
+  events; the library's scanner and watcher stay global; `idle` filters player,
+  playlist, options and mixer events by partition); `QueuePlaybackManager` per
+  partition; `PlayerStatus.updating_db` (21 uses) moves to a global place;
+  `newpartition`/`delpartition` create and stop a bundle; the state file, MPRIS and
+  history stay on `default`. Existing tests to keep green and extend:
+  `rmpd-protocol/tests/partition_commands.rs`, `conformance/partition_conformance.rs`.
+- Estimate: a medium PR, roughly 600–1200 changed lines with tests. Upstream: the gap
+  is documented in rmpd's own code; ask the maintainer first.
+
+**"Play on the server" (MPD) versus "play on the client" (Subsonic).** I found no
+proposal to MPD for client playback that was rejected, and no discovery of the httpd
+stream in MPD's tracker. What exists are workarounds around a configured URL: myMPD's
+local playback (the browser plays the httpd stream; its maintainer points to a
+satellite setup or the snapcast output), O!MPD and MMC4W adding httpd playback,
+mpd-remote-streamer ("you must know the IP address"). My reading of the difference:
+MPD (2003) began as a headless jukebox on the box with the speakers; the daemon *is*
+the player and clients are remote controls, like a hi-fi and its remote. Subsonic
+(2005, a Java web app) began as "my collection from anywhere"; the server is a
+library and the browser or phone is the player; its jukebox mode is the afterthought,
+just as httpd is MPD's. **For the RFC:** we don't change MPD's model. The queue and
+the state stay on the server; the client becomes *one more speaker of the server*
+(a Snapcast room, or an httpd listener). Framed that way it isn't "Subsonic inside
+MPD", which is the proposal most likely to be refused. What's missing, and what the
+workarounds show, is only discovery.
+
+## Plan (for discussion; nothing starts before we agree)
+
+**Phase 1, this repository (independent of the MPD question):**
+
+1. IPC: `Command.params` (and `params_json` deprecated), the new `Properties` fields
+   through the engine into the stream's Snapcast properties, `snapsink` filling
+   `album_artist`/`track_number` from tags, the outside sender's rules and the daemon
+   start rule in `docs/shared-server.md`. Tests: round trips, old frames without the
+   new fields, a daemon test with `params`. Version stays 2.
+2. `snapsrc`: the `uri` property; `host`, `port`, `stream`, `control-port` deprecated
+   (flag, README); our scripts, tests and docs moved to `uri` (about 12 places).
+3. `make check`, then one commit each.
+
+**Phase 2, decide the server** (discussion): classic MPD, rmpd with real partitions,
+or both (MPD for Spec A upstream, rmpd for the Snapcast output). My lean: MPD for
+Spec A and httpd, since that is the upstream target anyway; the Snapcast sender
+waits for the Spec B decision.
+
+**Phase 3, Spec A in MPD** (fork): `GetAttributes` for httpd and snapcast, the
+read-only guard, the attribute-changed notification, `streams`, `protocol.rst`. This
+is the RFC's proof, usable with stock clients.
+
+**Phase 4, the client side:** `mpd-stream-player` (MIT OR Apache-2.0, gstreamer-rs
+only) and the follower on `mpd_client`; tested against phase 3 (httpd and MPD's
+built-in snapcast output) before any sender of ours exists.
+
+**Phase 5, our Snapcast sender:** in MPD (C++, an IPC sender; Spec B per the chosen
+option) or in rmpd (Rust, variant a or b). The IPC's sender part is declared stable
+here, on its first outside use.
+
+**Phase 6:** rmpc's local playback; the MPD RFC (discussion issue); later examples
+(DASH/HLS).
+
+## Questions for the next round
+
+1. Server: MPD, rmpd, or both?
+2. Spec B in MPD: hook (a), self-client (b) or daemon bridge (c)?
+3. rmpd's partitions: do we contribute them even if MPD becomes the server?
+4. Phase 1 can start now, independent of 1–3. Go?
