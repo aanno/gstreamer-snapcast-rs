@@ -131,8 +131,9 @@ Run `make check` before declaring work done.
 
 ## MPD submodules (design stage, `docs/claude/mpd-design.md`)
 
-- `mpd/rmpd` (fork `aanno/rmpd` of M0Rf30/rmpd, MIT OR Apache-2.0) and `mpd/rmpc`
-  (fork `aanno/rmpc` of mierak/rmpc, BSD-3-Clause). The same workflow as the DLNA
+- `mpd/MPD` (classic MPD, GPL-2.0-or-later; the server for now), `mpd/rmpd` (fork
+  `aanno/rmpd` of M0Rf30/rmpd, MIT OR Apache-2.0), `mpd/rmpc` (fork `aanno/rmpc` of
+  mierak/rmpc, BSD-3-Clause), `mpd/mpd_client` (reference for the follower). The same workflow as the DLNA
   submodules; not part of `make check`.
 - **rmpc has rules for AI** (`mpd/rmpc/AGENTS.md`, `CONTRIBUTING.md`): `(AI-assisted)`
   in every commit message; never create issues or PRs.

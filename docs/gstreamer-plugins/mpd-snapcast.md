@@ -798,7 +798,7 @@ records the second round of the discussion and the plan. Nothing is implemented 
 
 ## Findings
 
-**Classic MPD** (reference checkout `MPD/`, GPL-2.0-or-later):
+**Classic MPD** (reference checkout `mpd/MPD/`, GPL-2.0-or-later):
 
 - **Spec A is small there.** Every output plugin can already override
   `AudioOutput::GetAttributes()` and `SetAttribute()` (`src/output/Interface.hxx`; ALSA
@@ -985,7 +985,7 @@ integration, without expecting the MPD community to adopt our daemon.
    rules) and `snapsrc`'s `uri` property with the old properties deprecated. If b2 is
    chosen, the `Acquire` field for MPD control is designed here but built in phase 5.
 2. **Phase 2:** read MPD's contribution rules (AI included); a fork `aanno/MPD` (the
-   checkout is `MPD/` at the top level).
+   checkout is `mpd/MPD/`).
 3. **Phase 3:** Spec A in MPD: `GetAttributes` for httpd and snapcast, the read-only
    guard, the attribute-changed notification, `streams`, `protocol.rst`.
 4. **Phase 4:** `mpd-stream-player` and the follower (`mpd_client`), tested against

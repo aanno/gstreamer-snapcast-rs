@@ -9,7 +9,7 @@ daemon, the DLNA PoC, PipeWire, the session helper, Snapweb for DLNA) and
 limitations, all measurements), both frozen; the evaluation in
 [../evaluation.md](../evaluation.md).
 
-Last updated: 2026-12-15 (MPD: the design reviewed: no linking, the IPC as every sender's channel, a follower, rmpd's partitions checked; before: MPD: design note `docs/claude/mpd-design.md`, rmpd and rmpc forks in `mpd/`; before: host test 31 run 5 passed with dms from `aanno/snapcast-on-representation`; the old position right after a seek is the pipeline's, not a report; before: dms: the branch `aanno/snapcast-on-representation`, the Snapcast representation on top of PR #205, built; `-snapcastFeeder` gone; dms's and gmrender's `aanno/fixes` frozen; before: B: step 5, the volume, built; before: step 4, the redirect, built; package installs need the user's OK (CLAUDE.md); before: step 3, Pause and Play on the group, built; before: step 2, Seek, built; before: B started: step 1 in `snapsrc`, position and duration through the segment, the `renderer-identity` context; the gmrender branch `aanno/snapcast-on-representation` for B's general side; before: the documentation reorganised by readers: overview README, guides, crate READMEs; this repo on `main`; before: B's Pause detection, default and redirect decided, still planning; before: gmrender PR A, representations, posted as draft PR #303, the submodule back on `aanno/fixes`; B's design note: GStreamer conventions for multiroom sources; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
+Last updated: 2026-12-15 (MPD phase 1: IPC `Command.params`, more stream properties, the sender's draft contract; `snapsrc`'s `uri` property, the four old ones deprecated; classic MPD as the server, Spec B by our daemon as MPD client; before: MPD: the design reviewed: no linking, the IPC as every sender's channel, a follower, rmpd's partitions checked; before: MPD: design note `docs/claude/mpd-design.md`, rmpd and rmpc forks in `mpd/`; before: host test 31 run 5 passed with dms from `aanno/snapcast-on-representation`; the old position right after a seek is the pipeline's, not a report; before: dms: the branch `aanno/snapcast-on-representation`, the Snapcast representation on top of PR #205, built; `-snapcastFeeder` gone; dms's and gmrender's `aanno/fixes` frozen; before: B: step 5, the volume, built; before: step 4, the redirect, built; package installs need the user's OK (CLAUDE.md); before: step 3, Pause and Play on the group, built; before: step 2, Seek, built; before: B started: step 1 in `snapsrc`, position and duration through the segment, the `renderer-identity` context; the gmrender branch `aanno/snapcast-on-representation` for B's general side; before: the documentation reorganised by readers: overview README, guides, crate READMEs; this repo on `main`; before: B's Pause detection, default and redirect decided, still planning; before: gmrender PR A, representations, posted as draft PR #303, the submodule back on `aanno/fixes`; B's design note: GStreamer conventions for multiroom sources; before: step 4 decided: dlna-relay is the way, a tool now; the gmrender relay frozen; dlna-relay.md split, history archived; rupnp #20 and gmrender #302 recorded; next: gmrender's Snapcast support for upstream like dms's representations; before: host test 30 part B run 2: B1–B7 passed; before: part B run 1, a restart after an own Stop now rejoins; before: host test 30 run 2: with `--all` search every 5 s; before: host test 30 spec; sessions and relays explained in the protocol doc; before: dlna-relay with Snapcast sessions built; gmrender PlayMedium fix prepared for upstream; before: sessions tested, Seek loop; before: rediscovery built; before: rediscovery decided, why a master documented; before: dlna-relay step 3 built, rediscovery left; before: host test 29 of dlna-relay done; before: dlna-relay steps 1 and 2 built; before: test merge of the relay and the Snapcast PoC on the gmrender
 branch `aanno/fixes-and-relay`).
 
 ## Resume here (2026-12-04)
@@ -496,15 +496,16 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      own PipeWire node) only if C's delay matters. First step: try A, and C's PipeWire
      side against the C++ snapserver.
    - MPRIS for gmrender: an idea, not planned.
-5. **MPD** (`docs/claude/mpd-design.md`, design only, reviewed with the user
-   2026-12-15). The forks of rmpd and rmpc are submodules in `mpd/`; the PoC on them
-   is not fixed. Decided: `stream_*` attributes plus `streams` upstream with MPD's
-   httpd output as the vehicle; relative `stream_uri`; a follower program; no linking
-   of our GPL code (rmpd speaks the daemon's IPC, clients load `snapsrc` as a
-   plugin; `mpd-stream-player` MIT OR Apache-2.0); volume through the software mixer
-   and `Stream.SetProperty`; `snapsrc` gets a `uri` property. Next: the IPC fixes
-   before declaring the sender part stable (the note's section "The IPC"); ask rmpd's
-   maintainer about real partitions (variant a, the user).
+5. **MPD** (`docs/claude/mpd-design.md`; the phased plan in
+   `docs/gstreamer-plugins/mpd-snapcast.md`, "Round 3"). Classic MPD (`mpd/MPD`) is
+   the server for now; Spec A (`stream_*` attributes, `streams`) goes upstream with
+   httpd and MPD's own snapcast output; Spec B: our daemon is the MPD client (b2);
+   the follower on `mpd_client`; no linking of our GPL code into others' projects.
+   **Phase 1 built (2026-12-15):** the IPC's `Command.params` (`params_json`
+   deprecated), the new `Properties` fields, the sender's draft contract in
+   `docs/shared-server.md` (stable on first outside use); `snapsrc`'s `uri` property,
+   with `host`, `port`, `stream`, `control-port` deprecated. Next: phase 2, MPD's
+   contribution rules and a fork.
 6. **Not scheduled:** the wander experiment (Open items); finishing `snapsink` (L6,
    Android build and CI); infrastructure (CI, packaging: distribution packages would
    help the upstream PRs); L11 if a WebSocket audio client must work; a longer F1

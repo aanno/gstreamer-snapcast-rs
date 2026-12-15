@@ -1,11 +1,14 @@
 # MPD and Snapcast: design (draft)
 
-Status 2026-12-15: **design, no code.** This is a condensed version of the design
-conversation in `docs/gstreamer-plugins/mpd-snapcast.md` (the user's raw notes, with
-decisions revised along the way) and of the review on 2026-12-15. Where the two
+Status 2026-12-15: **design; phase 1 built** (the IPC changes and `snapsrc`'s `uri`).
+This is a condensed version of the design conversation in
+`docs/gstreamer-plugins/mpd-snapcast.md` (the user's raw notes, with decisions revised
+along the way; its sections "Review 2026-12-15" and "Round 3" hold the findings, the
+verdict and the phased plan). Where the two
 disagree, this file wins. It records the decisions and the open points.
-The forks are submodules: `mpd/rmpd` (fork `aanno/rmpd` of M0Rf30/rmpd, branch
-`main`) and `mpd/rmpc` (fork `aanno/rmpc` of mierak/rmpc, branch `master`).
+The submodules: `mpd/MPD` (classic MPD), `mpd/rmpd` (fork `aanno/rmpd` of
+M0Rf30/rmpd, branch `main`), `mpd/rmpc` (fork `aanno/rmpc` of mierak/rmpc, branch
+`master`), `mpd/mpd_client` (reference).
 
 ## Goal
 
@@ -38,18 +41,21 @@ and Snapweb manage them), just as they stay outside DLNA.
 
 | # | Decision | Date, by | Why |
 |---|---|---|---|
-| 1 | **rmpd and rmpc for the PoC, not fixed.** Alternatives: see below | 2026-12-14/15, the user | Rust; the licences no longer matter (decision 9) |
+| 1 | **Classic MPD is the server for now** (replaces "rmpd and rmpc for the PoC"); rmpc stays the client. If we touch rmpd at all, real partitions come first and go upstream, and our parts build on them | 2026-12-15, the user | MPD has real partitions and is the upstream target of Spec A anyway |
 | 2 | **Discovery through output attributes, not new player semantics.** Reserved, read-only `stream_*` attributes in `outputs` (MPD 0.21's attribute map), plus a read-only `streams` command across partitions | 2026-12-15, the user (more configuration is fine) | The smallest upstream change; existing clients ignore unknown attributes |
 | 3 | **No claim command** (`streamclaim` dropped) | 2026-12-15, agreed | Presence: the daemon counts listeners. Existence: the stream is acquired before its URI is published. Playing to nobody: unheard detection pauses the partition. Followers follow the partition's state |
-| 4 | **The player joins the stream itself** (`snapsrc` calls `Group.SetStream`); MPD never touches room state | given | Built (`snapsrc`'s `stream` property, convention 1) |
+| 4 | **The player joins the stream itself** (`snapsrc` calls `Group.SetStream`); MPD never touches room state | given | Built (the stream in `snapsrc`'s URI, convention 1) |
 | 5 | **URI and MIME as for DLNA:** `snapcast-tcp://host:1704/<stream>?control=1705`, `audio/x-snapcast-tcp` | given | `docs/dlna-snapcast-protocol.md` |
 | 6 | **Stream name `mpd-{partition}`**, fixed for the PoC | 2026-12-15, the user | Avoids a clash with `default` (the session helper's default stream, which would get `StreamTaken`) |
 | 7 | **httpd is the vehicle upstream: MPD's httpd output publishes `stream_uri`/`stream_mime` too.** Important, don't forget it | 2026-12-15, the user | Discovery helps every MPD user, with or without Snapcast. The Snapcast output itself never goes upstream to MPD |
 | 8 | **The follower comes**, as a small standalone program that follows the partition's state (whoever pressed play). It works without Snapcast (httpd) | 2026-12-15, the user | With httpd a follower is the only way to get "this room plays when MPD plays" without a UI. Following the state needs no claim |
 | 9 | **No linking of our GPL code into rmpd or rmpc.** rmpd's Snapcast output speaks the daemon's IPC in its own code; the clients use gstreamer-rs and load `snapsrc` as an installed plugin. Contributions follow each upstream's licence | 2026-12-15, the user | Everything can go upstream; the daemon is a separate program |
-| 10 | **The daemon's IPC is the command channel for every sender** (rmpd now, a C++ MPD output later): `Acquire`, `Pcm`, `Properties`, `Command`, `Listeners`. The sender part is declared stable together with the first rmpd sender, after the fixes in "The IPC" below | 2026-12-15, agreed | One Spec B for all senders; outside senders need a contract |
+| 10 | **The daemon's IPC is the command channel for every sender** (GStreamer apps, rmpd if it comes; for MPD's output see 14): `Acquire`, `Pcm`, `Properties`, `Command`, `Listeners`. The sender part is declared stable on its first outside use (the MPD output) | 2026-12-15, the user | One Spec B for all senders; outside senders need a contract |
 | 11 | **Volume is mapped:** rmpd's software mixer is the stream's volume (a master volume for all rooms on it); reported as the `volume`/`mute` properties, set through `Stream.SetProperty` once snapcast-rs passes that on | 2026-12-15, agreed | Snapcast's stream API has it, `meta_mpd.py` does it; room volumes stay with Snapcast |
-| 12 | **`snapsrc` gets a `uri` property** (a setter for its URI handler) | 2026-12-15, agreed | `gst-launch` lines and generic code; `playbin` already works through the URI handler |
+| 12 | **`snapsrc` gets a `uri` property** (a setter for its URI handler); `host`, `port`, `stream`, `control-port` deprecated. Built 2026-12-15 | 2026-12-15, the user | `gst-launch` lines and generic code; `playbin` already works through the URI handler |
+| 14 | **Spec B with MPD: our daemon is the MPD client** (b2, `meta_mpd.py`'s place): the output's `Acquire` names MPD's address and partition, the daemon turns `Stream.Control`/`SetProperty` into MPD commands and MPD's `idle` into properties. The output in MPD sends only audio and attributes | 2026-12-15, the user | The least C++ in a fork; the MPD side shared with the follower |
+| 15 | **The follower uses `mpd_client`**, not the `mpd` crate | 2026-12-15, the user | `raw_command` (`partition`, `streams`, attributes); the `mpd` crate's `Output` has no attributes |
+| 16 | **DASH (dash-mpd-rs) is a misfit for now**, kept as a later example for Spec A | 2026-12-15, the user | No packager, no server, no live playback in that library |
 | 13 | **`mpd-stream-player` (our library: the play rule, the pipelines) is MIT OR Apache-2.0** and depends only on gstreamer-rs | 2026-12-15, agreed | rmpc and the follower can link it under their licences. A new licence in this repository; all other crates stay GPL-3.0-only |
 
 ## Spec A: the protocol extension (for upstream)
@@ -135,26 +141,22 @@ already maps these (copy it).
   listeners while playing, the partition is paused. It never resumes by itself (the
   session helper's rule).
 
-## The IPC: what changes before it is declared stable
+## The IPC: the changes before it is declared stable (built 2026-12-15)
 
-The sender part of the daemon's IPC (`docs/shared-server.md`, the engine's `ipc`
-module) is used only by `snapsink` today. The wire types are already separate from
-the engine's types, and the version rules exist. To be fixed first, because after the
-declaration each costs a version bump:
+The sender part of the daemon's IPC is drafted as a contract in
+`docs/shared-server.md` ("The sender's part: a draft contract"); it becomes stable on
+its first outside use. Built (version stays 2):
 
-1. **`Command.params_json`** is JSON text inside JSON, awkward for C++ and Go. Add
-   `params` as a real JSON value; `params_json` stays for older sinks (both sent),
-   so the version stays 2 and dms isn't affected.
-2. **`Properties` is too thin for MPD.** Add `loop_status`, `shuffle`, `volume`,
-   `mute`, `art_url`, `album_artist`, `track_number` as optional fields
-   (compatible), and carry them into the stream's Snapcast properties.
-3. **Write down the rules an outside sender can't guess:** timestamps are
-   `CLOCK_MONOTONIC` µs on the same host; PCM is interleaved little-endian in the
-   format given at `Acquire`; the sender paces itself (about 200 ms ahead at most);
-   `Listeners` only comes if `Acquire` asked for it.
-4. **Who starts the daemon.** Today `snapsink` starts it (engine `shared.rs`). An
-   outside sender needs a documented rule: start `gst-snapcast-daemon` itself (found
-   on `PATH`), or rely on a user service.
+1. **`Command.params`** as a JSON value; `params_json` (JSON text) is deprecated but
+   still sent for older sinks, so dms and old installs aren't affected.
+2. **`Properties`** gained `loop_status`, `shuffle`, `volume`, `mute`, `art_url`,
+   `album_artist`, `track_number` (optional), carried into the stream's Snapcast
+   properties; `snapsink` fills album artist and track number from tags.
+3. **The rules an outside sender can't guess** (clock, PCM layout, pacing,
+   `Listeners`) and **who starts the daemon** are written down.
+
+With decision 14, the MPD output needs only `Hello`, `Acquire`, `Pcm` (plus a new
+optional `Acquire` field naming MPD's address and partition, designed in phase 5).
 
 `Stream.SetProperty` (Spec B, volume) also needs the snapcast-rs change before the
 daemon can forward it as a `Command`.
