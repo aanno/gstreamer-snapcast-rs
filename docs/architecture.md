@@ -112,13 +112,14 @@ integrators**: one element instead of a FIFO and a daemon.
 |---|---|---|
 | `crates/gst-snapcast-engine` | **no** | Glue around snapcast-rs: the shared tokio runtime, one embedded server per port (`server`), the control API (`control`), streams in the shared server daemon instead (`shared`: `server::Mode`, the IPC protocol `ipc`), embedded clients with play-out times (`client`), mDNS, client instance numbers |
 | `crates/gst-snapcast-common` | yes | Code both plugins need on the GStreamer side; so far the logging bridge |
-| `crates/gst-snapcast-daemon` | **no** | The shared server daemon (`docs/shared-server.md`): a binary around the engine, one stream acquisition per connection on a Unix socket; the protocol is the engine's `ipc` module (feature `shared`). It also starts and supervises session helpers for media servers (`sessions`, `OpenSession`; the helpers bring GStreamer in their own processes) |
+| `crates/gst-snapcast-daemon` | **no** | The shared server daemon (`docs/shared-server.md`): a binary around the engine, one stream acquisition per connection on a Unix socket; the protocol is the engine's `ipc` module (feature `shared`). It also starts and supervises session helpers for media servers (`sessions`, `OpenSession`; the helpers bring GStreamer in their own processes), and for an MPD output's stream it is the MPD client of its partition (`mpd`, `Acquire.mpd`; on `mpd-partition`) |
 | `crates/gst-snapcast-session` | yes | A media file as a Snapcast session in the shared server, obeying `Stream.Control`: a binary with `snapsink` built in (statically registered, mode `shared`), dms's session feeder; a versioned line protocol on stdout (`docs/session-sender.md`) |
 | `crates/gst-plugin-snapsink` | yes | `snapsink` (`GstBaseSink`): PCM in, Snapcast stream out (`libgstsnapsink.so`) |
 | `crates/gst-plugin-snapsrc` | yes | `snapsrc` (live `GstPushSrc`): Snapcast in, timestamped PCM out (`libgstsnapsrc.so`) |
 | `crates/dlna-relay` | **no** | The standalone DLNA relay (`docs/dlna-relay.md`): a UPnP control point that watches a master renderer, deduces its commands (`dlna-relay observe`) and gives them to followers (`dlna-relay run`). It has no Snapcast and does not use the engine. It is built on the `rupnp` fork |
 | `crates/mpd-stream-player` | yes | **MIT OR Apache-2.0.** Plays the stream an MPD output publishes (`stream_uri`), following the partition's state: the play rule, the choice of stream, the `<MPD>` placeholder, a `playbin` per endpoint (`docs/claude/mpd-design.md`, "The client side"). gstreamer-rs only, no MPD library |
-| `crates/mpd-follower` | yes | **MIT OR Apache-2.0.** A room that plays whenever an MPD partition plays: `mpd_client` (MPD's `idle`) plus `mpd-stream-player` |
+| `crates/mpd-follower` | yes | **MIT OR Apache-2.0.** A room that plays whenever an MPD partition plays: `mpd-partition` (MPD's `idle`) plus `mpd-stream-player` |
+| `crates/mpd-partition` | **no** | **MIT OR Apache-2.0.** A connection to one MPD partition on `mpd_client`: the address, joining or waiting for a partition, the published streams, a backoff. Shared by `mpd-follower` and the daemon's MPD bridge |
 | `snapcast-rs/` (submodule) | no | `snapcast-server`, `snapcast-client`, `snapcast-proto`; our fork, changes go upstream |
 | `rupnp/` (submodule) | no | The UPnP library (fork `aanno/rupnp`, branch `aanno/fixes`, its own workspace, excluded from ours); fixes go upstream |
 
@@ -161,6 +162,11 @@ no system C libraries beyond what GStreamer for Android provides. The receiver
 (`snapsrc`, `client`) is desktop-only. On Android the plugins are linked statically into
 the app; see [Static linking](#static-linking-rust-applications).
 
+**The MIT OR Apache-2.0 crates** (`mpd-stream-player`, `mpd-follower`,
+`mpd-partition`) never depend on our GPL crates, so MPD tools under other licences
+can use them (`docs/claude/mpd-design.md`, decisions 9 and 13). The other direction is
+fine: the GPL daemon uses `mpd-partition`.
+
 Other rules (see also CLAUDE.md):
 
 - One embedded `SnapServer` per port, owned by the engine (`server::acquire_stream`).
@@ -180,6 +186,7 @@ Other rules (see also CLAUDE.md):
 | mdns-sd daemon | `mdns-sd` | announcement (snapsink) and discovery (snapsrc) |
 | one per connection (daemon only) | `gst-snapcast-daemon` | reads a sender's frames and feeds its stream (`send_pcm` blocks: backpressure) |
 | one writer per connection (daemon only) | `gst-snapcast-daemon` | sends `Command`s and `Listeners` to the sender (they arrive on the engine runtime, through an `mpsc` channel) |
+| a task per MPD output's stream (daemon only, on the engine runtime) | `gst-snapcast-daemon` `mpd` | the MPD bridge: MPD's `idle`, the stream's commands and listener counts (unbounded channel from the stream's handlers); stopped and awaited before the stream is released |
 | one reader per shared stream (snapsink, shared mode) | `gst-snapcast-engine` `shared` | hands the daemon's `Command`s and `Listeners` to the stream's handlers |
 | three per session helper (daemon only) | `gst-snapcast-daemon` `sessions` | read the helper's protocol lines and its stderr, and wait for its end (polling `try_wait`, so that a helper with another protocol can be killed) |
 

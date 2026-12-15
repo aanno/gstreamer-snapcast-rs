@@ -1,8 +1,9 @@
 # MPD and Snapcast: design (draft)
 
-Status 2026-12-15: **phases 1–4 built**: the IPC changes and `snapsrc`'s `uri`;
+Status 2026-12-15: **phases 1–5 built**: the IPC changes and `snapsrc`'s `uri`;
 Spec A in the MPD fork (the RFC `docs/upstream/mpd-stream.md`); `mpd-stream-player` and
-`mpd-follower` (the client side, below).
+`mpd-follower` (the client side, below); MPD's `snapcast_daemon` output and Spec B by
+the daemon ("Spec B with classic MPD: built", below).
 This is a condensed version of the design conversation in
 `docs/gstreamer-plugins/mpd-snapcast.md` (the user's raw notes, with decisions revised
 along the way; its sections "Review 2026-12-15" and "Round 3" hold the findings, the
@@ -154,11 +155,11 @@ already maps these (copy it).
   listeners while playing, the partition is paused. It never resumes by itself (the
   session helper's rule).
 
-## The IPC: the changes before it is declared stable (built 2026-12-15)
+## The IPC: the changes before it was declared stable (built 2026-12-15)
 
-The sender part of the daemon's IPC is drafted as a contract in
-`docs/shared-server.md` ("The sender's part: a draft contract"); it becomes stable on
-its first outside use. Built (version stays 2):
+The sender part of the daemon's IPC is a contract in `docs/shared-server.md` ("The
+sender's part"), **stable since 2026-12-15**: its first outside use is MPD's
+`snapcast_daemon` output (phase 5). Built (version stays 2):
 
 1. **`Command.params`** as a JSON value; `params_json` (JSON text) is deprecated but
    still sent for older sinks, so dms and old installs aren't affected.
@@ -168,11 +169,66 @@ its first outside use. Built (version stays 2):
 3. **The rules an outside sender can't guess** (clock, PCM layout, pacing,
    `Listeners`) and **who starts the daemon** are written down.
 
-With decision 14, the MPD output needs only `Hello`, `Acquire`, `Pcm` (plus a new
-optional `Acquire` field naming MPD's address and partition, designed in phase 5).
+With decision 14, the MPD output needs only `Hello`, `Acquire`, `Pcm`, plus the
+optional `Acquire.mpd` (built in phase 5: `address`, `password`, `output`,
+`partition`, `unheard_pause_secs`).
 
 `Stream.SetProperty` (Spec B, volume) also needs the snapcast-rs change before the
-daemon can forward it as a `Command`.
+daemon can pass it on (to MPD, or to a sender as a `Command`).
+
+## Spec B with classic MPD: built (2026-12-15)
+
+The table in "Spec B" was written for rmpd; with classic MPD and decision 14 the same
+mapping lives in the daemon. Built:
+
+- **MPD's output `snapcast_daemon`** (fork branch `aanno/snapcast-daemon`, on top of
+  `aanno/stream-attributes`; one commit; settings in the fork's `doc/plugins.rst`). An
+  IPC audio sender in C++: `Hello`, `Acquire` (with `mpd`), `Pcm` with
+  `CLOCK_MONOTONIC` timestamps, at most 200 ms ahead (`Delay()` paces `Play()`), the
+  first frame after a start, pause, seek or underrun 50 ms ahead; `Pause()` sends
+  nothing. It starts the daemon if nobody answers (a double fork, so MPD never reaps
+  it) and replaces a broken connection once while playing. It publishes `stream_uri`
+  (`snapcast-tcp://<MPD>:PORT/STREAM?control=CPORT`) and `stream_mime`. JSON with
+  nlohmann_json, as MPD's own snapcast output (meson option `snapcast_daemon`).
+- **The MPD bridge in the daemon** (`crates/gst-snapcast-daemon/src/mpd.rs`), on
+  `mpd-partition` (the MPD side, moved out of the follower and shared with it):
+  `Stream.Control` → MPD commands (`meta_mpd.py`'s mapping), `status` and
+  `currentsong` → the stream's properties after each `idle`, `moveoutput` followed,
+  unheard detection, reconnects.
+
+My choices (open to change):
+
+- **The stream name defaults to `mpd-` plus the output's name** (`mpd-rooms`), not
+  `mpd-{partition}` (decision 6): an output doesn't know its partition (MPD gives
+  plugins no way to ask, and `moveoutput` changes it at runtime), and the name must be
+  unique per output. The setting `stream` names it.
+- **The daemon finds the partition** with `streams` by the output's name, and follows
+  `moveoutput` on `idle output`; the setting `partition` fixes one instead.
+- **The stream lives from `Enable()` to `Disable()`:** MPD enables an output on its
+  first playback (or on `enableoutput`), so the stream, and Snapweb's play button for
+  it, appear with the first playback after MPD's start. After that the connection
+  stays across stops.
+- **Unheard detection is off by default** (`unheard_pause "0"`): with it, pressing
+  play in an MPD client before a room listens would pause MPD after a few seconds.
+- **The title** falls back to the file's name for songs without tags.
+
+Tried by hand (2026-12-15, the fork's MPD with only DSD decoders, a DSF tone of 440
+and one of 880 Hz, `mpd-follower` with `snapsrc` as the room, recorded to WAV): the
+plugin starts the daemon and acquires `mpd-rooms`; the room plays the tone at the
+same level as in phase 4; `pause`, `playPause`, `setPosition`, `seek`, `next`,
+`previous` and `stop` from JSON-RPC reach MPD (pause audible as silence, `next` as
+880 Hz); MPD's state, volume and repeat show in `Server.GetStatus`; `moveoutput` to
+a new partition is followed; unheard detection pauses after 3 s, not while a room
+listens, and 3 s after it leaves; `kill -9` of the daemon while playing: the output
+starts a new one and playback goes on; the daemon exits 5 s after MPD stops. The
+automated test (`crates/gst-snapcast-daemon/tests/mpd.rs`) uses a stand-in for MPD.
+
+Not shown: the software mixer scaling the audio (MPD applies it before converting
+DSD to PCM, so it does nothing with a DSD source; the volume property itself is
+right), a real sound card, an MPD password, GCC 12 or clang 14.
+
+Found on the way: **snapcast-rs reports every stream's status as `idle`**, playing or
+not (`snapcast-server` never sets `playing`); an upstream candidate.
 
 ## The PoC on rmpd
 
@@ -373,3 +429,7 @@ rmpc's local playback → the MPD patch and RFC.
 3. **Euphonica** instead of or besides rmpc, when a GUI is wanted.
 4. **Timing:** after dms #205 and the gmrender PRs have answers, unless MPD is what
    the user wants for daily use (agreed 2026-12-15).
+5. **Phase 5's choices** ("Spec B with classic MPD: built"): the default stream name,
+   the stream appearing with the first playback, unheard detection off by default.
+6. **`Stream.SetProperty`** (volume, repeat, shuffle from a controller): needs
+   snapcast-rs to pass it to the stream's owner (path upstream, item 5).

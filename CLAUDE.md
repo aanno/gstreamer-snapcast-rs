@@ -24,7 +24,9 @@ protocols, e.g. MPD, can follow), built in Rust on the embeddable engines of the
   without GStreamer and Snapcast, on the `rupnp/` submodule (fork, fixes go upstream like
   snapcast-rs's; `docs/dlna-relay.md`).
 - `mpd-stream-player` (`crates/mpd-stream-player`, library) and `mpd-follower`
-  (`crates/mpd-follower`, binary): playing the stream an MPD partition publishes.
+  (`crates/mpd-follower`, binary): playing the stream an MPD partition publishes;
+  `mpd-partition` (`crates/mpd-partition`, library): the MPD connection shared by the
+  follower and the daemon's MPD bridge.
   **MIT OR Apache-2.0, not GPL**: they must never depend on our GPL crates; `snapsrc` is
   loaded at runtime as an installed plugin (`docs/claude/mpd-design.md`, decisions 9, 13).
 

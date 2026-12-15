@@ -313,18 +313,17 @@ daemon. The part they use is **stable since protocol version 2**:
   compatible way first.
 - New `Error` kinds: a reader treats an unknown kind as a plain error.
 
-### The sender's part: a draft contract (2026-12-15)
+### The sender's part: a contract (stable since 2026-12-15)
 
-The sender's part (`Acquire`, `Pcm`, …) is used only by this repository's plugins so
-far. It becomes a stable contract, under the rules above, **on its first use outside
-this repository** (the user, 2026-12-15): planned is an audio output of MPD
-(`docs/claude/mpd-design.md`). Until then it may change with the plugins, under the
-same version rules. What an outside sender needs:
+The sender's part (`Acquire`, `Pcm`, …) became a stable contract, under the rules
+above, **on its first use outside this repository** (decided by the user,
+2026-12-15): MPD's `snapcast_daemon` output, in the MPD fork (`mpd/MPD`, branch
+`aanno/snapcast-daemon`; `docs/claude/mpd-design.md`). What an outside sender needs:
 
 | Frame | Fields |
 |---|---|
 | `Hello` → `Welcome` | as above |
-| `Acquire` | `server`: `port`, `buffer_ms`, `mdns_name`, `control_tcp_port`, `control_http_port`, `snapweb_dir` (`null`: off or unset; the first acquirer of a port decides them); `stream`: `name`, `codec` (`pcm`, `flac`), `rate`, `bits`, `channels`, `log_id`; `listeners` (optional, default `false`) |
+| `Acquire` | `server`: `port`, `buffer_ms`, `mdns_name`, `control_tcp_port`, `control_http_port`, `snapweb_dir` (`null`: off or unset; the first acquirer of a port decides them); `stream`: `name`, `codec` (`pcm`, `flac`), `rate`, `bits`, `channels`, `log_id`; `listeners` (optional, default `false`); `mpd` (optional, since 2026-12-15: below) |
 | `Acquired` | `port`, `control_tcp_port`, `control_http_port`, `server` (the options in effect) |
 | `Error` | as above; then the daemon closes the connection |
 | `Pcm` (binary) | `timestamp_usec` (`i64` LE), then interleaved PCM (below) |
@@ -347,6 +346,17 @@ Rules an outside sender can't guess:
   that runs far ahead (see "Timing", backpressure).
 - **Properties** are sent whole, when they change; the position only on a state
   change or a seek (controllers extrapolate it).
+- **An MPD output** (`Acquire.mpd`, 2026-12-15): `address` (MPD's `MPD_HOST`
+  form: `host`, `host:port`, `[v6]:port` or a local socket's path; port 6600 if
+  none), `password` (optional), `output` (its `outputname`), `partition` (optional;
+  default: the output's own, found with MPD's `streams` command, following
+  `moveoutput`), `unheard_pause_secs` (optional; 0 or absent: never). The daemon is
+  then the MPD client of that partition (the MPD bridge, `crates/gst-snapcast-daemon`,
+  module `mpd`): `Stream.Control` becomes MPD commands, MPD's state becomes the
+  stream's properties. The sender gets no `Command`s, and its `Properties` are
+  ignored; it sends only audio. An `address` that doesn't parse is refused with
+  `Error` of kind `InvalidConfig`; an unreachable MPD is retried (1 s doubling to
+  30 s).
 - **Starting the daemon:** connect to the socket; if nobody listens, start
   `gst-snapcast-daemon --log $XDG_RUNTIME_DIR/gst-snapcast/daemon.log` detached
   (`$GST_SNAPCAST_DAEMON` names another binary) and retry for up to 5 s. Concurrent

@@ -1125,3 +1125,24 @@ DSD decoders (`dsf`, `dsdiff`). A DSF file with a sigma-delta-modulated sine pla
 and MPD converts it to PCM for the outputs. The generator was a 30-line Python script
 (not kept in the repository).
 
+---
+
+# Phase 5, 2026-12-15: our Snapcast output in MPD and Spec B, built
+
+- **MPD's output `snapcast_daemon`** (fork branch `aanno/snapcast-daemon`, one commit
+  on top of `aanno/stream-attributes`): a C++ IPC audio sender of the daemon; it
+  sends only audio and names its MPD in `Acquire.mpd`.
+- **The daemon is the MPD client** of the output's partition (b2): the module `mpd` in
+  `gst-snapcast-daemon`, on the new crate `mpd-partition` (MIT OR Apache-2.0, the MPD
+  side moved out of `mpd-follower`, which now uses it too).
+- **The IPC's sender part is stable** since 2026-12-15 (`docs/shared-server.md`).
+
+Details, my choices (default stream name `mpd-<output>`, the stream appearing with the
+first playback, unheard detection off by default) and what was tried:
+`docs/claude/mpd-design.md`, "Spec B with classic MPD: built".
+
+Building: nlohmann_json came through MPD's own wrap (`meson subprojects download
+nlohmann_json`, hash-checked; `wrap_mode=nodownload` otherwise stays), configured with
+`-Dnlohmann_json=enabled -Dsnapcast_daemon=enabled`. The downloaded files are in the
+submodule's `.git/info/exclude`. The Debian package `nlohmann-json3-dev` in the
+Dockerfile would replace the download.

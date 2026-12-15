@@ -40,7 +40,7 @@ protocol for example.
 | DLNA with Snapcast sessions | proof of concept with our dms and gmrender forks; two rooms in sync on real hardware; upstream pull requests open | [README-dlna.md](README-dlna.md) |
 | `dlna-relay` | a tool, installed and shipped; tested with gmrender as the master | [crates/dlna-relay](crates/dlna-relay/README.md) |
 | Multiroom conventions for GStreamer players | works (host test with two rooms, 2026-12-14): Pause, Play and Seek on the group, position, duration, shared controls, a moved room, the room's identity and its volume | [docs/snapsrc-session-control.md](docs/snapsrc-session-control.md) |
-| MPD | the first steps: our MPD branch publishes its streams (RFC to MPD drafted); `mpd-follower` plays them, Snapcast in sync or httpd, tried by hand | [crates/mpd-follower](crates/mpd-follower/README.md), [docs/claude/mpd-design.md](docs/claude/mpd-design.md) |
+| MPD | tried by hand with our MPD branches: MPD publishes its streams (RFC to MPD drafted); `mpd-follower` plays them, Snapcast in sync or httpd; an MPD output feeds the shared server, and Snapcast controllers play, pause, seek and skip in MPD | [crates/mpd-follower](crates/mpd-follower/README.md), [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md#mpd), [docs/claude/mpd-design.md](docs/claude/mpd-design.md) |
 | Android (sender) | planned, not built | [docs/architecture.md](docs/architecture.md) |
 
 Main limitations: S16LE/S32LE input only; no authentication on the control API;
@@ -69,6 +69,7 @@ Requirements, system-wide installs, paths and ports: [docs/install.md](docs/inst
 | [dlna-relay](crates/dlna-relay/README.md) | DLNA renderers that follow a master renderer | DLNA users with several renderers |
 | [mpd-follower](crates/mpd-follower/README.md) | a room that plays whenever an MPD partition plays | MPD users |
 | [mpd-stream-player](crates/mpd-stream-player/README.md) | the player behind it, for MPD clients (MIT OR Apache-2.0) | MPD client authors |
+| [mpd-partition](crates/mpd-partition/README.md) | a connection to one MPD partition, shared by the follower and the daemon (MIT OR Apache-2.0) | contributors, MPD tool authors |
 | [gst-snapcast-engine](crates/gst-snapcast-engine/README.md) | the glue around snapcast-rs, without GStreamer | contributors |
 | [gst-snapcast-common](crates/gst-snapcast-common/README.md) | GStreamer code shared by the plugins | contributors |
 
@@ -95,8 +96,8 @@ There are two exceptions:
 - The protocol specification [docs/dlna-snapcast-protocol.md](docs/dlna-snapcast-protocol.md)
   is licensed under CC BY 4.0 (attribution required when the text is copied or
   adapted), so that anyone may implement it, also in closed-source software.
-- `mpd-stream-player` and `mpd-follower` are MIT OR Apache-2.0, so that MPD clients
-  can use them under their own licences.
+- `mpd-stream-player`, `mpd-follower` and `mpd-partition` are MIT OR Apache-2.0, so
+  that MPD clients can use them under their own licences.
 
 GStreamer reports the plugins' license as `GPL`, because it only accepts a fixed set of
 license names.

@@ -149,6 +149,10 @@ All three from the maintainer's answer are posted (2026-12-05): PR #97 and issue
   status), `4f8cb71` (the distribution as OS), `da298e3` (README features),
   `fdfcab9` (Server Settings defaults, MPD interop; independent of the others, the
   easiest to offer).
+- Not built yet, found in MPD's phase 5 (2026-12-15): `Stream.SetProperty` passed to
+  the stream's owner (as `Stream.Control` is) instead of overwriting its metadata
+  (needed for a controller's volume, repeat and shuffle to reach MPD); and the stream
+  `status` (`snapcast-server` reports every stream as `idle`, playing or not).
 
 ## PipeWire (`gitlab.freedesktop.org/pipewire/pipewire`)
 

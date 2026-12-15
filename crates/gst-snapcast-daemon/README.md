@@ -46,10 +46,35 @@ With Snapweb installed (`~/.local/share/snapweb`), open <http://localhost:1780>:
 show their names in groups of their own, and a room moved to another stream follows
 it. No authentication: the control API is reachable by everyone on the network.
 
+## MPD
+
+MPD's `snapcast_daemon` output (in our MPD fork, `mpd/MPD`, branch
+`aanno/snapcast-daemon`; its settings are in the fork's `doc/plugins.rst`) feeds a
+stream here and names its MPD in `Acquire` (`mpd`). The daemon is then the MPD client
+of the output's partition, in the place of Snapcast's `meta_mpd.py`:
+
+- Snapcast's `Stream.Control` becomes MPD commands: `play` (`play`, or `pause 0` when
+  paused), `pause` (`pause 1`), `playPause`, `stop`, `next`, `previous`,
+  `setPosition` and `seek` (`seekcur`). Others are logged and ignored.
+- MPD's state becomes the stream's properties after each `idle` (player, mixer,
+  options, queue): playback status, position, duration, title (the file's name if the
+  song has no tags), artists, album, album artists, track number, repeat
+  (`loopStatus`), random (`shuffle`), MPD's volume.
+- It finds the output's partition with MPD's `streams` command and follows
+  `moveoutput`; it reconnects to MPD (1 s doubling to 30 s).
+- With `unheard_pause` set on the output, it pauses the partition after that many
+  seconds of playing with no Snapcast client listening, and never resumes by itself.
+
+`Stream.SetProperty` (a controller setting the volume or repeat) doesn't reach MPD
+yet: snapcast-rs keeps it as metadata instead of passing it on.
+
 ## For integrators
 
 The socket's media-server part (`OpenSession` and friends) is declared stable
-(2026-12-05): [docs/shared-server.md](../../docs/shared-server.md), "Stability". dms's
+(2026-12-05), and so is the sender's part (`Acquire`, `Pcm`, …; 2026-12-15, with
+MPD's output as its first user outside this repository):
+[docs/shared-server.md](../../docs/shared-server.md), "Stability" and "The sender's
+part". dms's
 use of it: `dlna/dms/README-snapcast.md` (in the dms fork). The patterns for other
 protocols: [README-protocols.md](../../README-protocols.md).
 
