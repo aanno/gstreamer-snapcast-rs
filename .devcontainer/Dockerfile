@@ -41,6 +41,7 @@ RUN apt-get update \
         # sphinx-doc is only Sphinx's own documentation) and the theme MPD uses.
         meson ninja-build libfmt-dev libgtest-dev \
         python3-sphinx python3-sphinx-rtd-theme \
+        nlohmann-json3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
