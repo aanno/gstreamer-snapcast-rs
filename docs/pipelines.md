@@ -40,7 +40,7 @@ gst-launch-1.0 -e audiotestsrc is-live=true wave=ticks ! audio/x-raw,rate=48000,
   (e.g. a WAV header) and everything stops cleanly.
 - **Quoting:** gst-launch joins its arguments into one description. Values with spaces or
   commas need quotes *inside* that description, and an empty value must be `""`:
-  `snapsrc host='""'` (the single quotes are for the shell). Without them, the next
+  `snapsrc mdns-name='""'` (the single quotes are for the shell). Without them, the next
   property becomes the value.
 - **Several chains in one command:** just write them one after the other, separated by a
   space (see 4.5).
@@ -73,7 +73,9 @@ gst-launch-1.0 -e audiotestsrc is-live=true wave=ticks ! audio/x-raw,rate=48000,
 **`snapsrc`** (receiver) runs an embedded Snapcast client.
 - Output: F32LE, timestamped so that the sound is heard at the Snapcast play-out time.
   Put `audioconvert ! audioresample` before the sink.
-- `host`/`port`: the server; an empty host (`host='""'`) finds one via mDNS.
+- `uri`: `snapcast-tcp://<host>[:<port>]/<stream>[?control=<port>]`, the server and the
+  stream to join; an empty host (`uri=snapcast-tcp:///`) finds one via mDNS. (`host`,
+  `port`, `stream` and `control-port` are deprecated since 2026-12-15.)
 - `latency-ms`: the extra delay of your output device (e.g. Bluetooth), so that it stays
   in sync with the other rooms.
 - It sets `slave-method=resample` on the audio sink downstream (`adjust-sink`), which keeps
@@ -163,7 +165,7 @@ control API has **no authentication**: only enable it on a network you trust.
 **5.1 The default output** (tested):
 
 ```sh
-gst-launch-1.0 -e snapsrc host=192.168.1.10 ! audioconvert ! audioresample ! autoaudiosink
+gst-launch-1.0 -e snapsrc uri=snapcast-tcp://192.168.1.10/ ! audioconvert ! audioresample ! autoaudiosink
 ```
 
 **5.2 A specific device**, and a Bluetooth speaker with its own delay:
@@ -222,7 +224,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     gst::init()?;
     // The same text as on the gst-launch-1.0 command line.
     let pipeline = gst::parse::launch(
-        "snapsrc host=192.168.1.10 ! audioconvert ! audioresample ! autoaudiosink",
+        "snapsrc uri=snapcast-tcp://192.168.1.10/ ! audioconvert ! audioresample ! autoaudiosink",
     )?;
     pipeline.set_state(gst::State::Playing)?;
 

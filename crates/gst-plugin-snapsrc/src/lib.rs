@@ -6,7 +6,7 @@
 //! downstream.
 //!
 //! ```text
-//! gst-launch-1.0 snapsrc host=192.168.1.10 ! audioconvert ! audioresample ! pipewiresink
+//! gst-launch-1.0 snapsrc uri=snapcast-tcp://192.168.1.10/ ! audioconvert ! audioresample ! pipewiresink
 //! ```
 
 use gst::glib;

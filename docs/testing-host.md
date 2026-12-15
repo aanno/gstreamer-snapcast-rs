@@ -279,7 +279,7 @@ different: it has only its own `slave-method` (default `none`) and none of the o
 ### mDNS: receivers without a host name
 
 snapsink announces its server via mDNS (`_snapcast._tcp`, name `gst-snapsink`, property
-`mdns-name`; never for `port=0`). snapsrc with an empty `host` finds a server (the first
+`mdns-name`; never for `port=0`). snapsrc with an empty host (`uri=snapcast-tcp:///`) finds a server (the first
 one, or the one named by its `mdns-name`) within 5 s and uses its announced port. Both
 use the pure-Rust `mdns-sd`, so no Avahi library is needed, but it is the same protocol
 as Avahi. `make test-mdns` tests snapsink → snapsrc. With the C++ peers, by hand
@@ -2047,7 +2047,7 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 | Symptom | Cause | Solution |
 |---|---|---|
 | A self-built `pipewiresink` (`GST_PLUGIN_PATH=<pipewire>/builddir/src/gst`) fails: `pw_loop_new(): can't make support.system handle: No such file or directory`, then `Failed to connect` | The plugin loads the libpipewire from the build tree, which looks for its SPA plugins and modules under the build's prefix (`/usr/local/…`), where nothing is installed | Run it in PipeWire's uninstalled environment: `./pw-uninstalled.sh -b builddir` in the checkout opens a shell with `SPA_PLUGIN_DIR`, `PIPEWIRE_MODULE_DIR`, `GST_PLUGIN_PATH` etc. pointing into `builddir` (host test 17). Found 2026-11-29 |
-| `gst-launch-1.0 snapsrc host="" ! …` connects to a strange host, or `mdns-name=""` gives `erroneous pipeline` | The shell removes the quotes, and gst-launch joins its arguments into one string: `host= !` makes the next word the value | Quote the quotes: `'host=""'`, `'mdns-name=""'` (`listen.sh` does this for `HOST=`) |
+| `gst-launch-1.0 snapsrc mdns-name="" ! …` gives `erroneous pipeline`, or the deprecated `host=""` connects to a strange host | The shell removes the quotes, and gst-launch joins its arguments into one string: `host= !` makes the next word the value | Quote the quotes: `'mdns-name=""'`. For mDNS, use `uri=snapcast-tcp:///` (no empty value; `listen.sh` does this for `HOST=`) |
 | Rooms on gmrender `aanno/snapcast-on-representation` stay silent; `snapsrc` joins the session and logs its tags, but no `Stream format` | An old `snapsrc` is installed (`make install` not run after the update; `snapsrc`'s `Starting with Settings` line lacks `session_control`): it doesn't send the session the `play` that gmrender no longer sends | `make install`, then `make check-installed` (also part of `make doctor` and `make dlna-build`): it names the file GStreamer loads and warns if it, or the running daemon, is older than the sources. Found 2026-12-13 (host test 31, run 1: built with a plain `make`, which ran `setup`; now it lists the targets) |
 | A room's log starts at its last restart; what came before is gone | The room was started with `… | tee <log>`: `tee` truncates the file at each start | `tee -a` for every process that is restarted during a test (rooms in host test 30; the scripts `scripts/test-term*.sh`). Found 2026-12-12 (host test 30, step A8) |
 | A receiver on another machine cannot connect | firewalld blocks the stream port | `sudo firewall-cmd --add-port=1704/tcp` (add `--permanent` to keep it), or use another `PORT` |

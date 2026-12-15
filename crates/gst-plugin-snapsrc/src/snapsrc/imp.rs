@@ -252,6 +252,28 @@ const JUMP_NS: i64 = 5_000_000;
 /// (DISCONT) instead.
 const MAX_BRIDGE_NS: i64 = 5_000_000_000;
 
+/// The URI the settings `host`, `port`, `stream` and `control-port` make.
+fn settings_uri(s: &Settings) -> String {
+    SnapUri {
+        host: s.host.clone(),
+        port: Some(s.port as u16),
+        stream: s.stream.clone(),
+        control_port: (s.control_port != 0).then_some(s.control_port as u16),
+    }
+    .to_string()
+}
+
+/// Sets `host`, `port`, `stream` and `control-port` from `uri`; on an error the
+/// settings stay as they were.
+fn apply_uri(s: &mut Settings, uri: &str) -> Result<(), String> {
+    let parsed = SnapUri::parse(uri)?;
+    s.host = parsed.host;
+    s.port = parsed.port.map_or(DEFAULT_PORT, u32::from);
+    s.stream = parsed.stream;
+    s.control_port = parsed.control_port.map_or(0, u32::from);
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 struct Settings {
     host: String,
@@ -1315,18 +1337,32 @@ impl ObjectImpl for SnapSrc {
     fn properties() -> &'static [glib::ParamSpec] {
         static PROPERTIES: LazyLock<Vec<glib::ParamSpec>> = LazyLock::new(|| {
             vec![
+                glib::ParamSpecString::builder("uri")
+                    .nick("URI")
+                    .blurb(
+                        "snapcast-tcp://<host>[:<port>]/<stream>[?control=<port>]: the \
+                         server, the stream to join and the control port in one (sets \
+                         host, port, stream and control-port). An empty host \
+                         (snapcast-tcp:///<stream>) finds a server via mDNS",
+                    )
+                    .default_value(Some("snapcast-tcp://127.0.0.1:1704/"))
+                    .mutable_ready()
+                    .build(),
                 glib::ParamSpecString::builder("host")
                     .nick("Host")
                     .blurb(
-                        "Snapcast server host name or address; empty: find a server via \
-                         mDNS (then its announced port is used, not the port property)",
+                        "Deprecated, use uri. Snapcast server host name or address; empty: \
+                         find a server via mDNS (then its announced port is used, not the \
+                         port property)",
                     )
+                    .deprecated()
                     .default_value(Some(DEFAULT_HOST))
                     .mutable_ready()
                     .build(),
                 glib::ParamSpecUInt::builder("port")
                     .nick("Port")
-                    .blurb("Snapcast server stream port")
+                    .blurb("Deprecated, use uri. Snapcast server stream port")
+                    .deprecated()
                     .minimum(1)
                     .maximum(u16::MAX.into())
                     .default_value(DEFAULT_PORT)
@@ -1390,8 +1426,9 @@ impl ObjectImpl for SnapSrc {
                     .build(),
                 glib::ParamSpecString::builder("stream")
                     .nick("Stream")
+                    .deprecated()
                     .blurb(
-                        "Stream to play: joins it via the server's control API (this \
+                        "Deprecated, use uri. Stream to play: joins it via the server's control API (this \
                          client only: a client grouped with others takes a group of its \
                          own first). Empty: the stream the server assigns",
                     )
@@ -1400,8 +1437,9 @@ impl ObjectImpl for SnapSrc {
                     .build(),
                 glib::ParamSpecUInt::builder("control-port")
                     .nick("Control port")
+                    .deprecated()
                     .blurb(
-                        "The server's JSON-RPC control port (TCP), used to join 'stream'; \
+                        "Deprecated, use uri. The server's JSON-RPC control port (TCP), used to join 'stream'; \
                          0 = port + 1",
                     )
                     .maximum(u16::MAX.into())
@@ -1467,6 +1505,13 @@ impl ObjectImpl for SnapSrc {
                 .unwrap_or_else(|| default.to_owned())
         };
         match pspec.name() {
+            "uri" => {
+                let uri = string_or("");
+                if let Err(e) = apply_uri(&mut settings, &uri) {
+                    // A property setter can't fail; the settings stay as they were.
+                    gst::error!(CAT, imp = self, "Ignoring the uri: {e}");
+                }
+            }
             "host" => settings.host = string_or(DEFAULT_HOST),
             "port" => settings.port = value.get().expect("type checked upstream"),
             "client-name" => settings.client_name = string_or(DEFAULT_CLIENT_NAME),
@@ -1489,6 +1534,7 @@ impl ObjectImpl for SnapSrc {
     fn property(&self, _id: usize, pspec: &glib::ParamSpec) -> glib::Value {
         let settings = self.settings.lock().unwrap();
         match pspec.name() {
+            "uri" => settings_uri(&settings).to_value(),
             "host" => settings.host.to_value(),
             "port" => settings.port.to_value(),
             "client-name" => settings.client_name.to_value(),
@@ -1522,8 +1568,7 @@ impl GstObjectImpl for SnapSrc {}
 
 /// `snapcast-tcp://host[:port]/stream[?control=port]` (see the `uri` module), so that
 /// `playbin` and `uridecodebin` pick `snapsrc` for such URIs (e.g. a DLNA renderer
-/// playing a Snapcast session, `docs/dlna-design.md`). Setting the URI sets the properties
-/// `host`, `port`, `stream` and `control-port`.
+/// playing a Snapcast session, `docs/dlna-design.md`). The same as the `uri` property.
 impl URIHandlerImpl for SnapSrc {
     const URI_TYPE: gst::URIType = gst::URIType::Src;
 
@@ -1532,14 +1577,7 @@ impl URIHandlerImpl for SnapSrc {
     }
 
     fn uri(&self) -> Option<String> {
-        let s = self.settings.lock().unwrap();
-        let uri = SnapUri {
-            host: s.host.clone(),
-            port: Some(s.port as u16),
-            stream: s.stream.clone(),
-            control_port: (s.control_port != 0).then_some(s.control_port as u16),
-        };
-        Some(uri.to_string())
+        Some(settings_uri(&self.settings.lock().unwrap()))
     }
 
     fn set_uri(&self, uri: &str) -> Result<(), glib::Error> {
@@ -1549,14 +1587,9 @@ impl URIHandlerImpl for SnapSrc {
                 "Cannot change the URI while running",
             ));
         }
-        let parsed =
-            SnapUri::parse(uri).map_err(|e| glib::Error::new(gst::URIError::BadUri, &e))?;
+        apply_uri(&mut self.settings.lock().unwrap(), uri)
+            .map_err(|e| glib::Error::new(gst::URIError::BadUri, &e))?;
         gst::info!(CAT, imp = self, "URI {uri}");
-        let mut s = self.settings.lock().unwrap();
-        s.host = parsed.host;
-        s.port = parsed.port.map_or(DEFAULT_PORT, u32::from);
-        s.stream = parsed.stream;
-        s.control_port = parsed.control_port.map_or(0, u32::from);
         Ok(())
     }
 }

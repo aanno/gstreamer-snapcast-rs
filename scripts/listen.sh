@@ -234,13 +234,14 @@ snapweb-dir: Snapweb's files (scripts/fetch-snapweb.sh)"
 }
 
 build_recv() {
-    local host_arg="host=$HOST" where="$HOST:$PORT"
-    # gst-launch joins its arguments into one string: an empty value must be "" or the
-    # next property becomes the host. Empty host = mDNS discovery.
-    if [ -z "$HOST" ]; then host_arg="host='\"\"'"; where="a server found via mDNS"; fi
+    local host="$HOST" where="$HOST:$PORT"
+    # snapcast-tcp://<host>:<port>/: an empty host means mDNS discovery (then the
+    # announced port is used); an IPv6 address goes in brackets.
+    case "$host" in *:*) host="[$host]" ;; esac
+    if [ -z "$HOST" ]; then where="a server found via mDNS"; fi
     new_cmd "gst-launch-1.0 -e" " ! " \
         "-e: on Ctrl+C, end the stream first, so that everything stops cleanly"
-    part "snapsrc $host_arg port=$PORT client-name=gst-snapsrc latency-ms=$LATENCY_MS" \
+    part "snapsrc uri=snapcast-tcp://$host:$PORT/ client-name=gst-snapsrc latency-ms=$LATENCY_MS" \
         "Snapcast client for $where; outputs F32LE stamped so that it is heard
 at the Snapcast play-out time. latency-ms: extra delay of your output device.
 It sets slave-method=resample on the audio sink below (adjust-sink)"

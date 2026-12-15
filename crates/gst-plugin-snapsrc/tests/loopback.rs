@@ -52,7 +52,7 @@ fn pcm_loopback_is_continuous_and_scheduled_by_buffer_ms() {
     // Receiver: appsink without sync, so we can inspect how far ahead of the
     // clock each buffer arrives.
     let receiver = gst::parse::launch(&format!(
-        "snapsrc name=src port={port} ! appsink name=out sync=false"
+        "snapsrc name=src uri=snapcast-tcp://127.0.0.1:{port}/ ! appsink name=out sync=false"
     ))
     .unwrap()
     .downcast::<gst::Pipeline>()

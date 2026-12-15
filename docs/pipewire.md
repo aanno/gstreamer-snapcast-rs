@@ -121,7 +121,7 @@ change). To check with `snapsrc` itself, once it sends them.
 
 **Where the metadata comes from:**
 
-- **In a session** (`stream` set, e.g. DLNA): the control connection already
+- **In a session** (a stream in `snapsrc`'s URI, e.g. DLNA): the control connection already
   follows the stream's properties. The engine (`client::session`,
   `SessionProperties`) reads `title`, `artist`, `album` and `duration`; the
   `snapcast-session` message has them too (`artist` and `album` since

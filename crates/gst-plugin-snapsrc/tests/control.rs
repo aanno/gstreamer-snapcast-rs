@@ -550,7 +550,7 @@ fn snapsrc_follows_and_controls_a_session() {
     });
 
     let receiver = gst::parse::launch(&format!(
-        "snapsrc name=src port={port} stream=s control-port={control_port} \
+        "snapsrc name=src uri=snapcast-tcp://127.0.0.1:{port}/s?control={control_port} \
          ! fakesink name=out sync=false"
     ))
     .unwrap();

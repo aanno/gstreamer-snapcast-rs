@@ -377,7 +377,8 @@ more code than dms: `dlna/gmrender-resurrect/README-snapcast.md`.
 - **`snapsrc`:**
   - It is the `GstURIHandler` for `snapcast-tcp://` (`src/snapsrc/uri.rs`), so
     `playbin` picks it by itself.
-  - The URI sets the properties `host`, `port`, `stream` and `control-port`.
+  - The URI sets the properties `host`, `port`, `stream` and `control-port` (since
+    2026-12-15 the same as the `uri` property; those four are deprecated).
   - With `stream` set, the engine's client joins that stream via JSON-RPC
     (`Server.GetStatus` to find its group by its client id, then `Group.SetStream`).
     It does this after every (re)connect and retries for a few seconds

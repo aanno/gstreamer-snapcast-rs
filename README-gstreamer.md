@@ -14,7 +14,7 @@ the Snapcast server and client engines of
 ```text
 sender:    pipewiresrc ! audioconvert ! audioresample ! snapsink stream=desktop
                                                           │  (Snapcast TCP, port 1704)
-receiver:  snapsrc host=sender ! audioconvert ! audioresample ! autoaudiosink
+receiver:  snapsrc uri=snapcast-tcp://sender/ ! audioconvert ! audioresample ! autoaudiosink
 ```
 
 Standard Snapcast clients (C++ `snapclient`, Snapdroid, …) play what `snapsink` sends,
@@ -62,8 +62,8 @@ gst-launch-1.0 snapsrc ! audioconvert ! audioresample ! autoaudiosink
 interfaces, port 1704. On each receiver, name the sender, or let mDNS find it:
 
 ```sh
-gst-launch-1.0 snapsrc host=192.168.1.10 ! audioconvert ! audioresample ! autoaudiosink
-gst-launch-1.0 snapsrc 'host=""' ! audioconvert ! audioresample ! autoaudiosink   # mDNS
+gst-launch-1.0 snapsrc uri=snapcast-tcp://192.168.1.10/ ! audioconvert ! audioresample ! autoaudiosink
+gst-launch-1.0 snapsrc uri=snapcast-tcp:/// ! audioconvert ! audioresample ! autoaudiosink   # mDNS
 ```
 
 - **Synchronization** uses Snapcast's own time sync: every receiver plays each chunk at
@@ -83,8 +83,9 @@ and sinks ([docs/development.md](docs/development.md#listening-tests)).
 - **Sending:** end your pipeline in `snapsink stream=<name>`. Tags (title, artist,
   album) become the stream's metadata in Snapweb; player buttons pressed there arrive as
   the element message `snapcast-stream-control` (`controls` property).
-- **Receiving:** `playbin uri=snapcast-tcp://host/stream` picks `snapsrc`. With
-  `stream`, `snapsrc` follows that stream as a shared session (message
+- **Receiving:** `playbin uri=snapcast-tcp://host/stream` picks `snapsrc` (or
+  `snapsrc uri=…` directly). With a stream in the URI, `snapsrc` follows that stream as a
+  shared session (message
   `snapcast-session`, action signal `stream-control`).
 - **Multiroom conventions** (built, the host test is next): Pause, Play and Seek act on
   the whole group, a pause elsewhere reaches the player (`request-state`), the group's

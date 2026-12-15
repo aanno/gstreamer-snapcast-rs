@@ -324,7 +324,7 @@ Levels: ERROR → ERROR, WARN → WARNING, INFO → INFO, DEBUG → DEBUG, TRACE
 Fields of an event follow its message as `name=value`:
 
 ```text
-$ GST_DEBUG=snapsrc:4,snapcast*:5 gst-launch-1.0 snapsrc port=1704 ! autoaudiosink
+$ GST_DEBUG=snapsrc:4,snapcast*:5 gst-launch-1.0 snapsrc uri=snapcast-tcp://127.0.0.1:1704/ ! autoaudiosink
 INFO  snapcast-client …/controller.rs:107:snapcast_client::controller:<snapsrc0> Connected scheme=tcp host=127.0.0.1 port=1704
 DEBUG snapcast-client …/controller.rs:314:snapcast_client::controller:<snapsrc0> Time sync usable diff_ms=0.036
 
