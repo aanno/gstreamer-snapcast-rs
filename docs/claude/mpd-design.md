@@ -231,6 +231,60 @@ Found on the way: **snapcast-rs reported every stream's status as `idle`**, play
 not (`snapcast-server` never set `playing`); fixed in the fork (`df784eb`, 2026-12-15,
 an upstream candidate), with a daemon test (`stream_status_follows_the_audio`).
 
+## rmpc's local playback: built (2026-12-15)
+
+Phase 6, in the rmpc fork (`mpd/rmpc`, branch `aanno/local-playback`, not pushed;
+two commits, `(AI-assisted)` as rmpc's rules ask):
+
+1. **`rmpc-mpd` parses output attributes** (`Output::attributes`, from
+   `attribute: name=value`; before, each line was logged as an unknown key). Small and
+   independent: the first upstream candidate.
+2. **Local playback** behind the cargo feature `local_playback`, configured by a
+   `local_playback` section in rmpc's config (off without it):
+
+   ```ron
+   local_playback: (
+       room: "kitchen",          // host-id; default <hostname>-rmpc
+       name: "Kitchen",          // display-name for a new room; default the hostname
+       sink: "autoaudiosink",    // gst-launch description
+       latency_ms: 0,
+       fallback_url: None,       // e.g. MPD's httpd output on a stock MPD
+   ),
+   ```
+
+   Built with `cargo build --features local_playback`. Snapcast streams need
+   `snapsrc` installed (or `GST_PLUGIN_PATH`).
+
+How it is built, my choices (open to change):
+
+- **No `streams` command in rmpc:** rmpc already keeps the current partition's outputs
+  (`ctx.outputs`, read at the start, on `idle output` and on reconnect) and its
+  state. With the attributes in `outputs`, that is all the play rule needs; `streams`
+  would only add the other partitions.
+- **The player lives in rmpc's main loop** (like its tmux hooks), not in `Ctx`; it
+  is updated after each status and outputs update and when the connection is lost
+  (stop). Its events come back as an `AppEvent`; a pipeline that ended is started
+  again after 1 s, doubling to 30 s (rmpc's scheduler).
+- **`mpd-stream-player` is a path dependency** into this repo (rmpc's workspace
+  `Cargo.toml`). Upstream would need it published on crates.io.
+- **The config is read at the start only;** rmpc's config hot reload doesn't restart
+  local playback. No key to switch it on and off yet.
+
+Tried by hand (2026-12-15, the fork's MPD with the `snapcast_daemon` output, rmpc in
+a pseudo-terminal, sink `fakesink sync=true`): rmpc joins the stream as the room
+`devbox-rmpc` ("Devbox", client `rmpc`); paused: joined, MPD stays paused; play:
+the pipeline plays; stop: it is torn down; play again: rebuilt. Automated: rmpc's
+tests with and without the feature (the attribute parser, the MPD host for `<MPD>`).
+Not tried: an httpd stream through rmpc (the library's tests cover it), a real
+sound card, nightly `rustfmt` (rmpc formats with it; not installed here, so the
+code follows its style by hand).
+
+Found on the way: **joining a paused partition resumed it.** `snapsrc`'s session
+control takes the pipeline's start as the user's Play ("Play joins",
+`docs/snapsrc-session-control.md`), and since phase 5 the daemon's bridge passes that
+on to MPD; the follower had the same problem. `mpd-stream-player` now sets
+`session-control=false`: it follows MPD and never acts on the group.
+
 ## The PoC on rmpd
 
 **rmpd's partitions.** They are output groups around one daemon-wide queue and player
@@ -410,8 +464,9 @@ Euphonica when a GUI client is wanted.
 2. MPD: `protocol.rst` (the reserved attributes, `streams`), then the implementation.
 3. rmpd: per-partition players (variant a), if the maintainer wants them; the
    protocol surface; the Snapcast output (an IPC sender, no GPL dependency).
-4. rmpc: attribute parsing and `streams` in `rmpc-mpd` (small); local playback with
-   `mpd-stream-player`. Under rmpc's AI rules: the user opens the PRs.
+4. rmpc: attribute parsing in `rmpc-mpd` (small); local playback with
+   `mpd-stream-player` (both built in the fork, "rmpc's local playback: built").
+   Under rmpc's AI rules: the user opens the PRs.
 5. snapcast-rs: `Stream.SetProperty` passed to the stream's owner (built in the fork,
    `c08cfdb`).
 

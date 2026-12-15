@@ -1144,3 +1144,17 @@ first playback, unheard detection off by default) and what was tried:
 Building: nlohmann_json from the Debian package `nlohmann-json3-dev` (in the
 Dockerfile since 2026-12-15; first it came through MPD's wrap, now removed),
 configured with `-Dnlohmann_json=enabled -Dsnapcast_daemon=enabled`.
+
+---
+
+# Phase 6, 2026-12-15: rmpc's local playback, built
+
+- **rmpc plays the partition's stream** (fork branch `aanno/local-playback`): its
+  `rmpc-mpd` parses the output attributes, and the cargo feature `local_playback`
+  plays the stream with `mpd-stream-player`, configured in rmpc's config.
+- **Found on the way:** a client joining a paused partition resumed it (`snapsrc`'s
+  "Play joins" through the daemon's bridge); `mpd-stream-player` turns `snapsrc`'s
+  session control off.
+
+Details, choices and what was tried: `docs/claude/mpd-design.md`, "rmpc's local
+playback: built".

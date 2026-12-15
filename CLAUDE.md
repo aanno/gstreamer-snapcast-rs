@@ -44,7 +44,7 @@ PipeWire, the session helper, Snapweb for DLNA) and
 `docs/claude/memory-old-relay-2026-12-12.md` (`dlna-relay`'s development: design
 reasons, measurements, library search, steps 1–3, host test 30).
 
-Short version (2026-12-13): the feasibility prototype ended with a go (2026-11-22,
+Short version (2026-12-15): the feasibility prototype ended with a go (2026-11-22,
 `docs/evaluation.md`); `snapsink`, `snapsrc` and the shared server daemon work (C++
 interop, ~1 ms timing, an hour of endurance, Snapweb). DLNA: a proof of concept with
 Snapcast sessions in the dms and gmrender forks (`docs/dlna-design.md`), upstream PRs
@@ -52,7 +52,10 @@ open (`docs/upstream-prs.md`); `dlna-relay` is a shipped tool (the gmrender rela
 frozen on `aanno/relay`). B, the GStreamer multiroom conventions in `snapsrc`
 (`docs/snapsrc-session-control.md`), is built (2026-12-13, with gmrender's side on the
 fork branch `aanno/snapcast-on-representation`) and passed host test 31 with two rooms
-(2026-12-13/14, runs 4 and 5; run 5 with dms's Snapcast representation). The table "What works today" in
+(2026-12-13/14, runs 4 and 5; run 5 with dms's Snapcast representation). MPD: a proof
+of concept, phases 1–6 built (2026-12-15, `docs/claude/mpd-design.md`): MPD publishes
+its streams, the daemon is the MPD client of a `snapcast_daemon` output, and
+`mpd-follower` and rmpc's local playback play the stream. The table "What works today" in
 `README.md` is the public status; `docs/claude/memory.md` the detailed one.
 
 ## Documentation
@@ -135,11 +138,13 @@ Run `make check` before declaring work done.
   project's own conventions; keep changes small and upstreamable where possible, and mark
   PoC-only hacks as such.
 
-## MPD submodules (design stage, `docs/claude/mpd-design.md`)
+## MPD submodules (proof of concept, `docs/claude/mpd-design.md`)
 
 - `mpd/MPD` (classic MPD, GPL-2.0-or-later; the server for now), `mpd/rmpd` (fork
   `aanno/rmpd` of M0Rf30/rmpd, MIT OR Apache-2.0), `mpd/rmpc` (fork `aanno/rmpc` of
-  mierak/rmpc, BSD-3-Clause), `mpd/mpd_client` (reference for the follower). The same workflow as the DLNA
+  mierak/rmpc, BSD-3-Clause), `mpd/mpd_client` (reference for the follower). Our branches:
+  MPD `aanno/stream-attributes` and `aanno/snapcast-daemon`, rmpc `aanno/local-playback`.
+  The user commits these submodule pointers. The same workflow as the DLNA
   submodules; not part of `make check`.
 - **MPD's rules** (`mpd/MPD/doc/developer.rst`): the change is explained in the commit
   message (problem, cause, fix), not the PR; a `NEWS` line for visible changes; one

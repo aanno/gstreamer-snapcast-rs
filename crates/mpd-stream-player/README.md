@@ -1,7 +1,8 @@
 # mpd-stream-player: play the stream an MPD output publishes
 
 A small library for MPD clients that want to play the partition's audio themselves:
-the [follower](../mpd-follower/README.md), and later rmpc's local playback. It holds
+the [follower](../mpd-follower/README.md), and rmpc's local playback (our fork,
+`mpd/rmpc`, branch `aanno/local-playback`). It holds
 the parts every such client needs, and no MPD library:
 
 - **The play rule** (`wanted`): `stop` plays nothing, `play` plays, `pause` keeps a
