@@ -136,7 +136,9 @@ Run `make check` before declaring work done.
   submodules; not part of `make check`.
 - **rmpc has rules for AI** (`mpd/rmpc/AGENTS.md`, `CONTRIBUTING.md`): `(AI-assisted)`
   in every commit message; never create issues or PRs.
-- Linking our GPL crates makes the fork binaries GPL; upstream gets only protocol parts.
+- No linking of our GPL crates into them (decided 2026-12-15): rmpd talks to the daemon
+  over its IPC, the clients load `snapsrc` as an installed GStreamer plugin. Our code in
+  the forks is under the fork's licence.
 
 ## Reference submodules (read-only)
 

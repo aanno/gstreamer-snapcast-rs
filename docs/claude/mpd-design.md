@@ -1,9 +1,9 @@
 # MPD and Snapcast: design (draft)
 
-Status 2026-12-14: **design, no code.** This is a condensed version of the design
+Status 2026-12-15: **design, no code.** This is a condensed version of the design
 conversation in `docs/gstreamer-plugins/mpd-snapcast.md` (the user's raw notes, with
-decisions revised along the way). Where the two disagree, this file wins. It records the
-decisions and the open points.
+decisions revised along the way) and of the review on 2026-12-15. Where the two
+disagree, this file wins. It records the decisions and the open points.
 The forks are submodules: `mpd/rmpd` (fork `aanno/rmpd` of M0Rf30/rmpd, branch
 `main`) and `mpd/rmpc` (fork `aanno/rmpc` of mierak/rmpc, branch `master`).
 
@@ -20,14 +20,16 @@ and Snapweb manage them), just as they stay outside DLNA.
   snapserver, one stream per partition if you like. Snapcast ships the control script
   `meta_mpd.py` (`reference/snapcast/server/etc/plug-ins/`, enabled with
   `controlscript=` on the stream). It maps Snapweb's `Stream.Control` to MPD
-  commands and MPD's state to the stream's properties. snapcast-rs has no control
-  scripts.
+  commands, MPD's state to the stream's properties, and the stream's `volume` to
+  MPD's `setvol`. snapcast-rs has no control scripts.
 - **What this design adds:**
   1. **Discovery:** a client learns which stream belongs to its partition (`stream_*`
      attributes, the `streams` command). Today that is configuration in the user's head.
   2. **Local playback in the client:** rmpc presses play and hears it on the same
      machine, in sync if the stream is Snapcast.
-  3. **Control from Snapweb without a script:** the output itself (rmpd) answers
+  3. **A follower:** a room that plays whenever the partition plays, without a UI,
+     with Snapcast or with MPD's httpd output.
+  4. **Control from Snapweb without a script:** the output itself (rmpd) answers
      `Stream.Control`.
 
   An RFC to MPD must open with this list.
@@ -36,14 +38,19 @@ and Snapweb manage them), just as they stay outside DLNA.
 
 | # | Decision | Date, by | Why |
 |---|---|---|---|
-| 1 | **rmpd and rmpc for the PoC**, although neither is the ideal fit (rmpd's partitions share one player; rmpc is a TUI) | 2026-12-14, the user | Rust: rmpd links `gst-snapcast-engine` directly; rmpc can link `snapsrc` |
-| 2 | **Discovery through output attributes, not new player semantics.** Reserved, read-only `stream_*` attributes in `outputs` (MPD 0.21's attribute map), plus a read-only `streams` command across partitions | proposed | The smallest upstream change; existing clients ignore unknown attributes |
-| 3 | **No claim command** (`streamclaim` dropped) | proposed | Presence: the engine counts listeners. Existence: the stream is acquired before its URI is published. Playing to nobody: unheard detection pauses the partition. Followers: they watch `changed: output` |
+| 1 | **rmpd and rmpc for the PoC, not fixed.** Alternatives: see below | 2026-12-14/15, the user | Rust; the licences no longer matter (decision 9) |
+| 2 | **Discovery through output attributes, not new player semantics.** Reserved, read-only `stream_*` attributes in `outputs` (MPD 0.21's attribute map), plus a read-only `streams` command across partitions | 2026-12-15, the user (more configuration is fine) | The smallest upstream change; existing clients ignore unknown attributes |
+| 3 | **No claim command** (`streamclaim` dropped) | 2026-12-15, agreed | Presence: the daemon counts listeners. Existence: the stream is acquired before its URI is published. Playing to nobody: unheard detection pauses the partition. Followers follow the partition's state |
 | 4 | **The player joins the stream itself** (`snapsrc` calls `Group.SetStream`); MPD never touches room state | given | Built (`snapsrc`'s `stream` property, convention 1) |
 | 5 | **URI and MIME as for DLNA:** `snapcast-tcp://host:1704/<stream>?control=1705`, `audio/x-snapcast-tcp` | given | `docs/dlna-snapcast-protocol.md` |
-| 6 | **Stream name `mpd-{partition}`** | proposed | Avoids a clash with `default` (the session helper's default stream, which would get `StreamTaken`) |
-| 7 | **httpd is the vehicle upstream:** MPD's httpd output publishes `stream_uri`/`stream_mime` too | proposed | Discovery helps every MPD user, with or without Snapcast. The Snapcast output itself never goes upstream |
-| 8 | **The follower: open** | 2026-12-14, the user: needs more discussion | Open point 1 |
+| 6 | **Stream name `mpd-{partition}`**, fixed for the PoC | 2026-12-15, the user | Avoids a clash with `default` (the session helper's default stream, which would get `StreamTaken`) |
+| 7 | **httpd is the vehicle upstream: MPD's httpd output publishes `stream_uri`/`stream_mime` too.** Important, don't forget it | 2026-12-15, the user | Discovery helps every MPD user, with or without Snapcast. The Snapcast output itself never goes upstream to MPD |
+| 8 | **The follower comes**, as a small standalone program that follows the partition's state (whoever pressed play). It works without Snapcast (httpd) | 2026-12-15, the user | With httpd a follower is the only way to get "this room plays when MPD plays" without a UI. Following the state needs no claim |
+| 9 | **No linking of our GPL code into rmpd or rmpc.** rmpd's Snapcast output speaks the daemon's IPC in its own code; the clients use gstreamer-rs and load `snapsrc` as an installed plugin. Contributions follow each upstream's licence | 2026-12-15, the user | Everything can go upstream; the daemon is a separate program |
+| 10 | **The daemon's IPC is the command channel for every sender** (rmpd now, a C++ MPD output later): `Acquire`, `Pcm`, `Properties`, `Command`, `Listeners`. The sender part is declared stable together with the first rmpd sender, after the fixes in "The IPC" below | 2026-12-15, agreed | One Spec B for all senders; outside senders need a contract |
+| 11 | **Volume is mapped:** rmpd's software mixer is the stream's volume (a master volume for all rooms on it); reported as the `volume`/`mute` properties, set through `Stream.SetProperty` once snapcast-rs passes that on | 2026-12-15, agreed | Snapcast's stream API has it, `meta_mpd.py` does it; room volumes stay with Snapcast |
+| 12 | **`snapsrc` gets a `uri` property** (a setter for its URI handler) | 2026-12-15, agreed | `gst-launch` lines and generic code; `playbin` already works through the URI handler |
+| 13 | **`mpd-stream-player` (our library: the play rule, the pipelines) is MIT OR Apache-2.0** and depends only on gstreamer-rs | 2026-12-15, agreed | rmpc and the follower can link it under their licences. A new licence in this repository; all other crates stay GPL-3.0-only |
 
 ## Spec A: the protocol extension (for upstream)
 
@@ -73,82 +80,135 @@ streams
 outputid: 3
 outputname: Snapcast
 partition: kitchen
-stream_uri: snapcast-tcp://192.168.1.2:1704/mpd-kitchen?control=1705
+stream_uri: snapcast-tcp://:1704/mpd-kitchen?control=1705
 stream_mime: audio/x-snapcast-tcp
 stream_id: mpd-kitchen
 stream_listeners: 2
 OK
 ```
 
-**The host in `stream_uri`.** The output may run behind any address, and the daemon is
-on the same host as the server. Two candidates:
+**The host in `stream_uri`: relative (decided 2026-12-15, the user).** A `stream_uri`
+without a host resolves against the host the client used to reach MPD. The server
+stays stateless and the attributes stay plain stored values. An optional configured
+`advertise_host` publishes a complete URI (NAT, proxies). The client must resolve the
+URI before passing it on: an empty host means mDNS to `snapsrc`, so an unresolved URI
+must never reach it. Unix-socket clients resolve against `localhost`. Filling in the
+host per connection (dms's way) stays possible later as an addition.
 
-| | a. The server fills in the host per connection (dms's way: the local address of the client's connection, IPv4 first) | b. **Relative:** `stream_uri` without a host resolves against the host the client used to reach MPD |
-|---|---|---|
-| Pro | Every client gets a complete URI | The server stays stateless; attributes stay plain stored values; the client already knows the host |
-| Con | `outputs` depends on the connection: unusual for MPD, a harder sell; Unix-socket clients have no address | The client must resolve it before passing it on; an empty host means mDNS to `snapsrc`, so the URI must not reach `snapsrc` unresolved |
+## Spec B: control flowing back
 
-Proposal (2026-12-14): **b**, with an optional configured `advertise_host` that
-publishes a complete URI (NAT, proxies). This is open point 3.
+Commands arrive as the daemon's IPC `Command` frames (decision 10). The sender reads
+them on its own thread and calls rmpd's `PlayerHandle`
+(`rmpd-protocol/src/player_handle.rs`: the same command handlers MPD clients reach;
+the MPRIS integration uses it). The same mapping holds for any later sender.
 
-## Spec B: control flowing back (rmpd only)
-
-Commands arrive through the engine's `StreamHandle::on_command`. That runs on the
-engine runtime and must not block, so they go into a channel to a task that calls
-rmpd's `PlayerHandle` (`rmpd-protocol/src/player_handle.rs`: the same command handlers
-MPD clients reach; the MPRIS integration uses it).
-
-| `Stream.Control` | rmpd |
+| From Snapcast | rmpd |
 |---|---|
-| `play` | `play` if stopped, else `pause 0` |
+| `Stream.Control play` | `play` if stopped, else `pause 0` |
 | `pause` / `playPause` / `stop` | `pause 1` / `pause` / `stop` |
 | `setPosition {position}` | `seekcur <position>` |
 | `seek {offset}` | `seekcur` to elapsed + offset |
 | `next` / `previous` | `next` / `previous` |
+| `Stream.SetProperty volume` / `mute` | `setvol` (software mixer) / volume 0 and back |
+| `Stream.SetProperty loopStatus` / `shuffle` | `repeat`/`single` / `random` |
 | anything else | ignored, logged |
 
-Properties go out on rmpd's events (player, options, playlist): `playbackStatus`,
-`position` (on a state change or seek only, since clients extrapolate), `loopStatus`,
-`shuffle`, `metadata` (from `currentsong`), `canGoNext`/`canGoPrevious` from the
-queue. The MPRIS integration already maps these (copy it).
+Properties go out on rmpd's events (player, options, playlist, mixer):
+`playbackStatus`, `position` (on a state change or seek only, since clients
+extrapolate), `loopStatus`, `shuffle`, `volume`, `mute`, `metadata` (from
+`currentsong`), `canGoNext`/`canGoPrevious` from the queue. The MPRIS integration
+already maps these (copy it).
 
 - **No echo loop:** commands change the state, and properties only report it.
 - **Latency:** a pause or a seek is heard only after the audio already sent, up to
   about one Snapcast buffer (`buffer_ms`). Host test 31 run 5 showed the same thing
   for DLNA rooms: the old position for up to about a second. So send `position`
   after a seek as the target, and don't let a poll in between pull it back.
-- **Volume:** not mapped. Room volume belongs to the Snapcast clients
-  (`mixer_type = none`).
+- **Volume** (decision 11): rmpd's `mixer_type = software` scales the PCM before it
+  is sent, so it changes every room on the stream at once. Each room's own volume
+  stays a Snapcast client volume. Two gaps: snapcast-rs treats `Stream.SetProperty`
+  as "overwrite the metadata" (`snapcast-control/src/jsonrpc.rs`, `Stream.SetProperty`)
+  instead of passing it to the stream's owner as it does `Stream.Control`: a small
+  upstream PR. And Snapweb never sends a stream volume (only `Client.SetVolume`), so
+  it takes `mpc volume` or another controller.
 - **Unheard detection:** `unheard_pause = 5`. After that many seconds with no
   listeners while playing, the partition is paused. It never resumes by itself (the
   session helper's rule).
 
+## The IPC: what changes before it is declared stable
+
+The sender part of the daemon's IPC (`docs/shared-server.md`, the engine's `ipc`
+module) is used only by `snapsink` today. The wire types are already separate from
+the engine's types, and the version rules exist. To be fixed first, because after the
+declaration each costs a version bump:
+
+1. **`Command.params_json`** is JSON text inside JSON, awkward for C++ and Go. Add
+   `params` as a real JSON value; `params_json` stays for older sinks (both sent),
+   so the version stays 2 and dms isn't affected.
+2. **`Properties` is too thin for MPD.** Add `loop_status`, `shuffle`, `volume`,
+   `mute`, `art_url`, `album_artist`, `track_number` as optional fields
+   (compatible), and carry them into the stream's Snapcast properties.
+3. **Write down the rules an outside sender can't guess:** timestamps are
+   `CLOCK_MONOTONIC` µs on the same host; PCM is interleaved little-endian in the
+   format given at `Acquire`; the sender paces itself (about 200 ms ahead at most);
+   `Listeners` only comes if `Acquire` asked for it.
+4. **Who starts the daemon.** Today `snapsink` starts it (engine `shared.rs`). An
+   outside sender needs a documented rule: start `gst-snapcast-daemon` itself (found
+   on `PATH`), or rely on a user service.
+
+`Stream.SetProperty` (Spec B, volume) also needs the snapcast-rs change before the
+daemon can forward it as a `Command`.
+
 ## The PoC on rmpd
 
-**Variant b: one rmpd process per stream.** rmpd's partitions are output groups
-around one daemon-wide queue and player (`rmpd-core/src/partition.rs`), so
-"partition = stream" needs either about 180 call sites moved into the partition
-(variant a) or one process per stream. All processes share one Snapcast server through
-the daemon (shared mode), so Snapweb sees every stream. Per-partition players come
-later, if rmpd's maintainer wants them.
+**rmpd's partitions.** They are output groups around one daemon-wide queue and player
+(`rmpd-core/src/partition.rs` says so: "MPD's per-partition queues and players are not
+implemented"). For "partition = stream" there are two ways:
 
-A new crate in the fork, `rmpd-snapcast`, uses `gst-snapcast-engine` with the
-`shared` feature (no GStreamer):
+- **Variant b: one rmpd process per stream.** No change to rmpd; all processes share
+  one Snapcast server through the daemon, so Snapweb sees every stream.
+- **Variant a: real partitions in rmpd** (checked 2026-12-15). Smaller than the call
+  sites suggest (`state.queue` 91, `state.status` 95, `state.engine` 39), because
+  rmpd's state is built for it:
+  - `AppState` is a `Clone` of `Arc` fields, and each connection owns its clone
+    (`server.rs`, `handle_client_inner`) and already knows its partition
+    (`ConnectionState::current_partition`). A per-partition bundle (queue, status,
+    engine, `atomic_state`, `stream_title`, `playback_error_count`, `stop_on_error`),
+    swapped into the connection's clone on `partition`, leaves the command handlers
+    untouched.
+  - `PlaybackEngine::set_outputs` exists, and outputs carry their partition, so one
+    engine per partition with its own outputs fits; `moveoutput` updates two engines.
+  - The real work: the event bus is daemon-wide. Player, playlist, options and mixer
+    events need the partition (a tag on the bus, filtered in `idle`), while database
+    events stay global. The background tasks per partition (`queue_playback.rs`'s
+    song advance, the mixer watch); `PlayerStatus` mixes player state with the
+    global `updating_db`; the state file, MPRIS and history stay on `default`.
+  - About ten files of wiring, the command handlers unchanged. **It could go
+    upstream:** the gap is documented in rmpd's own code, the project is active and
+    takes PRs, and rmpd has no rules for AI (checked 2026-12-14). Ask the
+    maintainer first (an issue, written by the user).
+
+  Variant a is the better PoC if the maintainer agrees: one process, real MPD
+  semantics, and MPD's own partitions then behave the same.
+
+A new crate in the fork, `rmpd-snapcast` (MIT OR Apache-2.0, decision 9): an IPC
+client of the daemon in rmpd's own code (the framing and the JSON frames of
+`docs/shared-server.md`; no dependency on our crates).
 
 | Part | Role |
 |---|---|
-| registry | A process-wide `name → Arc<StreamHandle>`. The handle outlives rmpd's per-playback output instances |
-| `SnapcastOutput: AudioOutput` | Audio only: resample to the fixed stream format (fixed at acquire), f32 → S16LE, timestamps, `send_pcm` (`write` runs on a blocking thread) |
-| `SnapcastIntegration: Integration` | Acquires the stream at start (rmpd's `AudioOutput` has no enable hook: `start` means open for playback), publishes the attributes, Spec B, unheard detection |
+| registry | A process-wide `name → sender` (the IPC connection). It outlives rmpd's per-playback output instances |
+| `SnapcastOutput: AudioOutput` | Audio only: resample to the fixed stream format (fixed at `Acquire`), f32 → S16LE, timestamps, `Pcm` frames (`write` runs on a blocking thread) |
+| `SnapcastIntegration: Integration` | Starts the daemon if needed and acquires the stream at start (rmpd's `AudioOutput` has no enable hook: `start` means open for playback), publishes the attributes, Spec B, unheard detection |
 
-Timestamps (no pipeline clock: the source is a decoder):
+Timestamps (no pipeline clock: the source is a decoder; `now` is `CLOCK_MONOTONIC`):
 
 ```text
 write(samples):
     ts = anchor + frames * 1e6 / rate
     if ts < now + LEAD (50 ms):  anchor = now + LEAD; frames = 0; ts = anchor   # start, pause, seek, underrun
     while ts - now > MAX_AHEAD (200 ms): sleep (at most 20 ms)
-    send_pcm(pcm, ts); frames += n
+    send Pcm(ts, pcm); frames += n
 ```
 
 Changes to rmpd itself (small, additive): `PlayerHandle::set_output_attributes`
@@ -163,7 +223,7 @@ name = "snapcast"
 stream = "mpd-kitchen"
 format = "48000:16:2"
 codec = "flac"
-mixer_type = "none"
+mixer_type = "software"
 
 [[integration]]
 type = "snapcast"
@@ -180,7 +240,7 @@ doesn't make a burst after a seek.
 
 ## The client side
 
-**The play rule** (the same for rmpc's local playback and for a follower):
+**The play rule** (the same for rmpc's local playback and for the follower):
 
 ```text
 desired = the partition is play or pause, and an endpoint exists
@@ -194,36 +254,47 @@ a different stream_uri → rebuild. A room that Snapweb moved to another stream
 is not a change (snapsrc follows the move; don't fight it).
 ```
 
-Pipelines (the plugins registered statically, `plugin_register_static`, as in
-`gst-snapcast-session`):
+**Pipelines:** `playbin` (or `uridecodebin` into the sink) with the resolved URI for
+both kinds; GStreamer picks the source by the scheme. No dependency on our crates
+(decision 9): `snapsrc` is found as an installed plugin through its URI handler for
+`snapcast-tcp://`, and the room settings are set by property name in
+`source-setup`:
 
 ```text
-snapsrc host=H port=P control-port=C stream=S host-id=<room> display-name=<room>
-        client-name=rmpc latency-ms=<cfg> ! audioconvert ! audioresample ! <sink>
-souphttpsrc location=<uri> is-live=true ! decodebin ! audioconvert ! audioresample ! <sink>
+snapcast-tcp://H:P/S?control=C  → snapsrc   host-id=<room> display-name=<room>
+                                            client-name=rmpc latency-ms=<cfg>
+http://H:8000/                  → souphttpsrc (is-live) ! decodebin (MPD's httpd: MP3, Ogg, FLAC, WAV)
 ```
 
-`snapsrc` has no `uri` property (`playbin` uses the URI handler), so the client parses
-the URI itself. `host-id` gives the room a stable identity: without it the MAC
-address is used, and several clients on one host collide. Volume: Snapcast through
-`set-server-volume`, HTTP through the sink.
+HTTP playback is GStreamer's standard path (`gst-plugins-good`'s `souphttpsrc` and the
+usual decoders); nothing of ours is needed. `host-id` gives the room a stable
+identity: without it the MAC address is used, and several clients on one host collide.
+Volume: Snapcast through `snapsrc`'s `set-server-volume`, HTTP through the sink.
+
+**`mpd-stream-player`** (decision 13): the play rule and the pipelines; state and
+endpoint in, the pipeline managed, no MPD library.
 
 **rmpc** (`mpd/rmpc`): `rmpc-mpd` parses `attribute:` lines into `Output.attributes`
-(today it ignores them: `proto_client.rs`, `from_mpd.rs`) and gains `streams`. `rmpc` gets
-a `local_playback` module behind a cargo feature, fed from its idle handling
-(`core/event_loop.rs`, `IdleEvent::Player` and `IdleEvent::Output`). The pipeline
-logic is a library of ours, `mpd-stream-player`: state and endpoint in, the pipeline
-managed, no MPD library.
+(today it ignores them: `proto_client.rs`, `from_mpd.rs`) and gains `streams`. `rmpc`
+gets a `local_playback` module behind a cargo feature, fed from its idle handling
+(`core/event_loop.rs`, `IdleEvent::Player` and `IdleEvent::Output`), using
+`mpd-stream-player`.
+
+**The follower** (decision 8): a small program, `mpd-follower`, MIT OR Apache-2.0
+like the library: `mpd_client` (MIT OR Apache-2.0, tokio) for the idle loop, plus
+`mpd-stream-player`. Configuration: the MPD server, the partition, the room identity,
+a fallback URL for stock MPD.
 
 ## Licenses and contribution rules
 
-- **GPL meets permissive.** snapcast-rs and this repo are GPL-3.0. rmpd is MIT OR
-  Apache-2.0, rmpc is BSD-3-Clause. A binary that links `gst-snapcast-engine`,
-  `snapsrc` or `mpd-stream-player` is GPL-3.0 as a whole. That is fine in the forks,
-  but upstream rmpd or rmpc won't take such a dependency. Upstream gets only the
-  protocol parts (Spec A, attribute parsing, `streams`). For rmpc's local playback
-  upstream, the client would have to spawn a separate GPL program (a player process)
-  instead of linking it. This is open point 4.
+- **No linking across licences** (decision 9). snapcast-rs and this repo are
+  GPL-3.0. rmpd is MIT OR Apache-2.0, rmpc is BSD-3-Clause. Our code in the forks is
+  under the fork's licence: rmpd talks to the daemon over its socket (a separate GPL
+  program; talking to it isn't linking), rmpc and the follower load `snapsrc` at
+  runtime as an installed GStreamer plugin. Whether a GPL plugin loaded at runtime
+  makes the program a GPL work is disputed; it is common GStreamer practice, and the
+  program's source keeps its licence either way. The conservative fallback is
+  spawning a player process.
 - **rmpc's rules for AI** (`AGENTS.md`, `CONTRIBUTING.md`, "AI usage"): disclose AI use
   in every message, commits included, with the text `(AI-assisted)`. Never create
   issues or PRs: if asked, put a file in the diff that says "These changes were AI
@@ -231,34 +302,43 @@ managed, no MPD library.
   human; AI-generated text goes only in its own labelled section. The contributor
   must understand the change. rmpd has no such file (checked 2026-12-14).
 
+## Alternatives to rmpd and rmpc (looked at 2026-12-15)
+
+| | Licence | For us |
+|---|---|---|
+| **MPD** (C++) | GPL-2.0-or-later | The reference and the upstream target of Spec A; real per-partition players. Prototype Spec A and the httpd attributes here: that patch is the RFC's proof. A Snapcast output in MPD would be an IPC sender (decision 10), later |
+| **rmpd** (Rust) | MIT OR Apache-2.0 | Active; partitions only as output groups (variant a fixes that). Good for the Snapcast output |
+| Mopidy-MPD (Python) | Apache-2.0 | No partitions, no output toggling, maintenance on life support: out |
+| **rmpc** (Rust, TUI) | BSD-3-Clause | Active, strict AI rules; fine for the PoC |
+| Euphonica (Rust, GTK4) | GPL-3.0-or-later | A GUI fits "press play, hear it here" better than a TUI; beta. Not looked at in depth |
+| ncmpcpp (C++, TUI) | GPL-2.0-or-later | Mature; C++, no gain over rmpc |
+| `mpd_client` (Rust crate) | MIT OR Apache-2.0 | The follower's MPD library |
+
+With decision 9 the licences no longer decide. Proposal: keep rmpd (variant a if its
+maintainer agrees) and rmpc for the PoC, prototype Spec A in MPD itself, and look at
+Euphonica when a GUI client is wanted.
+
 ## Path upstream
 
-1. MPD: a discussion issue with the RFC (what's new, Spec A), linking the PoC.
-2. MPD: `protocol.rst` (the reserved attributes, `streams`), then the implementation,
-   with httpd publishing.
-3. rmpd: the same protocol surface. Per-partition players as a separate proposal.
-4. rmpc: attribute parsing and `streams` in `rmpc-mpd` (small). Local playback stays in
-   the fork while it links GPL code.
+1. MPD: a discussion issue with the RFC (what's new, Spec A), linking the PoC and the
+   MPD patch with httpd publishing (decision 7).
+2. MPD: `protocol.rst` (the reserved attributes, `streams`), then the implementation.
+3. rmpd: per-partition players (variant a), if the maintainer wants them; the
+   protocol surface; the Snapcast output (an IPC sender, no GPL dependency).
+4. rmpc: attribute parsing and `streams` in `rmpc-mpd` (small); local playback with
+   `mpd-stream-player`. Under rmpc's AI rules: the user opens the PRs.
+5. snapcast-rs: `Stream.SetProperty` passed to the stream's owner.
 
-PoC order: rmpd variant b with the Snapcast output and httpd attributes →
-`mpd-stream-player` → rmpc's local playback → the MPD RFC.
+PoC order: the IPC fixes and the `snapsrc` `uri` property → rmpd (variant a or b)
+with the Snapcast output and httpd attributes → `mpd-stream-player` and the follower →
+rmpc's local playback → the MPD patch and RFC.
 
 ## Open points
 
-1. **The follower** (the user, 2026-12-14: needs discussion). Its job would be a room
-   that plays whenever the partition plays, without a UI. Against it: in Snapcast a
-   room already follows by being an always-connected client whose group is on the
-   stream (silence when nothing plays). A follower would add only the discovery of the
-   URI and starting and stopping. If it comes: does it follow the partition's state
-   (whoever plays), or only our client's play (that needs a marker of who started,
-   which is a claim again)? Where would it live: rmpcd (Lua plugin, spawning a player)
-   or a small binary in this workspace (`mpd_client` + `snapsrc`)?
-2. **Stream naming:** `mpd-{partition}` fixed, or configurable?
-3. **The host in `stream_uri`:** relative (b) or filled in per connection (a)?
-4. **Licenses:** is GPL for the fork binaries acceptable, and does rmpc's local
-   playback link our library or spawn a player process?
-5. **Sender IPC stable?** A C++ MPD output would be an external sender of the daemon
-   (`Acquire`, `Pcm`, `Properties`, `Command`, `Listeners`), a part
-   `docs/shared-server.md` doesn't declare stable yet. Only needed after rmpd.
-6. **Timing:** after dms #205 and the gmrender PRs have answers, unless MPD is what
-   the user wants for daily use.
+1. **rmpd variant a or b:** ask rmpd's maintainer about per-partition players (the
+   user writes the issue).
+2. **The follower's details:** one partition per process or several; how it names
+   its room (`host-id`); where it runs (a user service next to the daemon?).
+3. **Euphonica** instead of or besides rmpc, when a GUI is wanted.
+4. **Timing:** after dms #205 and the gmrender PRs have answers, unless MPD is what
+   the user wants for daily use (agreed 2026-12-15).
