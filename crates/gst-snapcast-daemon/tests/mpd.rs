@@ -19,6 +19,8 @@ use gst_snapcast_engine::ipc::{
 struct MpdState {
     /// `play`, `pause` or `stop`.
     state: String,
+    /// The mixer's volume.
+    volume: u8,
     /// Every command received, in order.
     commands: Vec<String>,
     /// Bumped on every change; an `idle` returns `changed: player` when it moves.
@@ -38,6 +40,7 @@ impl FakeMpd {
         let port = listener.local_addr().unwrap().port();
         let state = Arc::new(Mutex::new(MpdState {
             state: "play".into(),
+            volume: 40,
             ..MpdState::default()
         }));
         let shared = Arc::clone(&state);
@@ -120,10 +123,10 @@ fn serve(connection: TcpStream, state: &Mutex<MpdState>) {
                 .to_owned(),
             "partition kitchen" => "OK\n".to_owned(),
             "status" => format!(
-                "volume: 40\nrepeat: 0\nrandom: 1\nsingle: 0\nplaylistlength: 2\nstate: {}\n\
+                "volume: {}\nrepeat: 0\nrandom: 1\nsingle: 0\nplaylistlength: 2\nstate: {}\n\
                  song: 0\nsongid: 1\nnextsong: 1\nnextsongid: 2\nelapsed: 3.5\nduration: 200.0\n\
                  partition: kitchen\nOK\n",
-                s.state
+                s.volume, s.state
             ),
             "currentsong" => {
                 "file: a/song.flac\nTitle: Fake Song\nArtist: Fake Band\nTrack: 4\nOK\n".to_owned()
@@ -133,6 +136,15 @@ fn serve(connection: TcpStream, state: &Mutex<MpdState>) {
                 s.version += 1;
                 "OK\n".to_owned()
             }
+            c if c.starts_with("setvol ") => match c[7..].parse() {
+                Ok(volume) => {
+                    s.volume = volume;
+                    s.version += 1;
+                    "OK\n".to_owned()
+                }
+                Err(_) => "ACK [2@0] {setvol} Integer expected\n".to_owned(),
+            },
+            "repeat 1" | "single 1" => "OK\n".to_owned(),
             _ => "ACK [5@0] {} unknown command\n".to_owned(),
         };
         drop(s);
@@ -202,7 +214,8 @@ fn wait_for_properties(
 }
 
 /// An MPD output acquires its stream with `mpd`: the daemon finds the output's
-/// partition, publishes MPD's state, and turns `Stream.Control` into MPD commands
+/// partition, publishes MPD's state, and turns `Stream.Control` and
+/// `Stream.SetProperty` into MPD commands
 /// instead of sending them to the output.
 #[test]
 fn the_daemon_controls_the_mpd_partition_of_the_output() {
@@ -277,6 +290,20 @@ fn the_daemon_controls_the_mpd_partition_of_the_output() {
     );
     mpd.wait_for_command("pause 1");
     wait_for_properties(control, |p| p["playbackStatus"] == "paused");
+
+    // A controller sets the volume and the loop: MPD's mixer and options.
+    rpc(
+        control,
+        r#"{"jsonrpc":"2.0","id":3,"method":"Stream.SetProperty","params":{"id":"mpd-rooms","property":"volume","value":70}}"#,
+    );
+    mpd.wait_for_command("setvol 70");
+    wait_for_properties(control, |p| p["volume"] == 70);
+    rpc(
+        control,
+        r#"{"jsonrpc":"2.0","id":4,"method":"Stream.SetProperty","params":{"id":"mpd-rooms","property":"loopStatus","value":"track"}}"#,
+    );
+    mpd.wait_for_command("repeat 1");
+    mpd.wait_for_command("single 1");
 
     // The output gets no command: the daemon handled it.
     reader

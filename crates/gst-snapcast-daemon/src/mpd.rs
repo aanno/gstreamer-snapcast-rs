@@ -131,12 +131,17 @@ pub enum State {
     Pause,
 }
 
-/// The MPD command for a controller's command, as words (the command and its
-/// arguments), or `None` for one the bridge doesn't support. `state` is the
+/// The MPD commands for a controller's command, each as words (the command and
+/// its arguments), or `None` for one the bridge doesn't support. `state` is the
 /// partition's state (`play` resumes a paused partition, `playPause` toggles).
-/// The mapping is `meta_mpd.py`'s.
-pub fn translate(command: &StreamCommand, state: State) -> Option<Vec<String>> {
-    let words = |w: &[&str]| Some(w.iter().map(|s| (*s).to_owned()).collect());
+/// The mapping is `meta_mpd.py`'s, `setProperty` included: `volume` (MPD's
+/// mixer), `shuffle` (`random`) and `loopStatus` (`repeat` and `single`); MPD has
+/// no mute and no rate.
+pub fn translate(command: &StreamCommand, state: State) -> Option<Vec<Vec<String>>> {
+    if let Some((property, value)) = command.as_set_property() {
+        return set_property(property, value);
+    }
+    let words = |w: &[&str]| Some(vec![w.iter().map(|s| (*s).to_owned()).collect()]);
     let seconds = |key: &str| command.params.get(key).and_then(serde_json::Value::as_f64);
     match command.command.as_str() {
         "play" if state == State::Stop => words(&["play"]),
@@ -152,11 +157,37 @@ pub fn translate(command: &StreamCommand, state: State) -> Option<Vec<String>> {
         "previous" => words(&["previous"]),
         "setPosition" => {
             let position = seconds("position")?.max(0.0);
-            Some(vec!["seekcur".into(), format!("{position}")])
+            Some(vec![vec!["seekcur".into(), format!("{position}")]])
         }
         "seek" => {
             let offset = seconds("offset")?;
-            Some(vec!["seekcur".into(), format!("{offset:+}")])
+            Some(vec![vec!["seekcur".into(), format!("{offset:+}")]])
+        }
+        _ => None,
+    }
+}
+
+/// [`translate`] for `setProperty`.
+fn set_property(property: &str, value: &serde_json::Value) -> Option<Vec<Vec<String>>> {
+    let command = |name: &str, argument: String| vec![name.to_owned(), argument];
+    let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
+    match property {
+        "volume" => {
+            let volume = value.as_i64()?.clamp(0, 100);
+            Some(vec![command("setvol", volume.to_string())])
+        }
+        "shuffle" => Some(vec![command("random", flag(value.as_bool()?))]),
+        "loopStatus" => {
+            let (repeat, single) = match value.as_str()? {
+                "none" => (false, false),
+                "track" => (true, true),
+                "playlist" => (true, false),
+                _ => return None,
+            };
+            Some(vec![
+                command("repeat", flag(repeat)),
+                command("single", flag(single)),
+            ])
         }
         _ => None,
     }
@@ -468,9 +499,12 @@ impl Session<'_> {
             info!(command = %command.command, params = %command.params, "command not supported");
             return Ok(());
         };
-        info!(command = %command.command, mpd = %words.join(" "), "command");
-        let words: Vec<&str> = words.iter().map(String::as_str).collect();
-        self.run(&words).await
+        for words in words {
+            info!(command = %command.command, params = %command.params, mpd = %words.join(" "), "command");
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            self.run(&words).await?;
+        }
+        Ok(())
     }
 
     async fn run(&self, words: &[&str]) -> Result<(), String> {
@@ -505,7 +539,13 @@ mod tests {
     }
 
     fn words(command: &StreamCommand, state: State) -> Option<String> {
-        translate(command, state).map(|w| w.join(" "))
+        translate(command, state).map(|commands| {
+            commands
+                .iter()
+                .map(|w| w.join(" "))
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
     }
 
     #[test]
@@ -537,6 +577,34 @@ mod tests {
         assert_eq!(words(&back, State::Play).as_deref(), Some("seekcur -10"));
         assert_eq!(words(&command("seek", none.clone()), State::Play), None);
         assert_eq!(words(&command("rewind", none), State::Play), None);
+    }
+
+    #[test]
+    fn properties_become_mpd_commands() {
+        let set = |property: &str, value: serde_json::Value| {
+            words(&StreamCommand::set_property(property, value), State::Play)
+        };
+        assert_eq!(set("volume", json!(40)).as_deref(), Some("setvol 40"));
+        assert_eq!(set("volume", json!(140)).as_deref(), Some("setvol 100"));
+        assert_eq!(set("shuffle", json!(true)).as_deref(), Some("random 1"));
+        assert_eq!(set("shuffle", json!(false)).as_deref(), Some("random 0"));
+        assert_eq!(
+            set("loopStatus", json!("track")).as_deref(),
+            Some("repeat 1; single 1")
+        );
+        assert_eq!(
+            set("loopStatus", json!("playlist")).as_deref(),
+            Some("repeat 1; single 0")
+        );
+        assert_eq!(
+            set("loopStatus", json!("none")).as_deref(),
+            Some("repeat 0; single 0")
+        );
+        // MPD has neither; and what the server didn't check is ignored.
+        assert_eq!(set("mute", json!(true)), None);
+        assert_eq!(set("rate", json!(1.0)), None);
+        assert_eq!(set("volume", json!("loud")), None);
+        assert_eq!(set("loopStatus", json!("always")), None);
     }
 
     #[test]
