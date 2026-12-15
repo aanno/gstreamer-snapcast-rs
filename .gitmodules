@@ -26,3 +26,10 @@
 [submodule "mpd/rmpc"]
 	path = mpd/rmpc
 	url = git@github.com:aanno/rmpc.git
+[submodule "mpd/mpd_client"]
+	path = mpd/mpd_client
+	url = git@github.com:elomatreb/mpd_client.git
+
+[submodule "mpd/MPD"]
+	path = mpd/MPD
+	url = git@github.com:MusicPlayerDaemon/MPD.git
