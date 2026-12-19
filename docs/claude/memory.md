@@ -177,6 +177,9 @@ What works, with the tests that cover it (details in the archives and in
 - 12 and 13 (`pipewiresink` by ear and measured; only if worth it);
 - 19 (`pipewiresink` with the volume patch, below);
 - DLNA test 14 overnight (`docs/dlna-tests.md`); the 45-minute run passed.
+- 32, MPD on the host (2026-12-19): the MPD build of `docs/mpd/mpd-build.md`, the
+  example `mpd.conf`, the daemon's systemd user unit, the fork's output with
+  followers, MPD as a user service, partitions, rmpc's local playback, stock MPD.
 
 ### DLNA PoC
 

@@ -40,6 +40,9 @@ Without `--features local_playback` you get plain rmpc, without GStreamer.
 
 After updating the branch, run the `cargo install` line again.
 
+Tried: `cargo build` and `cargo build --release` in `mpd/rmpc` (the user,
+2026-12-19). `cargo install` and the rest: host test 32 G (`docs/testing-host.md`).
+
 Nightly rustfmt (in the devcontainer's Dockerfile) is only for working on rmpc's code
 (its `rustfmt.toml` uses nightly options), not for building it.
 

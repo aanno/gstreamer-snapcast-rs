@@ -2040,6 +2040,105 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         snapcast-rs refuses it (`Dynamic stream addition requires
         application-owned stream orchestration`, a WARN; `docs/dlna-controllers.md`).
 
+32. **MPD on the host: the fork, the daemon's unit, rmpc, stock MPD** (2026-12-19;
+    `README-mpd.md`, `docs/mpd/`, `docs/claude/mpd-design.md`). The MPD parts were
+    only tried by hand in the devcontainer (2026-12-15, a minimal MPD, a DSF tone into
+    a WAV file). This test runs them as a user would: a full MPD build, the user's
+    music, real sound cards, systemd. Each part stands alone; note the result per
+    letter.
+    - **A. Build MPD** (`docs/mpd/mpd-build.md`).
+      1. Install the Fedora packages listed there. Note every name that is wrong or
+         missing (they were written without a Fedora at hand), and fix the list.
+      2. `ffmpeg -hide_banner -decoders | grep -i aac`: is AAC there with
+         `ffmpeg-free`, or is RPM Fusion's FFmpeg needed?
+      3. The `meson setup` line as written. Expect no error; an error names a missing
+         pkg-config module.
+      4. `ninja -C output/release install`, then `~/.local/bin/mpd --version`: the
+         decoders `flac`, `mpg123`, `opus`, `ffmpeg`; the output `snapcast_daemon`;
+         the input `curl`; under "Other features" `avahi`, `dbus`, `icu`, `inotify`,
+         `ipv6`, `systemd`. And `ldd ~/.local/bin/mpd | grep -E 'sqlite|uring|pcre2|libz'`
+         lists all four.
+    - **B. The configuration** (`docs/mpd/mpd.conf`, copied to
+      `~/.config/mpd/mpd.conf`, `music_directory` adjusted).
+      1. `mpd --no-daemon --stderr ~/.config/mpd/mpd.conf`: no config error; the
+         first scan of the library finishes (`mpc stats`).
+      2. Play a FLAC, an MP3, an Opus and an AAC (`.m4a`) file, and a 44.1 kHz file
+         (resampled to the stream's 48 kHz by soxr). All play, with tags.
+      3. Stickers work: `mpc sticker "<a file>" set rating 5`, then `get`.
+      4. A web radio URL plays (`mpc add http://…`; curl).
+    - **C. The daemon as a service** (`docs/install.md`, "The daemon as a service").
+      1. `make install`; `~/.config/systemd/user/gst-snapcast-daemon.service` has
+         `ExecStart=` with the full path to `~/.local/bin`.
+      2. `systemctl --user daemon-reload && systemctl --user enable --now
+         gst-snapcast-daemon`. `systemctl --user status gst-snapcast-daemon` is
+         active, and stays active after a minute with no sender (`--grace-secs none`).
+         `journalctl --user -u gst-snapcast-daemon` shows `Daemon listening …
+         grace=None`.
+      3. A sender (`make listen-send`) uses it: no second daemon
+         (`pgrep -x gst-snapcast-da` prints one PID, the service's).
+      4. **Takeover:** `systemctl --user stop gst-snapcast-daemon`, start a sender
+         (it spawns its own daemon), then `systemctl --user start
+         gst-snapcast-daemon`. Expect the service's daemon to exit at once (another
+         holds the lock), restart every 5 s, and take over about 5 s after the sender
+         stops. Is the journal readable during this?
+      5. `systemctl --user stop gst-snapcast-daemon`: the socket is gone; senders
+         reconnect when it starts again.
+    - **D. MPD with the `snapcast_daemon` output** (the fork; `README-mpd.md`,
+      "Quick start").
+      1. MPD in the foreground first, the daemon's service running. Play from rmpc
+         or `mpc`. `mpc outputs` shows the output with `stream_uri` and
+         `stream_mime`; Snapweb (<http://localhost:1780>) shows the stream
+         `mpd-rooms` with the song's title.
+      2. Two followers, on this host and a second machine (`mpd-follower --mpd
+         <host>`, a real sound card each). They play in sync (`SRC=ticks` isn't
+         available here: listen to a track with sharp attacks, or record both).
+      3. From Snapweb: play, pause, seek, next, previous reach MPD (`mpc status`).
+         Each room's volume in Snapweb changes one room; `mpc volume 50` changes
+         every room.
+      4. `unheard_pause "30"` on the output: stop all followers while MPD plays.
+         About 30 s later MPD pauses, and stays paused.
+      5. MPD restarted (`mpc kill`, start again): the followers reconnect and play
+         when MPD plays again.
+    - **E. MPD as a user service** (`docs/mpd/mpd-build.md`, "Running it").
+      1. `systemctl --user edit mpd` with `Wants=` and `After=
+         gst-snapcast-daemon.service`; `systemctl --user enable --now mpd`. D.1
+         again: does MPD's sandbox (`PrivateUsers=yes`, `ProtectSystem=yes`) let the
+         output reach the daemon's socket?
+      2. `systemctl --user restart mpd`: the daemon keeps running (its own service),
+         the followers continue after MPD is back.
+      3. For comparison, without the daemon's service: stop it, let MPD start the
+         daemon (D.1), then `systemctl --user stop mpd`. Expect the daemon to stop
+         with MPD (it is in MPD's cgroup). This is why the unit exists; note what
+         actually happens.
+    - **F. Partitions.**
+      1. Uncomment the `kitchen` partition and add a second `snapcast_daemon` output
+         named `Kitchen`. Move it in with rmpc (or `mpc` in that partition:
+         `moveoutput Kitchen`). A follower with `--partition kitchen` plays the
+         kitchen's queue, independent of the default partition; the daemon controls
+         the kitchen (play from Snapweb's `mpd-kitchen` stream).
+      2. Restart MPD. Expected (a known limit, `README-mpd.md`): the output is back in
+         `default`. Confirm, and check that moving it again is enough.
+    - **G. rmpc with local playback** (`docs/mpd/rmpc-build.md`). The build works
+      (`cargo build`, `cargo build --release`, the user, 2026-12-19).
+      1. `cargo install --locked --path rmpc --features local_playback`, the
+         `local_playback` section in `config.ron`.
+      2. Press play: the `[zxcvH]` box shows `H` highlighted, the room
+         `<hostname>-rmpc` appears in Snapweb and plays in sync with the followers.
+         `H` switches it off and on.
+      3. Pause in rmpc: the room stays joined (silence), play resumes without a
+         reconnect.
+    - **H. Stock MPD** (`README-mpd.md`, "Stock MPD": untested so far). Fedora's
+      `mpd` package (or the upstream `master` branch built as in A, without
+      `-Dsnapcast_daemon`), on another port or with the fork stopped.
+      1. An output `type "snapcast"`, `format "48000:16:2"`; the daemon's service
+         **stopped** (both want port 1704). `mpd-follower --mpd <host> --fallback-url
+         'snapcast-tcp://<MPD>:1704/'` on two machines: in sync; pause keeps them
+         joined; stop stops them.
+      2. rmpc with `fallback_url: Some("snapcast-tcp://<MPD>:1704/")`: plays the same.
+      3. An `httpd` output instead and `--fallback-url 'http://<MPD>:8000/'`: plays,
+         not in sync; pause disconnects, play reconnects.
+      4. A C++ `snapclient -h <host>` on the `snapcast` output, for comparison.
+
 ## Gotchas
 
 General ones are in [testing.md](testing.md#gotchas-both-environments).
