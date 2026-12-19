@@ -18,14 +18,14 @@ Three parts, which combine:
 
 **State: a proof of concept.** It runs with our forks of MPD and rmpc, built from the
 submodules; there are no packages, and none of it is in upstream MPD or rmpc. Stock
-MPD works only partly (below).
+MPD works only partly: [Stock MPD](#stock-mpd-its-own-snapcast-output).
 
 ## What works with what
 
 | Part | With us | Upstream | How to get it |
 |---|---|---|---|
 | MPD | publishes each output's stream (`stream_uri`, `stream_mime`, the `streams` command); the output `snapcast_daemon` | not proposed yet ([docs/upstream/mpd-stream.md](docs/upstream/mpd-stream.md) is a draft) | build the fork: submodule `mpd/MPD`, branch `aanno/snapcast-daemon` |
-| Stock MPD | its `httpd` output played by `mpd-follower --fallback-url` (no sync, no discovery) | | your distribution |
+| Stock MPD | its `snapcast` output (in sync) or `httpd` output (no sync), played by `mpd-follower --fallback-url`; no discovery, no control from Snapcast; not tried on stock MPD yet | | your distribution |
 | `mpd-follower` | ours, shipped with this project | | `make install` or the tarball ([docs/install.md](docs/install.md)) |
 | rmpc | local playback (cargo feature `local_playback`) | not proposed | build the fork: submodule `mpd/rmpc`, branch `aanno/local-playback` |
 | Snapcast controllers | Snapweb: play, pause, seek, skip, the rooms' volumes; others also MPD's volume, repeat and shuffle | | Snapweb: `scripts/fetch-snapweb.sh` |
@@ -68,6 +68,39 @@ rooms and controls MPD. For
 rmpc's local playback, build `mpd/rmpc` with `--features local_playback` and add a
 `local_playback` section to its config (`mpd/rmpc/README.md`).
 
+## Stock MPD: its own `snapcast` output
+
+Without our fork, MPD's built-in `snapcast` output can feed the rooms: MPD is then a
+small Snapcast server itself (one stream, PCM), and `mpd-follower` plays it in sync.
+The follower can't discover it there, so it gets the URL:
+
+```
+audio_output {
+	type    "snapcast"
+	name    "Rooms"
+	format  "48000:16:2"   # required by this output
+	# port  "1704"         # the default
+}
+```
+
+```sh
+mpd-follower --mpd musicbox --fallback-url 'snapcast-tcp://<MPD>:1704/'
+```
+
+`<MPD>` becomes the host the follower reached MPD at. Pause and play behave as with
+the fork (the room stays joined and plays silence). For a second partition, give it
+its own `snapcast` output on another `port`, and its followers that port.
+
+What's missing compared with the fork and the shared server: no Snapweb or other
+Snapcast controller (MPD's output has no JSON-RPC), so no room volumes and no groups;
+nothing that drives MPD from Snapcast; no discovery. The follower needs our
+snapcast-rs (the fix `fix(proto): accept Server Settings with missing fields`,
+included in `make install`); rmpc's local playback has no fallback URL yet.
+
+**State: untested on stock MPD.** The follower has played this output of our fork
+(2026-12-15), which is the same code apart from the published attributes; stock MPD
+itself hasn't been tried.
+
 ## Where the details are
 
 - The output's settings: `mpd/MPD/doc/plugins.rst`, section `snapcast_daemon`.
@@ -80,8 +113,8 @@ rmpc's local playback, build `mpd/rmpc` with `--features local_playback` and add
 
 ## Limits
 
-- **Everything needs our MPD fork,** except the follower playing a stock MPD's httpd
-  output (no sync).
+- **Everything needs our MPD fork,** except the follower playing a stock MPD's
+  `snapcast` output (in sync) or `httpd` output (no sync), given by `--fallback-url`.
 - **The stream appears with MPD's first playback** after its start: MPD enables an
   output only then.
 - **The daemon is per user:** a system MPD (its own user) can't reach a desktop

@@ -526,10 +526,16 @@ attributes (Spec A), and (c) the `snapcast_daemon` output (phase 5). Without the
 - **The work:** the feeder (most of the C++ output's logic, in Rust, outside MPD), the
   registry fields in the daemon, the matching in `mpd-stream-player`, the partition
   loop in `mpd-partition`.
-- **Even simpler, without the daemon:** MPD's stock `snapcast` output (MPD as a
-  Snapcast server, announced via mDNS) played by `mpd-follower` with `snapsrc`. No
-  groups and no Snapweb control; no JSON-RPC found in its source. Untested whether
-  `snapsrc` connects to it.
+- **Even simpler, without the daemon, and usable today:** MPD's stock `snapcast`
+  output (MPD as a Snapcast server, one PCM stream, announced via mDNS) played by
+  `mpd-follower --fallback-url 'snapcast-tcp://<MPD>:1704/'` (`README-mpd.md`, "Stock
+  MPD"). Needs no code: the follower takes a `snapcast-tcp://` fallback as a Snapcast
+  stream (stays joined on pause). `snapsrc` connects to this output since the
+  snapcast-rs fix `fdfcab9` (2026-12-15; tried against the fork's MPD, the same output
+  code without the attributes; stock MPD itself untested). Lost: groups, room volumes
+  and Snapweb (no JSON-RPC in its source), control of MPD from Snapcast, discovery
+  (one URL per follower; a partition needs its own output and port). rmpc's local
+  playback has no fallback URL yet. (Updated 2026-12-19.)
 
 ## Open points
 
