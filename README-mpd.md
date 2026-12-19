@@ -44,6 +44,11 @@ meson setup output/release --buildtype=release -Dsnapcast_daemon=enabled -Dnlohm
 ninja -C output/release
 ```
 
+That builds whatever MPD finds installed. For a defined build (FLAC, MP3, Opus, AAC,
+SQLite, io_uring; packages for Fedora and Debian; installing per user):
+[docs/mpd/mpd-build.md](docs/mpd/mpd-build.md). A complete, commented `mpd.conf` for
+the fork: [docs/mpd/mpd.conf](docs/mpd/mpd.conf).
+
 In `mpd.conf`, an output that feeds the shared server (it starts the daemon if none
 runs; MPD and the daemon must run as the same user on one machine):
 
@@ -103,6 +108,7 @@ itself hasn't been tried.
 
 ## Where the details are
 
+- Building MPD and an example configuration: [docs/mpd/](docs/mpd/mpd-build.md).
 - The output's settings: `mpd/MPD/doc/plugins.rst`, section `snapcast_daemon`.
 - What the daemon does as MPD's client, its volumes, and streams nobody hears:
   [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md#mpd).
