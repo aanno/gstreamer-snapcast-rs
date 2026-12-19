@@ -1,4 +1,4 @@
-//! A standalone DLNA relay (`docs/dlna-relay.md`): a UPnP control point that watches
+//! A standalone DLNA relay (`docs/dlna/dlna-relay.md`): a UPnP control point that watches
 //! one renderer, the master, and drives others, the followers, to play the same.
 //! GStreamer-free, and without Snapcast (it uses Snapcast sessions when the renderers
 //! play them).

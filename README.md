@@ -85,11 +85,11 @@ Requirements, system-wide installs, paths and ports: [docs/install.md](docs/inst
   [PipeWire desktops](docs/pipewire.md).
 - **Design and protocols:** [architecture](docs/architecture.md),
   [shared server](docs/shared-server.md), [sessions](docs/session-sender.md),
-  [DLNA design](docs/dlna-design.md), [the DLNA session protocol](docs/dlna-snapcast-protocol.md),
-  [dlna-relay inside](docs/dlna-relay.md), [multiroom conventions](docs/snapsrc-session-control.md).
+  [DLNA design](docs/dlna/dlna-design.md), [the DLNA session protocol](docs/dlna/dlna-snapcast-protocol.md),
+  [dlna-relay inside](docs/dlna/dlna-relay.md), [multiroom conventions](docs/snapsrc-session-control.md).
 - **Development:** [building and debugging](docs/development.md), [tests](docs/testing.md)
   ([host](docs/testing-host.md), [devcontainer](docs/testing-devcontainer.md),
-  [DLNA](docs/dlna-tests.md)), [upstream contributions](docs/upstream-prs.md),
+  [DLNA](docs/dlna/dlna-tests.md)), [upstream contributions](docs/upstream-prs.md),
   [state and plan](docs/claude/memory.md); agents: [CLAUDE.md](CLAUDE.md).
 
 ## License
@@ -97,7 +97,7 @@ Requirements, system-wide installs, paths and ports: [docs/install.md](docs/inst
 GPL-3.0-only, the same license as snapcast-rs. See [LICENSE](LICENSE).
 There are two exceptions:
 
-- The protocol specification [docs/dlna-snapcast-protocol.md](docs/dlna-snapcast-protocol.md)
+- The protocol specification [docs/dlna/dlna-snapcast-protocol.md](docs/dlna/dlna-snapcast-protocol.md)
   is licensed under CC BY 4.0 (attribution required when the text is copied or
   adapted), so that anyone may implement it, also in closed-source software.
 - `mpd-stream-player`, `mpd-follower` and `mpd-partition` are MIT OR Apache-2.0, so

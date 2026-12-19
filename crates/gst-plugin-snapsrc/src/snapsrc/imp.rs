@@ -64,7 +64,7 @@
 //! With `apply-volume=false` the samples are left alone (like the C++ snapclient's
 //! `--mixer none`): the application applies `volume`/`mute` itself, e.g. as the
 //! audio sink's stream volume, so that the sound server's mixer shows it (the
-//! gmrender fork does this in sessions, `docs/dlna-tests.md` finding 12).
+//! gmrender fork does this in sessions, `docs/dlna/dlna-tests.md` finding 12).
 //!
 //! In a session (with `session-control`, convention 9) the room's volume is the
 //! player's: the first element downstream with a stream volume (`GstStreamVolume`:
@@ -84,7 +84,7 @@
 //! With `stream` set (or a `snapcast-tcp://host/stream` URI), the client joins that
 //! stream and keeps a control connection to the server (`gst-snapcast-engine`,
 //! `client::session`), so that an application can treat the stream as a shared
-//! session, e.g. a DLNA renderer (`docs/dlna-snapcast-protocol.md`):
+//! session, e.g. a DLNA renderer (`docs/dlna/dlna-snapcast-protocol.md`):
 //!
 //! - The stream's properties are posted as an element message `snapcast-session`
 //!   whenever they change: `stream` (the stream the session follows: `stream`,
@@ -1568,7 +1568,7 @@ impl GstObjectImpl for SnapSrc {}
 
 /// `snapcast-tcp://host[:port]/stream[?control=port]` (see the `uri` module), so that
 /// `playbin` and `uridecodebin` pick `snapsrc` for such URIs (e.g. a DLNA renderer
-/// playing a Snapcast session, `docs/dlna-design.md`). The same as the `uri` property.
+/// playing a Snapcast session, `docs/dlna/dlna-design.md`). The same as the `uri` property.
 impl URIHandlerImpl for SnapSrc {
     const URI_TYPE: gst::URIType = gst::URIType::Src;
 

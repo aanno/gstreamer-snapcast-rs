@@ -16,7 +16,7 @@ const ACTION_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// `PlaybackStorageMedium` (`PlayMedium` in `GetMediaInfo`) of a renderer whose Pause
 /// and Seek reach every room already: the gmrender fork while it plays a Snapcast
-/// session (a vendor-defined value; `docs/dlna-snapcast-protocol.md`, "Extensions to
+/// session (a vendor-defined value; `docs/dlna/dlna-snapcast-protocol.md`, "Extensions to
 /// UPnP AV").
 pub const SHARED_MEDIUM: &str = "X-SNAPCAST-SESSION";
 

@@ -209,7 +209,7 @@ Our fork: `aanno/dms` (the submodule `dlna/dms`). It has these branches:
 <https://github.com/anacrolix/dms/issues/199>
 
 - **Asked:** would dms take Snapcast sessions (the protocol in
-  `docs/dlna-snapcast-protocol.md`), or a plugin system for them, once ready?
+  `docs/dlna/dlna-snapcast-protocol.md`), or a plugin system for them, once ready?
 - **Answer (anacrolix, 2026-11-29):** open to Snapcast: "Given it appears open-source I
   think it's fine to provide direct integration here." He also likes a pluggable
   backend for choosing between GStreamer, ffmpeg and others.
@@ -333,7 +333,7 @@ played if the output can play its scheme; no Snapcast code. Plan:
 ## rupnp (`jakobhellermann/rupnp`)
 
 Our fork: `aanno/rupnp` (the submodule `rupnp/`, branch `aanno/fixes`), the base of
-`dlna-relay` (`docs/dlna-relay.md`). Upstream's last commit is from 2025-06-30.
+`dlna-relay` (`docs/dlna/dlna-relay.md`). Upstream's last commit is from 2025-06-30.
 
 ### Issue #20: "I've got some patches" (2026-12-05, open)
 
@@ -354,5 +354,5 @@ Our fork: `aanno/rupnp` (the submodule `rupnp/`, branch `aanno/fixes`), the base
 <https://github.com/saivert/pwvucontrol/issues/125>
 
 - **What:** a stream that asked for a specific sink is listed as "Default (…)",
-  although it plays there. Found in DLNA test 13 (`docs/dlna-tests.md`).
+  although it plays there. Found in DLNA test 13 (`docs/dlna/dlna-tests.md`).
 - **State:** open, no answer yet.

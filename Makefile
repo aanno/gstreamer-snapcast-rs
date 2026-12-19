@@ -177,7 +177,7 @@ test-endurance:
 test-mdns:
 	cargo test -p gst-plugin-snapsrc --test mdns -- --ignored
 
-## DLNA PoC (docs/dlna-design.md): build the dms and gmrender-resurrect forks into
+## DLNA PoC (docs/dlna/dlna-design.md): build the dms and gmrender-resurrect forks into
 ## target/dlna. The session tool and dlna-relay come from 'make install' (on PATH), like
 ## the daemon; this target checks that they are up to date.
 ## Needs Go, libupnp (Debian libupnp-dev, Fedora libupnp-devel), autotools and the

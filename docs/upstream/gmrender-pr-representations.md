@@ -59,7 +59,7 @@ Snapcast source for GStreamer, `snapsrc`, and the per-user Snapcast server are i
 separate project, [gstreamer-snapcast-rs](https://github.com/aanno/gstreamer-snapcast-rs)
 (Rust, GPL-3.0). The protocol between renderer and media server is public, under
 CC BY 4.0
-([docs/dlna-snapcast-protocol.md](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna-snapcast-protocol.md)).
+([docs/dlna/dlna-snapcast-protocol.md](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna/dlna-snapcast-protocol.md)).
 
 With this PR alone, a gmediarender with `snapsrc` installed already joins a session and
 plays in sync. Pause, Seek and the position don't reach the session yet. In my fork

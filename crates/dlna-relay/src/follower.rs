@@ -1,4 +1,4 @@
-//! The followers: renderers that play what the master plays (`docs/dlna-relay.md`,
+//! The followers: renderers that play what the master plays (`docs/dlna/dlna-relay.md`,
 //! "How it works").
 //!
 //! Every follower has a task of its own with a queue, so a slow or absent follower

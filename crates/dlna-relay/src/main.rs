@@ -1,5 +1,5 @@
 //! `dlna-relay`: list renderers, observe a master, or relay it to followers
-//! (`docs/dlna-relay.md`).
+//! (`docs/dlna/dlna-relay.md`).
 
 use std::process::ExitCode;
 use std::time::Duration;

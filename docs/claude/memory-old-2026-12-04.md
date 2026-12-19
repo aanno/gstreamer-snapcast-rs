@@ -93,7 +93,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
        in both rooms at once (journal not looked at yet), and new `pipewiresink`
        streams starting at volume 0. README explains `restore-target`; a
        pwvucontrol bug report was sent by the user as
-       https://github.com/saivert/pwvucontrol/issues/125 (`docs/dlna-tests.md`,
+       https://github.com/saivert/pwvucontrol/issues/125 (`docs/dlna/dlna-tests.md`,
        test 13, step 5).
        The daemon's RSS jumped 7.4 → 13.5 MB once, during the output
        experiments, not in normal runs.
@@ -106,7 +106,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
        helpers, or decoding in Rust with symphonia; GStreamer in the daemon
        rejected); Snapweb (two options in the helper, about an hour; making it
        good is more). Nothing of it decided.
-     - Findings 1–10 with solutions: `docs/dlna-tests.md`, "Findings". The volume
+     - Findings 1–10 with solutions: `docs/dlna/dlna-tests.md`, "Findings". The volume
        solution (finding 6) was built 2026-11-29, changed: one volume per room
        (finding 12).
      - **Following a room to the next track** (finding 8): designed in
@@ -133,7 +133,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
        form ("a configured type gets a URL from a configured command").
 
      State at the end of 2026-11-27 (details: `docs/dlna.md` status and PoC steps,
-     `docs/dlna-tests.md` "Where we stand"):
+     `docs/dlna/dlna-tests.md` "Where we stand"):
      - **Steps 1–4 done, step 5 prepared.** The chain works on the host with
        BubbleUPnP (tests 10–12):
        1. BubbleUPnP sends the item's ordinary `/res` URL.
@@ -160,8 +160,8 @@ the dms maintainer is interested; decision: Snapcast without configuration;
        - dms fork: `snapcast.go`, `snapcast_feeder.go`, `README-snapcast.md`;
        - gmrender fork: `snapcast_session.c` and the session branch in
          `output_gstreamer.c`.
-     - **Docs:** `docs/dlna.md` (design and history), `docs/dlna-snapcast-protocol.md`
-       (for implementers), `docs/dlna-tests.md` (tests 0–14), gotchas in
+     - **Docs:** `docs/dlna.md` (design and history), `docs/dlna/dlna-snapcast-protocol.md`
+       (for implementers), `docs/dlna/dlna-tests.md` (tests 0–14), gotchas in
        `docs/testing-host.md`.
      - **Not pushed:** everything since 2026-11-25. Forks first (dms `852a2ed`,
        gmrender `455b52a`, both on `aanno/fixes`), then this repo.
@@ -170,7 +170,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
 4. **Done on 2026-11-24:** `listen.sh` rejects a file path in `STREAM` (it's the
    name; the audio is `SRC=file:…`); README table of the listening-test variables; the
    numbered host test plan (`docs/testing-host.md`); DLNA design `docs/dlna.md` and
-   tests `docs/dlna-tests.md`; forks `dlna/dms`, `dlna/gmrender-resurrect` added;
+   tests `docs/dlna/dlna-tests.md`; forks `dlna/dms`, `dlna/gmrender-resurrect` added;
    `make dlna-build`. **Pushed** by the user up to `df00590` (this repo, including the
    devcontainer with Go and libupnp). **Not pushed yet:** this repo's session-end
    commit; check the forks `5e97329` (dms) and `f5997b3` (gmrender) are pushed too.
@@ -195,7 +195,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
      (pavucontrol shows title and artist), but found that **a room's stream volume
      went back to 100 % at every track** (gmrender set playbin's volume each
      track; `pulsesink` took it over). Fixed in gmrender `cf1962b` (set only on a
-     change), re-check passed (test 15 step 5; `docs/dlna-tests.md` finding 12). The gmrender
+     change), re-check passed (test 15 step 5; `docs/dlna/dlna-tests.md` finding 12). The gmrender
      stopgap: built (below). Next: the `pipewiresink` patch, then decide on d (our
      metadata as a `custom-protocol` message on the audio connection, preferred) and
      c (a watch-only control connection, for C++ servers). The user leans towards
@@ -310,7 +310,7 @@ the dms maintainer is interested; decision: Snapcast without configuration;
       it** (two frames on the daemon's socket). The daemon is the integration point
       for media servers. Documented in `dlna/dms/README-snapcast.md` ("How dms plugs
       into gstreamer-snapcast-rs"), `docs/dlna.md` ("How dms plugs in"), and
-      `docs/dlna-snapcast-protocol.md` section 5.
+      `docs/dlna/dlna-snapcast-protocol.md` section 5.
    5. Done or not possible: volume across tracks (rooms on `pulsesink`;
       `pipewiresink` waits for its volume patch); Snapweb's browser player needs
       WebSocket audio (L11), which snapcast-rs lacks.

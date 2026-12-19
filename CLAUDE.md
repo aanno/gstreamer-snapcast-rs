@@ -22,7 +22,7 @@ concept) MPD, built in Rust on the embeddable engines of the
   session in that server, dms's session feeder (`docs/session-sender.md`).
 - `dlna-relay` (`crates/dlna-relay`): the standalone DLNA relay, a UPnP control point
   without GStreamer and Snapcast, on the `rupnp/` submodule (fork, fixes go upstream like
-  snapcast-rs's; `docs/dlna-relay.md`).
+  snapcast-rs's; `docs/dlna/dlna-relay.md`).
 - `mpd-stream-player` (`crates/mpd-stream-player`, library) and `mpd-follower`
   (`crates/mpd-follower`, binary): playing the stream an MPD partition publishes;
   `mpd-partition` (`crates/mpd-partition`, library): the MPD connection shared by the
@@ -47,7 +47,7 @@ reasons, measurements, library search, steps 1–3, host test 30).
 Short version (2026-12-15): the feasibility prototype ended with a go (2026-11-22,
 `docs/evaluation.md`); `snapsink`, `snapsrc` and the shared server daemon work (C++
 interop, ~1 ms timing, an hour of endurance, Snapweb). DLNA: a proof of concept with
-Snapcast sessions in the dms and gmrender forks (`docs/dlna-design.md`), upstream PRs
+Snapcast sessions in the dms and gmrender forks (`docs/dlna/dlna-design.md`), upstream PRs
 open (`docs/upstream-prs.md`); `dlna-relay` is a shipped tool (the gmrender relay is
 frozen on `aanno/relay`). B, the GStreamer multiroom conventions in `snapsrc`
 (`docs/snapsrc-session-control.md`), is built (2026-12-13, with gmrender's side on the
@@ -65,8 +65,9 @@ point into `docs/` and the crate READMEs); reference `crates/*/README.md` (prope
 flags, features); design and protocols in `docs/`; development in
 `docs/development.md`, `docs/testing*.md`. **Every fact has one home**; other files
 link to it. A new property or flag goes into its crate README; a state change into
-`docs/claude/memory.md` and, if public, the status table in `README.md`. `docs/dlna.md`
-is only a stub for old links (the design is `docs/dlna-design.md`).
+`docs/claude/memory.md` and, if public, the status table in `README.md`. The DLNA
+documents are in `docs/dlna/` (since 2026-12-19); `docs/dlna.md` and
+`docs/dlna-snapcast-protocol.md` are only stubs for links in posted PR texts.
 
 ## Commands
 
@@ -129,7 +130,7 @@ Run `make check` before declaring work done.
   snapcast-rs when the right fix belongs in the library (e.g. runtime `add_stream`/`remove_stream`).
 - Keep the `version` of the path deps in sync with `snapcast-rs/Cargo.toml`.
 
-## DLNA submodules (PoC, `docs/dlna-design.md`)
+## DLNA submodules (PoC, `docs/dlna/dlna-design.md`)
 
 - `dlna/dms` (fork `aanno/dms` of `anacrolix/dms`, Go) and `dlna/gmrender-resurrect`
   (fork `aanno/gmrender-resurrect` of `hzeller/gmrender-resurrect`, C), both on branch

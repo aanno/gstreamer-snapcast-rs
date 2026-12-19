@@ -109,7 +109,7 @@ With BubbleUPnP as the control point, on the host:
 - **Doesn't work, by design:** offering the session as a second resource
   (`snapcast:` protocol or an unknown MIME type). BubbleUPnP never passes it on
   (tests 1 to 9). That's why the session is negotiated on the ordinary URL
-  (`docs/dlna-snapcast-protocol.md`).
+  (`docs/dlna/dlna-snapcast-protocol.md`).
 - **2026-11-28:** test 12 c and d passed on the host (40 minutes of an album). That
   run found dead streams piling up on the daemon, fixed the same day (stream linger).
 - **Still open:** test 14 overnight.
@@ -156,7 +156,7 @@ details are in the tests named.
      several renderers, or a Snapcast controller (Snapweb, Snapdroid) to move rooms
      between streams.
 4. **tutonaut, a second control point, has known problems** (all control point
-   glitches, collected: `docs/dlna-controllers.md`). tutonaut is a Python/Tk
+   glitches, collected: `docs/dlna/dlna-controllers.md`). tutonaut is a Python/Tk
    UPnP control point (`dlna/tutonaut-upnp-control`, not under git yet). It is one
    of the few DLNA control points for the desktop. The user will set up a GitHub
    repository for it, so that its problems can be fixed there:
@@ -247,7 +247,7 @@ details are in the tests named.
        glitch in tutonaut's queue at the first change (finding 4). Two BubbleUPnP
        instances should work the same way; not tried yet.
    - **Solution, designed, not built: room 2 follows room 1.** The full design is in
-     `docs/dlna-design.md`, "Following a room to the next track". Whether and when to
+     `docs/dlna/dlna-design.md`, "Following a room to the next track". Whether and when to
      build it is open; the current state is acceptable for now (the user,
      2026-11-28). In short, it needs changes in dms and in gmrender:
      1. **dms:** when a renderer asks for the next item right after its session
@@ -311,7 +311,7 @@ details are in the tests named.
     If two rooms were in one Snapcast group (e.g. grouped in Snapweb or Snapdroid),
     one room playing another item would move the other room too. Today each
     renderer's client starts in a group of its own, so the tests didn't meet it.
-    Decide before Snapweb is offered (`docs/dlna-design.md`, "Snapweb in this scenario").
+    Decide before Snapweb is offered (`docs/dlna/dlna-design.md`, "Snapweb in this scenario").
 
 12. **The room's stream volume in the sound server went back to 100 % at every
     track. Fixed in gmrender `cf1962b`, re-checked on the host (host test 15 step

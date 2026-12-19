@@ -47,7 +47,7 @@ sets its part of `uri`, and `uri` sets all four.
   others in Snapweb takes a group of its own first).
 - `snapsrc` is the URI handler for `snapcast-tcp://`, so `playbin uri=snapcast-tcp://…`
   picks it, the same as its `uri` property. This is how DLNA renderers play Snapcast
-  sessions ([docs/dlna-snapcast-protocol.md](../../docs/dlna-snapcast-protocol.md)).
+  sessions ([docs/dlna/dlna-snapcast-protocol.md](../../docs/dlna/dlna-snapcast-protocol.md)).
 - **Session** (with a stream in the URI): element message `snapcast-session` (the stream
   followed, also after a controller moved the client's group to another one; its
   playback status, position, duration, `url`, …) and the action signals

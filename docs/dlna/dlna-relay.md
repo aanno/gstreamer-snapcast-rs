@@ -12,7 +12,7 @@ play exactly in sync.
 Tested in the devcontainer and on the host (host tests 29 and 30, `docs/testing-host.md`)
 with gmrender as the master; a master that isn't gmrender is still to test. The
 development history (design reasons, measurements, the library search, steps 1–3, host
-test 30's fixes) is in [memory-old-relay-2026-12-12.md](claude/memory-old-relay-2026-12-12.md).
+test 30's fixes) is in [memory-old-relay-2026-12-12.md](../claude/memory-old-relay-2026-12-12.md).
 
 Contents: [1. Usage](#1-usage) · [2. How it works](#2-how-it-works) ·
 [3. dlna-relay or gmrender's relay](#3-dlna-relay-or-gmrenders-relay)
@@ -20,7 +20,7 @@ Contents: [1. Usage](#1-usage) · [2. How it works](#2-how-it-works) ·
 ## 1. Usage
 
 Install, commands, options, what to expect, the systemd unit, the log and
-troubleshooting: [crates/dlna-relay/README.md](../crates/dlna-relay/README.md).
+troubleshooting: [crates/dlna-relay/README.md](../../crates/dlna-relay/README.md).
 
 ## 2. How it works
 
@@ -120,7 +120,7 @@ plays a Snapcast session (`GetMediaInfo` `PlayMedium`, and evented with the stat
 no Pause, no Seek, no late-join Seek and no realignment: each would reach the session a
 second time (a forwarded Seek moved the session back 2 s once a second, without end,
 before this rule). This and the other extensions are listed in
-`docs/dlna-snapcast-protocol.md`, "Sessions and relays".
+`docs/dlna/dlna-snapcast-protocol.md`, "Sessions and relays".
 
 ### Code and libraries
 

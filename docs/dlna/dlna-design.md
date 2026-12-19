@@ -218,9 +218,9 @@ would be a Snapcast protocol extension (later, if at all).
 | `GetTransportInfo` | follows the session: paused or resumed elsewhere moves the state | from the stream's properties |
 | end of the track | `stopped` after `playing` counts as EOS: the next URI, or STOPPED | the sender reports `stopped` |
 | `Next`/`Previous` | as today (the control point's playlist) | none |
-| RenderingControl `SetVolume`/`SetMute` | this room only | `Client.SetVolume` of this renderer's client, with the control point's 0..100 level as percent. With a sink that has a volume (`pulsesink`, since 2026-11-29): one volume per room, the server's volume becomes the stream's volume (pavucontrol), a change there goes back to the server and the control point, and Play sends nothing (`docs/dlna-tests.md` finding 12). Otherwise playbin stays at full volume, `snapsrc` applies it, and it is sent on every Play (finding 6) |
+| RenderingControl `SetVolume`/`SetMute` | this room only | `Client.SetVolume` of this renderer's client, with the control point's 0..100 level as percent. With a sink that has a volume (`pulsesink`, since 2026-11-29): one volume per room, the server's volume becomes the stream's volume (pavucontrol), a change there goes back to the server and the control point, and Play sends nothing (`docs/dlna/dlna-tests.md` finding 12). Otherwise playbin stays at full volume, `snapsrc` applies it, and it is sent on every Play (finding 6) |
 
-All of this is built (steps 2 and 3, `docs/dlna-tests.md` test 11).
+All of this is built (steps 2 and 3, `docs/dlna/dlna-tests.md` test 11).
 
 The renderer keeps reporting the control point's URL as `AVTransportURI`, never the
 session URI.
@@ -583,7 +583,7 @@ session) and in testing.
 ### Alternative: a relay in gmrender
 
 **Frozen (the user, 2026-12-12):** the standalone `dlna-relay` replaces it
-(`docs/dlna-relay.md`, part 3 compares the two); `aanno/relay` stays as it is, and
+(`docs/dlna/dlna-relay.md`, part 3 compares the two); `aanno/relay` stays as it is, and
 isn't offered upstream for now. The rest of this section is its history.
 
 Proposed by the user (2026-11-28). It fits the idea of DLNA: a home audio and video

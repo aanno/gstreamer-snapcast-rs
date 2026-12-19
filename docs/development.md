@@ -113,7 +113,7 @@ every commit, `make check` on every push (`SKIP_TESTS=1 git push` skips the test
 
 [testing.md](testing.md) describes all tests, what they need and how to read the
 results. Setup and gotchas with their solutions: [on the host](testing-host.md) and
-[in the devcontainer](testing-devcontainer.md). DLNA tests: [dlna-tests.md](dlna-tests.md).
+[in the devcontainer](testing-devcontainer.md). DLNA tests: [dlna/dlna-tests.md](dlna/dlna-tests.md).
 
 ### Listening tests
 

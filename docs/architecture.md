@@ -43,7 +43,7 @@ two clock domains (GStreamer's pipeline clock and Snapcast's server timeline).
 - **Multiroom for programs without GStreamer.** `gst-snapcast-daemon` has no
   GStreamer in it. A program opens a session on its Unix socket (`OpenSession`), and
   the daemon runs the GStreamer helper `gst-snapcast-session`. The DLNA PoC's dms
-  (Go, no cgo) works this way (`docs/dlna-design.md`, "How dms plugs in").
+  (Go, no cgo) works this way (`docs/dlna/dlna-design.md`, "How dms plugs in").
 
 **When not to use it:** a plain receiver, e.g. a Raspberry Pi on an amplifier, is simpler
 with the C++ `snapclient` or `snapclient-rs`. A full multiroom server with sources,
@@ -116,7 +116,7 @@ integrators**: one element instead of a FIFO and a daemon.
 | `crates/gst-snapcast-session` | yes | A media file as a Snapcast session in the shared server, obeying `Stream.Control`: a binary with `snapsink` built in (statically registered, mode `shared`), dms's session feeder; a versioned line protocol on stdout (`docs/session-sender.md`) |
 | `crates/gst-plugin-snapsink` | yes | `snapsink` (`GstBaseSink`): PCM in, Snapcast stream out (`libgstsnapsink.so`) |
 | `crates/gst-plugin-snapsrc` | yes | `snapsrc` (live `GstPushSrc`): Snapcast in, timestamped PCM out (`libgstsnapsrc.so`) |
-| `crates/dlna-relay` | **no** | The standalone DLNA relay (`docs/dlna-relay.md`): a UPnP control point that watches a master renderer, deduces its commands (`dlna-relay observe`) and gives them to followers (`dlna-relay run`). It has no Snapcast and does not use the engine. It is built on the `rupnp` fork |
+| `crates/dlna-relay` | **no** | The standalone DLNA relay (`docs/dlna/dlna-relay.md`): a UPnP control point that watches a master renderer, deduces its commands (`dlna-relay observe`) and gives them to followers (`dlna-relay run`). It has no Snapcast and does not use the engine. It is built on the `rupnp` fork |
 | `crates/mpd-stream-player` | yes | **MIT OR Apache-2.0.** Plays the stream an MPD output publishes (`stream_uri`), following the partition's state: the play rule, the choice of stream, the `<MPD>` placeholder, a `playbin` per endpoint (`docs/claude/mpd-design.md`, "The client side"). gstreamer-rs only, no MPD library |
 | `crates/mpd-follower` | yes | **MIT OR Apache-2.0.** A room that plays whenever an MPD partition plays: `mpd-partition` (MPD's `idle`) plus `mpd-stream-player` |
 | `crates/mpd-partition` | **no** | **MIT OR Apache-2.0.** A connection to one MPD partition on `mpd_client`: the address, joining or waiting for a partition, the published streams, a backoff. Shared by `mpd-follower` and the daemon's MPD bridge |

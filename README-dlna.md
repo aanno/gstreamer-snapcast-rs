@@ -32,8 +32,8 @@ Two ways, which combine:
 
 Today the forks are built from the submodules; there are no packages. The state of
 every upstream contribution: [docs/upstream-prs.md](docs/upstream-prs.md). What we found
-in the control points: [docs/dlna-controllers.md](docs/dlna-controllers.md); other
-implementations we looked at: [docs/dlna-implementations.md](docs/dlna-implementations.md).
+in the control points: [docs/dlna/dlna-controllers.md](docs/dlna/dlna-controllers.md); other
+implementations we looked at: [docs/dlna/dlna-implementations.md](docs/dlna/dlna-implementations.md).
 
 ## Quick start: Snapcast sessions
 
@@ -82,7 +82,7 @@ dlna-relay run "room 1" --all --except "kitchen tv" # all but one
 An example systemd user unit comes with the tarball. Options, what to expect, the log
 and troubleshooting: [crates/dlna-relay/README.md](crates/dlna-relay/README.md). How
 it works, and how it compares with gmrender's own relay:
-[docs/dlna-relay.md](docs/dlna-relay.md).
+[docs/dlna/dlna-relay.md](docs/dlna/dlna-relay.md).
 
 ## For developers
 
@@ -91,7 +91,7 @@ A renderer that plays Snapcast sessions asks for the item's ordinary URL with
 session's URI (`snapcast-tcp://host:1704/stream?control=1705`) instead of the media,
 and anything else gets the media as before. So control points need no changes, and
 servers and renderers without it keep working. The protocol is open (CC BY 4.0):
-[docs/dlna-snapcast-protocol.md](docs/dlna-snapcast-protocol.md).
+[docs/dlna/dlna-snapcast-protocol.md](docs/dlna/dlna-snapcast-protocol.md).
 
 - **A media server** opens the session on the shared server daemon's socket; it needs
   no GStreamer (dms is Go): `dlna/dms/README-snapcast.md`,
@@ -101,5 +101,5 @@ servers and renderers without it keep working. The protocol is open (CC BY 4.0):
 - **The building blocks,** and how to bring Snapcast to other protocols:
   [README-protocols.md](README-protocols.md).
 
-Further reading: the design ([docs/dlna-design.md](docs/dlna-design.md)), the tests
-([docs/dlna-tests.md](docs/dlna-tests.md)).
+Further reading: the design ([docs/dlna/dlna-design.md](docs/dlna/dlna-design.md)), the tests
+([docs/dlna/dlna-tests.md](docs/dlna/dlna-tests.md)).

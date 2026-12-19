@@ -46,7 +46,7 @@ of its own.
 
 ## 2. Which representations gmrender asks for (decision open)
 
-The protocol (`docs/dlna-snapcast-protocol.md`, section 2) has the renderer name the
+The protocol (`docs/dlna/dlna-snapcast-protocol.md`, section 2) has the renderer name the
 transports it can play in `Accept`; the server answers with one of them as
 `Content-Type` and a URI in the body, or with the media. Three questions for gmrender:
 

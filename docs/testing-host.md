@@ -47,7 +47,7 @@ listen-all) and writes `*-host.log` files into the repo folder (git-ignored).
 ## Quick reference: sinks and the standard DLNA setup
 
 The canonical forms, to copy. Background and alternatives: the sections below,
-`docs/pipewire.md`, and `docs/dlna-tests.md`, test 13.
+`docs/pipewire.md`, and `docs/dlna/dlna-tests.md`, test 13.
 
 ### Audio sinks for `snapsrc` (and gmrender)
 
@@ -74,7 +74,7 @@ The canonical forms, to copy. Background and alternatives: the sections below,
 
 ### The standard DLNA test: dms and two rooms
 
-The setup of DLNA test 13 (`docs/dlna-tests.md`, where each step is explained).
+The setup of DLNA test 13 (`docs/dlna/dlna-tests.md`, where each step is explained).
 Four terminals in the repo root on the host; logs go to `target/dlna-logs/`.
 
 ```sh
@@ -135,7 +135,7 @@ target/dlna/gmediarender -f "room 2" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c02 -p 
   target-object=<sink 1> client-name="room 1"'`, plus `--gstout-pipewire-titles`
   for track titles (host test 16).
 - **After a build in the devcontainer:** never during a host test (it rebuilt
-  `target/dlna` under a running test once; `docs/dlna-tests.md`, finding 10).
+  `target/dlna` under a running test once; `docs/dlna/dlna-tests.md`, finding 10).
 
 ## Listening tests
 
@@ -571,7 +571,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     5. (Added after the first run.) Turn room 1 down in pavucontrol, then let the
        next track start: the volume must stay. In BubbleUPnP, change the volume:
        the room gets quieter, pavucontrol's slider stays (two volumes, see
-       `docs/dlna-tests.md` finding 12; since gmrender `36d1000` the slider
+       `docs/dlna/dlna-tests.md` finding 12; since gmrender `36d1000` the slider
        follows: one volume per room, test 18). gmrender's log has a `playbin volume`
        line only when playbin's volume really changes, never at each track.
     - **Result, 2026-11-29 (steps 1–4), with a bad find:**
@@ -585,7 +585,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         `pulsesink`, which then opens the stream at 100 %. **Fixed in gmrender
         `cf1962b`** (it sets playbin's volume only when it changes); step 5 checks
         it (`make distclean` in `dlna/gmrender-resurrect` if built by hand, then
-        `make dlna-build`). Finding 12 in `docs/dlna-tests.md`.
+        `make dlna-build`). Finding 12 in `docs/dlna/dlna-tests.md`.
       - BubbleUPnP's volume works, but pavucontrol doesn't show it: by design (the
         Snapcast volume, applied in `snapsrc`). Finding 12.
     - **Result, 2026-11-29 (step 5, gmrender `cf1962b`): passed.** Room 1 turned
@@ -680,7 +680,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       `pulsesink` room 1); no new key, none with a title. Open: step 3.
 
 18. **One volume per room** (2026-11-29, gmrender `36d1000`, `snapsrc`
-    `apply-volume`; `docs/dlna-tests.md` finding 12). `make install` (the plugins)
+    `apply-volume`; `docs/dlna/dlna-tests.md` finding 12). `make install` (the plugins)
     and `make dlna-build` first. The standard setup, room 1 on `pulsesink`
     (`scripts/test-term2-room1-pa.sh`). Its log says `Session volume: one per
     room, on pulsesink…`. Then:
@@ -709,7 +709,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         gmrender `455b52a`: after a set, the sink's reports wait 0.5 s.
       - Not tested: Snapweb (none in the DLNA setup: the daemon serves it only if
         the first stream asks for `http-port`/`snapweb-dir`, and `session-sender`
-        doesn't; open in `docs/dlna-design.md`), a volume from tutonaut (it has none).
+        doesn't; open in `docs/dlna/dlna-design.md`), a volume from tutonaut (it has none).
       - **Found: a resume after a 3 min pause failed.** `session-sender
         --idle-exit 120` counted the pause as idle and closed the session after 2
         min (dms: `idle: the session hasn't played for 120s`). BubbleUPnP's
@@ -840,7 +840,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
     3. **The last room leaves:** Stop on room 1 too. `count=0`, then about 5 s later
        `Session … event=unheard` and the helper's `nobody has listened for 5s`.
        120 s later: `closing idle`, `Session closed … exit status: 0`. Before, the
-       session played on to the end of the track (finding 5 in `docs/dlna-tests.md`).
+       session played on to the end of the track (finding 5 in `docs/dlna/dlna-tests.md`).
     4. **Back within the idle time:** as 3, but Play the same item on room 1 again
        within 120 s. dms logs `reused=true`; the music resumes where the session
        went unheard (not live from further on, not from the start); `count=1`, and
@@ -1057,7 +1057,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       (`3717c64`), in a later host run.
 
 26. **The relay, without Snapcast** (2026-12-04; gmrender branch `aanno/relay`,
-    `docs/dlna-design.md` "Alternative: a relay in gmrender", "Built"; usage: gmrender's
+    `docs/dlna/dlna-design.md` "Alternative: a relay in gmrender", "Built"; usage: gmrender's
     `INSTALL.md`). The branch is upstream master plus the relay, without the Snapcast
     code: there is no `--snapcast-sessions`, and the rooms play the plain files, in
     step but not in sync.
@@ -1947,7 +1947,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         2 on. Two Seeks, two `setPosition`; Pause and Play from both control points.
         Step 10: room 1 moved to room 2's stream, `source redirects to …02+Cieli…`.
       - yaacc again sent room 2 its track a second time by itself (11:12:25, 22 s
-        after the relay; `docs/dlna-controllers.md`).
+        after the relay; `docs/dlna/dlna-controllers.md`).
       - **Found in the relay's log:** after the Seek to 249 s room 1's position read
         249, 16, 249 within two seconds (the old anchor until the sender's next
         report); the relay logged three seeks but sent nothing (a session). Fixed in
@@ -1994,7 +1994,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         so an item of its own takes it out of the group (`leaves the group: it plays
         something of its own`, 11:44:40, 11:46:04, 11:46:47) until it plays the
         master's item again (11:44:45, 11:46:25). The group's next track is room 1's
-        control point's (`docs/dlna-relay.md`). After yaacc's Stop on room 2
+        control point's (`docs/dlna/dlna-relay.md`). After yaacc's Stop on room 2
         (11:47:05) the relay took it back at once onto room 1's track
         (`idle while the master plays: it joins now`, 11:47:07).
       - Room 2's gmrender started anew at 11:47:18: the user restarted it, as the
@@ -2038,7 +2038,7 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
         sent the daemon's control port `Stream.AddStream` three times (16:07:18,
         :31, :55) with `tcp://0.0.0.0:4953?…&mode=server&sampleformat=48000:16:2&codec=flac`.
         snapcast-rs refuses it (`Dynamic stream addition requires
-        application-owned stream orchestration`, a WARN; `docs/dlna-controllers.md`).
+        application-owned stream orchestration`, a WARN; `docs/dlna/dlna-controllers.md`).
 
 32. **MPD on the host: the fork, the daemon's unit, rmpc, stock MPD** (2026-12-19;
     `README-mpd.md`, `docs/mpd/`, `docs/claude/mpd-design.md`). The MPD parts were
@@ -2155,8 +2155,8 @@ General ones are in [testing.md](testing.md#gotchas-both-environments).
 | `make check`: `error: no such command: fmt` | Fedora's `cargo` package ships neither rustfmt nor clippy (`make doctor` reports both as `miss`) | `sudo dnf install rustfmt clippy`, or use rustup |
 | A log written with `make … \| tee file` lacks the errors | cargo, the tests and gst-launch write to stderr | `make … 2>&1 \| tee file` (as in `scripts/test-host.sh`) |
 | `SRC=desktop` records silence or the microphone | It relies on the PipeWire property `stream.capture.sink=true`, i.e. on capturing the default sink's monitor | Check in `pw-top`/`qpwgraph` what `pipewiresrc` is linked to. `SRC=desktop` together with `listen-all` is refused (feedback loop) |
-| A self-built gmrender (DLNA PoC) does not appear in BubbleUPnP, while an installed gmrender does | Run from its build tree it has no icons (its description lists them, fetching fails), and every build uses the same default UUID `GMediaRender-1_0-000-000-002`, so control points take it for the device they already know | Install it into a prefix and give it its own UUID: `make dlna-build`, or see `docs/dlna-tests.md` (Setup). Fixed 2026-11-25 (DLNA test 0) |
-| A gmrender room (DLNA test 13) plays on the wrong output, although `pulsesink device=…` names the right one; `pactl list sink-inputs` shows the right `target.object` but another sink | WirePlumber's stream restore: it saved the output last picked by hand (pwvucontrol) for that application name, and that wins over the requested device | Turn off the saved routes: `wpctl settings --save node.stream.restore-target false` (verified 2026-11-28 with WirePlumber 0.5.19; `docs/dlna-tests.md`, test 13, step 4). Check the real link with `pactl list short sink-inputs` or `pw-link -l`: pwvucontrol shows such a stream as "Default (…)" even when it is on another output. Or move the stream once to the right output (pwvucontrol, or `pactl move-sink-input` with the current number, which changes per track: `move_room` in `docs/dlna-tests.md`, test 13). WirePlumber saves it in `~/.local/state/wireplumber/stream-properties`, and later streams follow. Found 2026-11-28 |
+| A self-built gmrender (DLNA PoC) does not appear in BubbleUPnP, while an installed gmrender does | Run from its build tree it has no icons (its description lists them, fetching fails), and every build uses the same default UUID `GMediaRender-1_0-000-000-002`, so control points take it for the device they already know | Install it into a prefix and give it its own UUID: `make dlna-build`, or see `docs/dlna/dlna-tests.md` (Setup). Fixed 2026-11-25 (DLNA test 0) |
+| A gmrender room (DLNA test 13) plays on the wrong output, although `pulsesink device=…` names the right one; `pactl list sink-inputs` shows the right `target.object` but another sink | WirePlumber's stream restore: it saved the output last picked by hand (pwvucontrol) for that application name, and that wins over the requested device | Turn off the saved routes: `wpctl settings --save node.stream.restore-target false` (verified 2026-11-28 with WirePlumber 0.5.19; `docs/dlna/dlna-tests.md`, test 13, step 4). Check the real link with `pactl list short sink-inputs` or `pw-link -l`: pwvucontrol shows such a stream as "Default (…)" even when it is on another output. Or move the stream once to the right output (pwvucontrol, or `pactl move-sink-input` with the current number, which changes per track: `move_room` in `docs/dlna/dlna-tests.md`, test 13). WirePlumber saves it in `~/.local/state/wireplumber/stream-properties`, and later streams follow. Found 2026-11-28 |
 | snapsink fails with `the shared server's socket path … is N bytes, but Unix sockets allow at most 107` | `XDG_RUNTIME_DIR` is a long path (e.g. a test's temporary directory); the daemon's socket can't live there | Use a short one (normally `/run/user/<uid>`; the aloop tests use `target/aloop-runtime`). Since 2026-11-27 this is an error; before, `mode=auto` quietly ran an embedded server instead |
 | No Snapcast session opens; dms logs `snapcast session failed … shared Snapcast server: cannot start …` | The session helper always uses the shared server, and can't find `gst-snapcast-daemon` | Put it on `PATH` (`make install`) or set `GST_SNAPCAST_DAEMON` |
 | `make dlna-build`: `No rule to make target '/workspaces/…/dlna/gmrender-resurrect/src/main.c', needed by 'main.o'` | `target/` is shared by the devcontainer and the host, which see the repo under different paths; gmrender's build tree (`target/dlna/gmrender-build`) kept the other side's absolute paths in `src/.deps` | Fixed 2026-11-27: the target wipes a build tree configured for another path and configures afresh (so switching sides rebuilds gmrender once). By hand: `rm -rf target/dlna/gmrender-build` |

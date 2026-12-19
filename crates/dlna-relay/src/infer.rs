@@ -3,7 +3,7 @@
 //! The relay doesn't see the commands a control point sends the master, only the
 //! master's events (`LastChange`) and, by polling, its position (`GetPositionInfo`).
 //! [`Inference`] turns both into [`Command`]s, the ones the followers would need.
-//! Seen: a new item, a next item, Play and Pause. Deduced (`docs/dlna-relay.md`, "The
+//! Seen: a new item, a next item, Play and Pause. Deduced (`docs/dlna/dlna-relay.md`, "The
 //! master: seen and deduced"):
 //! - **Stop or end of track:** both report `STOPPED`; it is the end of the track if the
 //!   position was within [`Settings::end_margin`] of the duration.

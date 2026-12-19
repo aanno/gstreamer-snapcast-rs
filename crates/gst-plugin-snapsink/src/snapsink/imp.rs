@@ -278,7 +278,7 @@ impl SnapSink {
     }
 
     /// Follows the stream position of `buffer` for the `position` property (DLNA
-    /// renderers show it, `docs/dlna-design.md`), in whole seconds, so that controllers
+    /// renderers show it, `docs/dlna/dlna-design.md`), in whole seconds, so that controllers
     /// get one update per second. It is what is being sent now, which listeners hear
     /// one Snapcast buffer later, so that much is subtracted. Rendering after EOS (a
     /// seek back, a restart) also means playing again. Returns whether anything

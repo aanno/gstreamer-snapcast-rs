@@ -1,4 +1,4 @@
-//! Rediscovery (`docs/dlna-relay.md`, "Rediscovery"): a task that searches for renderers
+//! Rediscovery (`docs/dlna/dlna-relay.md`, "Rediscovery"): a task that searches for renderers
 //! again and again, and reports the ones that are new or answer at a new address.
 //!
 //! - **The interval adapts:** every [`CALM_INTERVAL`] while everything the relay wants is

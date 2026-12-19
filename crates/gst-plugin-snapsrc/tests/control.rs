@@ -232,7 +232,7 @@ fn peak_probe(pipeline: &gst::Element) -> Arc<Mutex<f32>> {
 }
 
 /// `apply-volume=false` leaves the samples alone, but still reports the server's
-/// volume (for an application that applies it itself, `docs/dlna-tests.md`
+/// volume (for an application that applies it itself, `docs/dlna/dlna-tests.md`
 /// finding 12); the default scales them.
 #[test]
 fn apply_volume_false_reports_but_does_not_scale() {
@@ -323,7 +323,7 @@ fn apply_volume_false_reports_but_does_not_scale() {
 
 /// `playbin uri=snapcast-tcp://…/b` picks `snapsrc` (URI handler), which joins
 /// stream `b` via the control API, although the server puts new clients on the
-/// first stream (`docs/dlna-design.md`, PoC step 2).
+/// first stream (`docs/dlna/dlna-design.md`, PoC step 2).
 #[test]
 fn playbin_plays_a_snapcast_tcp_uri_and_joins_its_stream() {
     init();
@@ -530,7 +530,7 @@ fn wait_for_session(bus: &gst::Bus, what: &str, want: impl Fn(&gst::StructureRef
     panic!("timed out waiting for {what}");
 }
 
-/// A session (`docs/dlna-design.md`, PoC step 3): snapsrc follows the stream's properties
+/// A session (`docs/dlna/dlna-design.md`, PoC step 3): snapsrc follows the stream's properties
 /// (`snapcast-session` messages) and sends `Stream.Control` and `Client.SetVolume`
 /// (action signals); the sender acts on the command as dms will.
 #[test]

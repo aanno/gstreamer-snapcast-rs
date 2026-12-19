@@ -1,13 +1,13 @@
 # The standalone DLNA relay: development notes, archive 2026-12-05 to 2026-12-12
 
-**Archive, frozen.** This is `docs/dlna-relay.md` as it stood on 2026-12-12, after host
+**Archive, frozen.** This is `docs/dlna/dlna-relay.md` as it stood on 2026-12-12, after host
 test 30 and the decision of step 4 (the user, 2026-12-12: the standalone relay is the
 way, from proof of concept to tool; the gmrender relay is frozen on its branch
 `aanno/relay`). It keeps the development history: why a master, the inference risk and
 its measurements, the library search (`rupnp` and its fork, the XSD and SOAP generators
 tried), steps 1–3, rediscovery, Snapcast sessions (options A–D) and host test 30 with
 its four fixes. What is current (usage, how it works, the comparison with the gmrender
-relay) is in [docs/dlna-relay.md](../dlna-relay.md); where the two disagree,
+relay) is in [docs/dlna/dlna-relay.md](../dlna/dlna-relay.md); where the two disagree,
 `dlna-relay.md` wins. The project's state and plan are in [memory.md](memory.md).
 
 ---
@@ -642,7 +642,7 @@ Recommendation: A. **Decided (the user, 2026-12-12): A.**
   group for which both are true gets neither the master's Pause and Seek, nor a late
   join's Seek, nor a realignment. Play, Stop and the items as before. 63 unit tests (4
   new).
-- The extension is listed with the project's others in `docs/dlna-snapcast-protocol.md`,
+- The extension is listed with the project's others in `docs/dlna/dlna-snapcast-protocol.md`,
   "Extensions to UPnP AV".
 
 Devcontainer e2e with the new gmrender (same setup):

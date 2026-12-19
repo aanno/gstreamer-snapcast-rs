@@ -55,7 +55,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
   sink's `volume` (playbin's `volume` reaches `pulsesink`/`pipewiresink`), the sink
   sets the stream to it and opens later streams with it. gmrender did so at every
   session track, so a room went back to 100 % (host test 15; fixed in gmrender
-  `cf1962b`, `docs/dlna-tests.md` finding 12). Don't set a sink's volume unless
+  `cf1962b`, `docs/dlna/dlna-tests.md` finding 12). Don't set a sink's volume unless
   the user asked for that volume.
 - **One volume per room in a session, with `pulsesink`** (gmrender `36d1000`,
   2026-11-29): BubbleUPnP, Snapweb and pavucontrol show and set the same volume
@@ -72,7 +72,7 @@ properties. In gmrender, the sink and its properties go into `--gstout-audiopipe
 - **pwvucontrol shows the wrong output:** "Default (…)" for a stream that asked
   for another sink and plays there. pavucontrol, `pactl list short sink-inputs`
   (second column) and `pw-link -l` show the truth. Reported by the user as
-  https://github.com/saivert/pwvucontrol/issues/125 (`docs/dlna-tests.md`,
+  https://github.com/saivert/pwvucontrol/issues/125 (`docs/dlna/dlna-tests.md`,
   test 13).
 - **All properties of a stream** (`application.name`, `media.name`,
   `media.title`, `target.object`, …): `wpctl inspect <id>`, `pw-cli info <id>` or
@@ -143,7 +143,7 @@ change). To check with `snapsrc` itself, once it sends them.
 - It comes on the connection that carries the audio, so it's always about the
   stream the client actually plays, wherever a controller moved it. With the
   stream's name in it, the client also knows which stream that is. The design for
-  following a room (`docs/dlna-design.md`) needs exactly that.
+  following a room (`docs/dlna/dlna-design.md`) needs exactly that.
 - It can carry the server time from which it applies. `snapsrc` then sends the tag
   with the first buffer of the new track, not about a buffer early as with
   JSON-RPC.
@@ -217,7 +217,7 @@ into the sink's `stream-properties` before each track: `media.title`,
   switch on moves a room's saved volume and output once, from
   `media.name:<room>` to `application.name:<room>`.
 - Going through NULL is also what "restart the pipeline after a sink error
-  during a session" needs (planned, `docs/dlna-tests.md`, test 13). The two can
+  during a session" needs (planned, `docs/dlna/dlna-tests.md`, test 13). The two can
   share that code.
 - Not on the gapless path (`about-to-finish` switches the URI without a state
   change): there the old title stays until the next track change. Sessions from
@@ -312,7 +312,7 @@ under `media.name:room 1`.
 - `pipewiresink` uses tags: the patch below (MR 3210) is merged and released;
 - `pipewiresink` has a volume: the second patch below;
 - the application restarts after a lost link (gmrender: planned, "restart the
-  pipeline after a sink error during a session", `docs/dlna-tests.md`, test 13);
+  pipeline after a sink error during a session", `docs/dlna/dlna-tests.md`, test 13);
 - measured timing (test 3 below), with `slave-method=none` or `resample`.
 
 ### A patch for `pipewiresink`: tags (upstream, MR 3210 since 2026-11-30)
@@ -545,7 +545,7 @@ Recorded as host tests 11–14 in `docs/testing-host.md`, "Host test plan".
 removed (PipeWire link to remote node was destroyed)`. The journal had
 `port_set_param(Format) failed: Invalid argument` in the same second: a format
 renegotiation the stream refused. The same journal error came during `pulsesink`
-runs too, where pipewire-pulse absorbs it. Details: `docs/dlna-tests.md`, test 13.
+runs too, where pipewire-pulse absorbs it. Details: `docs/dlna/dlna-tests.md`, test 13.
 
 ## 3. Capturing desktop audio into Snapcast
 
@@ -729,7 +729,7 @@ link and the application has to restart; and `snapsrc`'s `adjust-sink` gives it
 `pipewiresink` works otherwise (clean stops, own outputs, two rooms in sync by ear).
 
 The DLNA renderer does the same per room (`--gstout-audiopipe 'pulsesink device=… client-name="room 1"'`,
-[dlna-tests.md](dlna-tests.md), test 13). Verified on the host by ear: two rooms on
+[dlna/dlna-tests.md](dlna/dlna-tests.md), test 13). Verified on the host by ear: two rooms on
 different hardware stayed in sync over 10 tracks, with either sink (2026-11-28); not yet
 measured.
 

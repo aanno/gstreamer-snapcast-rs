@@ -17,7 +17,7 @@ others, the **followers**.
 
 **Who needs it:** anyone with several DLNA renderers who wants them to play together.
 How it works inside, and how it compares with gmrender's own relay:
-[docs/dlna-relay.md](../../docs/dlna-relay.md). DLNA with this project in general:
+[docs/dlna/dlna-relay.md](../../docs/dlna/dlna-relay.md). DLNA with this project in general:
 [README-dlna.md](../../README-dlna.md).
 
 

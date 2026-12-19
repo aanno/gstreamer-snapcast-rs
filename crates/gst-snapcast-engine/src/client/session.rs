@@ -2,7 +2,7 @@
 //!
 //! A Snapcast client can't choose its stream in the stream protocol: the server
 //! plays its group's stream. To play a given stream (e.g. a DLNA session,
-//! `docs/dlna-snapcast-protocol.md`), the client finds its own group in
+//! `docs/dlna/dlna-snapcast-protocol.md`), the client finds its own group in
 //! `Server.GetStatus` and sets the group's stream with `Group.SetStream`, as a
 //! controller (Snapweb) would. That moves the whole group, so a client the user
 //! grouped with others (in Snapweb) first leaves its group: `Group.SetClients`

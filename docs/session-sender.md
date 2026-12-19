@@ -5,7 +5,7 @@ supervised by the daemon** since the same day (way a; dms asks the daemon). Unti
 was `session-sender`, a cargo example of `snapsink` (PoC, 2026-11-28; DLNA test 13,
 two rooms, 10 tracks each run, is from that time). This page is the main documentation. dms's side is in
 `dlna/dms/README-snapcast.md` (options, logs, troubleshooting), the design in
-`docs/dlna-design.md`, the protocol in `docs/dlna-snapcast-protocol.md`.
+`docs/dlna/dlna-design.md`, the protocol in `docs/dlna/dlna-snapcast-protocol.md`.
 
 ## What it is
 
@@ -148,7 +148,7 @@ control point (BubbleUPnP) --UPnP Pause--> gmrender (room 1)
 Position, duration and playback state come from `snapsink` (published as the
 stream's properties), not from the helper's own code.
 
-## Its role in the protocol (`docs/dlna-snapcast-protocol.md`)
+## Its role in the protocol (`docs/dlna/dlna-snapcast-protocol.md`)
 
 The protocol defines what passes between a **renderer** and a **media server**: the
 negotiation on the ordinary resource URL, the `snapcast-tcp://` URI, the timeouts,
@@ -177,7 +177,7 @@ It was built to get the PoC running, and that worked. Its weak points:
 | **A process per session** | About 17 MB and 5 threads each, plus GStreamer's start-up per track (ready in 0.1–5 s). A helper stays up to `--idle-exit` after its track (two run side by side at every track change) |
 | ~~**An informal contract**~~ | **Fixed 2026-12-02:** the line protocol, version 1 (above) |
 | ~~**No clean shutdown**~~ | **Fixed 2026-12-02:** a helper ends when its stdin closes, i.e. with its parent, the daemon |
-| ~~**It can't know the listeners**~~ | **Fixed 2026-12-02:** `snapsink` posts its stream's listener count (`snapcast-stream-listeners`), and the helper pauses a session nobody hears (`--unheard-pause`, `unheard`; next section). It used to play on to its end (finding 5 in `docs/dlna-tests.md`) |
+| ~~**It can't know the listeners**~~ | **Fixed 2026-12-02:** `snapsink` posts its stream's listener count (`snapcast-stream-listeners`), and the helper pauses a session nobody hears (`--unheard-pause`, `unheard`; next section). It used to play on to its end (finding 5 in `docs/dlna/dlna-tests.md`) |
 | **Server options per sender** | The daemon takes server-wide options (ports, `buffer-ms`, Snapweb) from the first sender of a port, so every helper must be started with the same ones |
 | **GStreamer on the media server** | dms itself is pure Go; the helper brings GStreamer to the server machine |
 
@@ -187,7 +187,7 @@ It was built to get the PoC running, and that worked. Its weak points:
    own, the shared server only with dms's values as defaults, stdout for the
    protocol and stderr for the log, dms follows): `gst-snapcast-session`, the line
    protocol above, an exit when stdin closes, and dms uses it through the daemon.
-2. **An ffmpeg feeder in dms** (designed in `docs/dlna-design.md`, "Feeding the session,
+2. **An ffmpeg feeder in dms** (designed in `docs/dlna/dlna-design.md`, "Feeding the session,
    later"). dms runs ffmpeg to raw PCM and feeds it into the daemon's Unix socket
    itself (a Go client of the IPC protocol, a few hundred lines). No GStreamer, and
    dms already uses ffmpeg. Seek means restarting ffmpeg. Only if dms upstream wants
@@ -256,7 +256,7 @@ The daemon serves Snapweb by itself on port 1780 when Snapweb's files are instal
 titles and positions, the rooms and their volumes, and play and pause from Snapweb
 work (the helper obeys, gmrender follows).
 
-**To make it good** (more work; the details are in `docs/dlna-design.md`, "Snapweb in this
+**To make it good** (more work; the details are in `docs/dlna/dlna-design.md`, "Snapweb in this
 scenario"):
 - the rooms' names: gmrender sets `snapsrc`'s `client-name` to its friendly name
   (small);
@@ -265,5 +265,5 @@ scenario"):
   `pipewiresink` it waits for a volume patch there (`docs/pipewire.md`, section 2);
 - **groups:** `snapsrc` joins a session by setting its *group's* stream, so rooms
   grouped in Snapweb drag each other along. Decide first whether groups become
-  follow groups (`docs/dlna-design.md`), a day or more with the follow design;
+  follow groups (`docs/dlna/dlna-design.md`), a day or more with the follow design;
 - Snapweb's in-browser player needs WebSocket audio, which snapcast-rs doesn't have.

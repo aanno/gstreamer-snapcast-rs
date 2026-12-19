@@ -526,7 +526,7 @@ unheard_pause = 5
 
 You don't need a configured host, but the URI should still name one. Two reasons:
 
-- **Your own URI spec requires it.** `docs/dlna-snapcast-protocol.md` says answers from a media server always name the host. An empty host (`snapcast-tcp:///stream` plus mDNS) is accepted only by `snapsrc`, and is meant for manual use.
+- **Your own URI spec requires it.** `docs/dlna/dlna-snapcast-protocol.md` says answers from a media server always name the host. An empty host (`snapcast-tcp:///stream` plus mDNS) is accepted only by `snapsrc`, and is meant for manual use.
 - **mDNS is ambiguous** as soon as more than one Snapcast server is on the network, for example a C++ snapserver next to your daemon. It also depends on every consumer implementing the lookup.
 
 How to fill in the host, three options:

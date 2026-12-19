@@ -35,7 +35,7 @@ plain recap.**
    `make install && make dlna-build`, and stop an old daemon. **Never build into
    `target/dlna` while a host test runs** (build gmrender out of tree elsewhere).
 3. **The gmrender relay is built (2026-12-04)** on the gmrender branch `aanno/relay`
-   (upstream master plus 6 commits, no Snapcast code; `docs/dlna-design.md`, "Built").
+   (upstream master plus 6 commits, no Snapcast code; `docs/dlna/dlna-design.md`, "Built").
    `make dlna-build` builds whatever is checked out in the submodule. Host test
    26 (2026-12-04): all steps passed; 5 found a bug (fixed, `2e33613`), and 8 a
    design flaw: two relays left each other out. Now the later one steps down and
@@ -106,7 +106,7 @@ What works, with the tests that cover it (details in the archives and in
   handler, `stream`/`display-name`, the `snapcast-session` message (also after a
   controller moved its group), `stream-control` and `set-server-volume`, tags; it
   leaves a shared group before joining (a group of its own).
-- **DLNA PoC** (`docs/dlna-design.md`, `docs/dlna-snapcast-protocol.md`; forks
+- **DLNA PoC** (`docs/dlna/dlna-design.md`, `docs/dlna/dlna-snapcast-protocol.md`; forks
   `dlna/dms`, `dlna/gmrender-resurrect` with a `README-snapcast.md` each):
   negotiation on the ordinary `/res` URL; a session per item; gmrender maps Pause,
   Seek, position, the end of the track and the volume (one per room, with
@@ -176,7 +176,7 @@ What works, with the tests that cover it (details in the archives and in
   streams in one server with Snapweb switching passed 2026-11-24;
 - 12 and 13 (`pipewiresink` by ear and measured; only if worth it);
 - 19 (`pipewiresink` with the volume patch, below);
-- DLNA test 14 overnight (`docs/dlna-tests.md`); the 45-minute run passed.
+- DLNA test 14 overnight (`docs/dlna/dlna-tests.md`); the 45-minute run passed.
 - 32, MPD on the host (2026-12-19): the MPD build of `docs/mpd/mpd-build.md`, the
   example `mpd.conf`, the daemon's systemd user unit, the fork's output with
   followers, MPD as a user service, partitions, rmpc's local playback, stock MPD.
@@ -301,13 +301,13 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
 - 2026-12-04 (user): **upstream PRs to dms and gmrender go through an extension
   interface** in each project, so that Snapcast is one implementation and other
   transports are easy to add (both `README-snapcast.md`, "Before a pull request
-  upstream"; `docs/dlna-design.md`, "Offering the changes upstream").
+  upstream"; `docs/dlna/dlna-design.md`, "Offering the changes upstream").
 - 2026-12-04 (user): **the DLNA protocol specification is public**
-  (`docs/dlna-snapcast-protocol.md`, CC BY 4.0, not GPL-3.0; the user chose
+  (`docs/dlna/dlna-snapcast-protocol.md`, CC BY 4.0, not GPL-3.0; the user chose
   attribution over CC0): anyone may implement it, also closed source; other
   implementations are encouraged.
 
-- 2026-12-05 (user): **a standalone DLNA relay in Rust, as a PoC** (`docs/dlna-relay.md`;
+- 2026-12-05 (user): **a standalone DLNA relay in Rust, as a PoC** (`docs/dlna/dlna-relay.md`;
   history in `docs/claude/memory-old-relay-2026-12-12.md`):
   any renderer as the master, a GStreamer-free crate `crates/dlna-relay`. Measure the
   inference first (Seek, Stop and Play at the same time are the delicate items); if it
@@ -317,11 +317,11 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
 - 2026-12-12 (user): **dlna-relay rediscovery scheme** and **why the relay is a
   control point next to a master, not the renderer the control point sees**
   (`docs/claude/memory-old-relay-2026-12-12.md`, "Open", 1, and "Why a master"; short
-  form in `docs/dlna-relay.md`, "How it works"): in gmrender's `--relay` the relay is
+  form in `docs/dlna/dlna-relay.md`, "How it works"): in gmrender's `--relay` the relay is
   the master; here any unchanged renderer is.
 - 2026-12-12 (user): **step 4 decided: `dlna-relay` is the way**, from PoC to tool; no
   master interface; **the gmrender relay is frozen** on `aanno/relay` (no upstream PR
-  for now). `docs/dlna-relay.md` is split: usage, how it works, and a comparison with
+  for now). `docs/dlna/dlna-relay.md` is split: usage, how it works, and a comparison with
   the gmrender relay; the development notes are archived in
   `docs/claude/memory-old-relay-2026-12-12.md`.
 - 2026-12-12 (user): **gmrender's Snapcast support goes upstream like dms's
@@ -332,8 +332,13 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   home: `README.md` (overview, "What works today"), short guides `README-gstreamer.md`,
   `README-dlna.md`, `README-protocols.md` that point into `docs/`, a `README.md` per
   crate (properties, flags, features), `docs/install.md`, `docs/development.md`;
-  `docs/dlna.md` renamed to `docs/dlna-design.md` (a stub stays for old links). MPD
+  `docs/dlna.md` renamed to `docs/dlna/dlna-design.md` (a stub stays for old links). MPD
   only as an example in one sentence. Rules: `CLAUDE.md`, "Documentation".
+- 2026-12-19 (user): **the DLNA documents moved to `docs/dlna/`** (`dlna-design.md`,
+  `dlna-relay.md`, `dlna-tests.md`, `dlna-controllers.md`, `dlna-implementations.md`,
+  `dlna-snapcast-protocol.md`). Stubs stay at `docs/dlna.md` and
+  `docs/dlna-snapcast-protocol.md`: the PR texts posted to dms (#205) and gmrender
+  (#303) link there.
 - 2026-12-13 (user): **B is built, the planning ended.** The gmrender fork branch
   `aanno/snapcast-on-representation` (from `aanno/representation`, PR A) gets B's
   general gmrender side, one commit per mechanism (cherry-pickable into one upstream
@@ -393,7 +398,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
 1. **The relay in gmrender: frozen** (the user, 2026-12-12) on the gmrender branch
    `aanno/relay` (24 unit tests, host tests 26 and 28 passed; the test merge
    `aanno/fixes-and-relay`). `dlna-relay` replaces it (item 3); no upstream PR for now.
-   The comparison: `docs/dlna-relay.md`, part 3. History: `docs/dlna-design.md`, "Alternative:
+   The comparison: `docs/dlna/dlna-relay.md`, part 3. History: `docs/dlna/dlna-design.md`, "Alternative:
    a relay in gmrender", and the archive `memory-old-relay-2026-12-12.md`.
 2. **Upstream:**
    - **snapcast-rs:** PRs for the fork commits to `metaneutrons/snapcast-rs`, one per
@@ -459,7 +464,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      the seeking room shows the old position once (0.1–0.8 s): it is the
      pipeline's (buffers before the seek, still on their way to the sink), not a
      report, so the seek hold can't catch it. That is cosmetic in a session. yaacc
-     tried `Stream.AddStream` (`mode=server`, refused; `docs/dlna-controllers.md`).
+     tried `Stream.AddStream` (`mode=server`, refused; `docs/dlna/dlna-controllers.md`).
      Open: BubbleUPnP resending Pause in run 1 (not seen since); gmrender's kept
      seek (`4842bd7`) not yet needed in a host test. The user moved
      gmrender's pointer to `aanno/snapcast-on-representation` (2026-12-14). The
@@ -477,7 +482,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      then offer this as the next PR. The dms maintainer is interested; no answer from
      gmrender-resurrect yet (both contacted by 2026-12-02). 
    - Before any PR: the forks pushed, and the PoC state tested on the host.
-3. **The standalone DLNA relay, `dlna-relay`** (`docs/dlna-relay.md`; started
+3. **The standalone DLNA relay, `dlna-relay`** (`docs/dlna/dlna-relay.md`; started
    2026-12-05 as a PoC, a tool since 2026-12-12). Steps 1–3, rediscovery and Snapcast
    sessions built; host tests 29 and 30 passed (30: four fixes, `7cf9839`, `99c7dd2`,
    `b7d0c1e`, plus a log message `550e938`). Step 4 decided (the user, 2026-12-12):

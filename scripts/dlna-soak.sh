@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DLNA PoC long run (docs/dlna-tests.md, test 14): one CSV row per interval with what
+# DLNA PoC long run (docs/dlna/dlna-tests.md, test 14): one CSV row per interval with what
 # should stay flat over a night of playing: the Snapcast sessions (streams on the
 # server, gst-snapcast-session helpers), and memory (RSS), threads and open files of dms,
 # the daemon and the renderers. Growth or leftover sessions show up in the morning.

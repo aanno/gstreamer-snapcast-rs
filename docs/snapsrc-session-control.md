@@ -15,7 +15,7 @@ Host test 31 (2026-12-13, run 2) found convention 10 missing, the end of the tra
 Next: test 31 again from step 7.
 Part B of `docs/upstream/gmrender-representations-plan.md`. Later, sections 1–3 become
 a protocol document of their own (e.g. `docs/gst-multiroom-conventions.md`, versioned
-like `docs/dlna-snapcast-protocol.md`), for authors of other sources and players.
+like `docs/dlna/dlna-snapcast-protocol.md`), for authors of other sources and players.
 
 ## 1. What this defines
 
@@ -68,7 +68,7 @@ what happens without it (section 2).
 - **No echoes:** the source sends a command only if the group isn't in that state
   already. A Pause that answers its own `request-state` (4) sends nothing.
 - **Play joins:** PAUSED → PLAYING while the group is paused resumes the group. That is
-  the protocol's meaning of Play on a room (`docs/dlna-snapcast-protocol.md`, section
+  the protocol's meaning of Play on a room (`docs/dlna/dlna-snapcast-protocol.md`, section
   4): the user pressed Play in this room.
 - **Seek:** the source answers a seek event by seeking the group and reports itself
   seekable while it plays a group stream. A flushing seek flushes this room's pipeline

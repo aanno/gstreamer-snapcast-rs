@@ -97,7 +97,7 @@ dms only talks to that daemon over a Unix socket:
   ([docs/shared-server.md, "Stability"](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/shared-server.md)).
 
 The protocol between renderer and media server is public too, under CC BY 4.0
-([docs/dlna-snapcast-protocol.md](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna-snapcast-protocol.md)),
+([docs/dlna/dlna-snapcast-protocol.md](https://github.com/aanno/gstreamer-snapcast-rs/blob/main/docs/dlna/dlna-snapcast-protocol.md)),
 so anyone can implement either side.
 
 So dms's part stays small. On `aanno/fixes`, the Snapcast part is about 400
