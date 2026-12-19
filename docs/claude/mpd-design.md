@@ -481,6 +481,56 @@ PoC order: the IPC fixes and the `snapsrc` `uri` property → rmpd (variant a or
 with the Snapcast output and httpd attributes → `mpd-stream-player` and the follower →
 rmpc's local playback → the MPD patch and RFC.
 
+## Last exit: stock MPD, without our MPD changes (2026-12-19)
+
+Recorded at the user's request as the **last exit**, not as the plan: what to do if
+neither the RFC nor the forks are an option. Nothing is built or decided.
+
+Our MPD fork changes three things: (a) the `streams` command, (b) the `stream_*`
+attributes (Spec A), and (c) the `snapcast_daemon` output (phase 5). Without them:
+
+- **(c) Audio: MPD's stock `fifo` output and a feeder of ours** that runs all the time
+  (the C++ snapserver's own MPD setup: `fifo` into a `pipe://` stream). The feeder
+  reads the PCM, timestamps it on arrival, and sends it to the daemon over the IPC
+  (`Acquire` with `Acquire.mpd`, `Pcm`). The daemon's MPD bridge uses only stock
+  commands and stays as it is.
+  - Not `pipe`: stock MPD closes it on every pause (it has no `Pause()`, so even
+    `always_on` doesn't keep it open: `src/output/Control.cxx`), which would restart
+    the feeder and drop the stream. With `fifo`, MPD just stops writing.
+  - Sync between rooms is unaffected: they all follow the one Snapcast timeline. Only
+    the delay against MPD's own position moves, as with the C++ `pipe://` stream.
+    A pause takes effect when the fifo runs dry, so the cut isn't exact.
+- **(a) `streams`: not needed.** A client, or the daemon, does the same on a
+  connection of its own with stock commands: `listpartitions`, then `partition X`
+  and `outputs` for each. `mpd-partition` would find an output's partition that way.
+- **(b) Discovery: the hard part.** Stock MPD refuses attributes a plugin doesn't
+  know (`outputset` answers "Unsupported attribute", `src/output/Interface.cxx`).
+  Instead:
+  1. **Snapcast as the registry:** the daemon shows each stream's MPD and output
+     (from `Acquire.mpd`) in `Server.GetStatus`. A client knows its MPD and
+     partition, and `outputs` lists its partition's output names. It finds the
+     Snapcast server (mDNS, or MPD's host) and picks the stream of an output in its
+     partition.
+  2. **A naming convention** as fallback: the stream `mpd-<output name>` at
+     `snapcast-tcp://<MPD host>:1704/`.
+  3. Ruled out: MPD's client-to-client channels (messages aren't kept, a later
+     client misses them), stickers (they need a sticker database and belong to songs).
+  - httpd without Snapcast: `outputs` shows `plugin: httpd` but no port, so the
+    client tries 8000 or takes the URL from its configuration.
+- **With only one of (a) and (b) upstream:** (b), ideally only for httpd (decision 7).
+  It is plugin code only, with no new command. (a) alone is useless: `streams` only
+  lists the `stream_*` attributes.
+- **Lost without (b):** discovery isn't part of MPD's protocol. Only clients that
+  know our convention find the stream (the rmpc fork, `mpd-follower`, the daemon),
+  not generic MPD clients.
+- **The work:** the feeder (most of the C++ output's logic, in Rust, outside MPD), the
+  registry fields in the daemon, the matching in `mpd-stream-player`, the partition
+  loop in `mpd-partition`.
+- **Even simpler, without the daemon:** MPD's stock `snapcast` output (MPD as a
+  Snapcast server, announced via mDNS) played by `mpd-follower` with `snapsrc`. No
+  groups and no Snapweb control; no JSON-RPC found in its source. Untested whether
+  `snapsrc` connects to it.
+
 ## Open points
 
 0. **The RFC to MPD is unlikely to be accepted soon** (the user, 2026-12-15): MPD is
@@ -490,6 +540,7 @@ rmpc's local playback → the MPD patch and RFC.
    Spec A (the daemon's mDNS announcement, or MPD's client-to-client channels,
    Option D in `docs/gstreamer-plugins/mpd-snapcast.md`), or audio from a stock MPD
    output (`fifo`/`pipe`) into the daemon, with the bridge as today. To discuss.
+   Worked out on 2026-12-19 as the last exit (the section above).
 
 1. **rmpd variant a or b:** ask rmpd's maintainer about per-partition players (the
    user writes the issue).
