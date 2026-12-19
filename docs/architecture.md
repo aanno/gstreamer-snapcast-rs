@@ -162,6 +162,21 @@ no system C libraries beyond what GStreamer for Android provides. The receiver
 (`snapsrc`, `client`) is desktop-only. On Android the plugins are linked statically into
 the app; see [Static linking](#static-linking-rust-applications).
 
+**Only `gst-snapcast-engine` uses snapcast-rs.** (Decision 2026-12-19, recording what
+was already true.) The plugins, `gst-snapcast-common`, the daemon and the session helper
+talk to the engine's API, never to `snapcast-server`, `snapcast-client`,
+`snapcast-proto` or `snapcast-control` directly; they may name them in comments and
+`tracing` targets (the logging bridge maps those targets to debug categories). Only the
+engine's `Cargo.toml` lists them. Reasons:
+
+1. **One place to adapt.** snapcast-rs changes (upstream releases, our fork's commits)
+   touch the engine only.
+2. **The engine's API is the contract.** Swapping or slimming the library (see
+   [GStreamer codecs instead of snapcast-rs's](#gstreamer-codecs-instead-of-snapcast-rss-considered-2026-12-19))
+   is work in the engine, not in every crate. A separate trait between the engine and
+   snapcast-rs would add little beyond mocks, so there is none.
+3. **The timing boundary** (reason 2 above) stays in one crate on each side.
+
 **The MIT OR Apache-2.0 crates** (`mpd-stream-player`, `mpd-follower`,
 `mpd-partition`) never depend on our GPL crates, so MPD tools under other licences
 can use them (`docs/claude/mpd-design.md`, decisions 9 and 13). The other direction is
@@ -175,6 +190,44 @@ Other rules (see also CLAUDE.md):
   server until it stops, so clients keep their assignment across a sender restart.
 - Async work runs on `gst_snapcast_engine::runtime()`. GStreamer streaming threads never
   block on async code without a bound.
+
+### GStreamer codecs instead of snapcast-rs's (considered 2026-12-19)
+
+The question: a minimal snapcast-rs fork with only the wire protocol, with GStreamer
+doing the rest, still compatible with C++ Snapcast. **Not done; no fork.** Two
+snapcast-rs options are kept as a plan, to start only on a concrete need.
+
+**Why no minimal fork.** We use about 15,000 lines of snapcast-rs: `snapcast-proto`
+(~2,400), `snapcast-server` (~5,200), `snapcast-client` (~4,400), `snapcast-control`
+(~2,900). GStreamer could replace only ~2,000–3,000 of them: the codecs (server
+encoders ~800, client decoders on symphonia and opus-decoder ~800) and the client's
+resampler (~180). The rest is the wire format, time sync, sessions, groups and the
+JSON-RPC/HTTP control that C++ snapclient, snapserver and Snapweb rely on, so a fork
+would keep it and maintain it alone, without upstream. Also, the daemon is
+GStreamer-free and receives PCM over its IPC, so the Rust encoders stay for it anyway.
+The current dependencies are pure Rust (fine for Android), and the timing is measured
+(~1 ms, an hour's endurance).
+
+**The two options,** each a small, upstreamable snapcast-rs PR behind a feature flag,
+with the wire format unchanged (so C++ compatibility is unaffected):
+
+1. **Client: pass encoded chunks through.** `snapcast-client` hands out the codec
+   header and the encoded chunks with their server timestamps, and the decoders
+   (symphonia, opus-decoder) become an optional feature. `snapsrc` decodes with
+   GStreamer (`flacdec`, `opusdec`, …): the C libraries instead of symphonia and the
+   young pure-Rust `opus-decoder`, and no symphonia in the receiver. Its latency
+   answers must then include the decoder's.
+2. **Server: accept encoded chunks.** `snapcast-server` takes the codec header and
+   encoded chunks from the embedder. `snapsink` could encode with GStreamer (`flacenc`,
+   `opusenc`); the daemon and IPC senders keep the Rust encoder.
+
+**Effort:** about a week per snapcast-rs PR with tests; one to two weeks for the
+engine and plugins; then `make test-interop` and the aloop timing tests (the play-out
+schedule moves behind a decoder).
+
+**When it becomes worth it:** a decoding problem in `snapsrc` (symphonia or
+`opus-decoder` against C++ servers); size or build time on Android; `flacenc`'s CPU
+cost on weak senders; or dropping symphonia from the receiver for its own sake.
 
 ### Threads
 

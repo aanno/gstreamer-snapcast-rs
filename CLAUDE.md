@@ -97,6 +97,8 @@ Run `make check` before declaring work done.
   GStreamer): the path upstream into snapcast-rs, one timing boundary (the engine speaks
   only `CLOCK_MONOTONIC` µs), tests without GStreamer, and gstreamer-rs churn stays in the
   plugins. Shared code that needs GStreamer goes into `gst-snapcast-common`.
+- **Only `gst-snapcast-engine` uses snapcast-rs** (2026-12-19). Other crates go
+  through the engine's API; they may name snapcast-rs in comments and `tracing` targets.
 - **Android is a near-term target for the sender** (`snapsink` and the engine's `server`
   feature). Keep that path portable: no Linux-only APIs and no extra system C libraries.
   The receiver (`snapsrc`, `client` feature) is desktop-only. Android already has a

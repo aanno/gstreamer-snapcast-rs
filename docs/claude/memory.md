@@ -366,6 +366,13 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   same commit. PR #303 got its first comments and changes (`docs/upstream-prs.md`).
   Check after a rebase that our tests still run (`grep PASS` in `make check`'s output):
   a second `TESTS =` silently replaced ours.
+- 2026-12-19 (user): **only `gst-snapcast-engine` uses snapcast-rs** (a rule now, it
+  was already true; `docs/architecture.md`, dependency rules). **No minimal
+  snapcast-rs fork** with GStreamer codecs: GStreamer could replace only ~2–3k of the
+  ~15k lines we use, the rest is what C++ compatibility needs. Two upstreamable
+  options are kept for a concrete need (client passes encoded chunks through, server
+  accepts encoded chunks): `docs/architecture.md`, "GStreamer codecs instead of
+  snapcast-rs's".
 
 ## Known limitations (open)
 
@@ -549,4 +556,5 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
 6. **Not scheduled:** the wander experiment (Open items); finishing `snapsink` (L6,
    Android build and CI); infrastructure (CI, packaging: distribution packages would
    help the upstream PRs); L11 if a WebSocket audio client must work; a longer F1
-   listening session.
+   listening session. GStreamer codecs in snapcast-rs (two options, decision
+   2026-12-19) only on a concrete need.
