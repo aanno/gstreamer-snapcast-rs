@@ -47,7 +47,7 @@ item's URL. Every other answer plays the item as before.
 - The next item is resolved when it is set (`SetNextAVTransportURI`), not in
   `about-to-finish`, so the gapless switch doesn't wait for the network.
 - Docs: `INSTALL.md` and the manpage.
-- Tests: `make check` runs `test_representation` (GLib's test framework) against a fake
+- Tests: `make check` runs `representation_test` (`test-helpers.h`) against a fake
   server on the loopback: offered, media answered, 404, a body that isn't a URI, a URI
   the output can't play, nothing configured, no server.
 

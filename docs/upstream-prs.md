@@ -21,7 +21,7 @@ commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12; gmrender PR #304 o
 | dms | PR #205, representations (content negotiation, no Snapcast code) | open since 2026-12-05 | awaiting review; CI not run yet |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
 | gmrender-resurrect | PR #302, `GetMediaInfo` `PlayMedium` fix (branch `aanno/playmedium`) | open since 2026-12-12 | no answer yet |
-| gmrender-resurrect | PR #303, representations (branch `aanno/representation`, `bb94882`) | draft since 2026-12-12 | no answer yet |
+| gmrender-resurrect | PR #303, representations (branch `aanno/representation`, `ab73a07`) | draft since 2026-12-12 | first answers (2026-12-19): rebased, test changed as asked; a setup description for the maintainer drafted |
 | gmrender-resurrect | PR #304, volume levels rounded, not truncated (branch `aanno/rounding`, `65a8de1`; a level shown one lower, e.g. initial −55.2 dB as level 5) | open since 2026-12-13 | no answer yet |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
 | rupnp | issue #20, the fork's patches (subscriptions, actions, errors) | open since 2026-12-05 | no answer yet |
@@ -251,16 +251,38 @@ these branches:
   upstream's `master`, prepared 2026-12-12 (below);
 - `aanno/snapcast-on-representation`: B, the Snapcast session control through
   `snapsrc`'s conventions, on top of `aanno/representation`; the submodule's branch
-  (since 2026-12-14).
+  (since 2026-12-14) Rebased with it on upstream's `3499c5d`
+  (2026-12-19): upstream's new unit tests replace the output functions with stubs, so
+  each commit that adds an `output_*` function also adds its stub to
+  `upnp_{control,transport,renderer}_test.c`.
 
 ### PR #303: "Ask media servers for other representations of an item (--representation)" (2026-12-12, draft)
 
 <https://github.com/hzeller/gmrender-resurrect/pull/303>, branch `aanno/representation`
-(commit `bb94882`) on upstream's `master` `8a99c64`; opened as a draft by the user on
-2026-12-12, no answer yet. `--representation <mime-type>`: `HEAD`/`GET` with `Accept`, the answered URI
+(commits `cdbe3c3`, `ab73a07`) on upstream's `master` `3499c5d` (2026-12-19; first
+`bb94882` on `8a99c64`); opened as a draft by the user on 2026-12-12.
+`--representation <mime-type>`: `HEAD`/`GET` with `Accept`, the answered URI
 played if the output can play its scheme; no Snapcast code. Plan:
 `docs/upstream/gmrender-representations-plan.md` (PR A); PR text:
 `docs/upstream/gmrender-pr-representations.md`.
+
+- **The maintainer's answers to the PR's questions** (before a real review; the PR is
+  still a draft): leaving old GLib behind is fine; the requests in the UPnP thread
+  (`SetAVTransportURI`): keep the blocking time low, maybe async, but not for the
+  first review; `make check` is new upstream (#300), so rebase and wire up the test.
+  Asked for: a description of how to set up a Snapcast environment to try it.
+- **Review comments on the test:** no `g_test*`, plain functions with the macros from
+  `test-helpers.h`; `pthread_mutex*` instead of GMutex (the project's style); name it
+  `representation_test.c` like the other tests.
+- **Done (2026-12-19):** rebased on `3499c5d` (one conflict, the sorted includes in
+  `main.c`). The test rewritten as asked, its fake HTTP server now on POSIX sockets and a
+  pthread instead of GIO, and added to upstream's `TESTS` (our own `TESTS =` had been
+  overridden by upstream's, so the test silently didn't run). Folded into the first
+  commit, since the PR is a draft. `make check` 13/13 at every commit; the PR branch
+  alone checked by hand with a fake server that offers another file.
+- **Setup description:** drafted for the user to post (two parts: a fake HTTP server
+  without Snapcast, checked by hand; two rooms with the dms fork and `snapsrc`).
+- **Open:** the async question waits for the real review.
 
 ### Issue #301: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
 

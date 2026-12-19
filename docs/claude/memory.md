@@ -359,6 +359,13 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
 - 2026-12-12 (user): **this repo works on `main`**: fast-forwarded from `aanno/fixes`,
   which is deleted locally (the user pushes `main` and deletes the remote branch). The
   forks keep their `aanno/fixes`.
+- 2026-12-19: **gmrender's branches rebased on upstream's `master` `3499c5d`**
+  (upstream added `make check` with unit tests, sorted includes, `.clang-format`).
+  The tests link the real `upnp_*.c` with stubs for the output functions: a new
+  `output_*` function needs a stub in `upnp_{control,transport,renderer}_test.c`, in the
+  same commit. PR #303 got its first comments and changes (`docs/upstream-prs.md`).
+  Check after a rebase that our tests still run (`grep PASS` in `make check`'s output):
+  a second `TESTS =` silently replaced ours.
 
 ## Known limitations (open)
 
