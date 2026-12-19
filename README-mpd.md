@@ -71,7 +71,7 @@ Press play in any MPD client: every follower plays, in sync. With Snapweb instal
 (`scripts/fetch-snapweb.sh`), <http://localhost:1780> on the MPD machine shows the
 rooms and controls MPD. For
 rmpc's local playback, build `mpd/rmpc` with `--features local_playback` and add a
-`local_playback` section to its config (`mpd/rmpc/README.md`).
+`local_playback` section to its config ([docs/mpd/rmpc-build.md](docs/mpd/rmpc-build.md)).
 
 ## Stock MPD: its own `snapcast` output
 
@@ -100,7 +100,8 @@ What's missing compared with the fork and the shared server: no Snapweb or other
 Snapcast controller (MPD's output has no JSON-RPC), so no room volumes and no groups;
 nothing that drives MPD from Snapcast; no discovery. The follower needs our
 snapcast-rs (the fix `fix(proto): accept Server Settings with missing fields`,
-included in `make install`); rmpc's local playback has no fallback URL yet.
+included in `make install`). rmpc's local playback works the same way with
+`fallback_url: Some("snapcast-tcp://<MPD>:1704/")` in its `local_playback` section.
 
 **State: untested on stock MPD.** The follower has played this output of our fork
 (2026-12-15), which is the same code apart from the published attributes; stock MPD
@@ -108,7 +109,8 @@ itself hasn't been tried.
 
 ## Where the details are
 
-- Building MPD and an example configuration: [docs/mpd/](docs/mpd/mpd-build.md).
+- Building MPD and an example configuration: [docs/mpd/mpd-build.md](docs/mpd/mpd-build.md),
+  [docs/mpd/mpd.conf](docs/mpd/mpd.conf); building rmpc: [docs/mpd/rmpc-build.md](docs/mpd/rmpc-build.md).
 - The output's settings: `mpd/MPD/doc/plugins.rst`, section `snapcast_daemon`.
 - What the daemon does as MPD's client, its volumes, and streams nobody hears:
   [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md#mpd).
@@ -123,6 +125,9 @@ itself hasn't been tried.
   `snapcast` output (in sync) or `httpd` output (no sync), given by `--fallback-url`.
 - **The stream appears with MPD's first playback** after its start: MPD enables an
   output only then.
+- **Partitions forget their outputs on restart:** MPD's state file keeps only the
+  default partition, so an output moved into another partition is back in `default`
+  after MPD restarts; move it again (the daemon follows).
 - **The daemon is per user:** a system MPD (its own user) can't reach a desktop
   user's daemon yet.
 - **Not measured:** the sync of the MPD output on a sound card (checked by ear and in

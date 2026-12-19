@@ -535,7 +535,8 @@ attributes (Spec A), and (c) the `snapcast_daemon` output (phase 5). Without the
   code without the attributes; stock MPD itself untested). Lost: groups, room volumes
   and Snapweb (no JSON-RPC in its source), control of MPD from Snapcast, discovery
   (one URL per follower; a partition needs its own output and port). rmpc's local
-  playback has no fallback URL yet. (Updated 2026-12-19.)
+  playback takes the same URL (`fallback_url`, the same `mpd-stream-player`).
+  (Updated 2026-12-19.)
 
 ## Open points
 
