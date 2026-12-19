@@ -1,0 +1,31 @@
+# A systemd user unit for gst-snapcast-daemon, the shared Snapcast server of a user.
+# `make install` and install.sh put it into ~/.config/systemd/user (not enabled).
+#
+# Without it, the first sender (snapsink, MPD's snapcast_daemon output, a media
+# server) starts the daemon, and it exits 5 s after its last sender. As a service it
+# runs all the time: Snapweb and the rooms stay up between songs and sender restarts,
+# and a daemon MPD would start isn't stopped with MPD's own service.
+#
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now gst-snapcast-daemon
+#   journalctl --user -u gst-snapcast-daemon -f     # its log
+#   loginctl enable-linger                         # optional: also when logged out
+#
+# Options (crates/gst-snapcast-daemon/README.md) go into ExecStart; override it with
+# `systemctl --user edit gst-snapcast-daemon` rather than editing this file, which
+# the next install replaces.
+
+[Unit]
+Description=Shared Snapcast server of gstreamer-snapcast-rs
+Documentation=https://github.com/aanno/gstreamer-snapcast-rs/blob/main/crates/gst-snapcast-daemon/README.md
+
+[Service]
+# --grace-secs none: never exit for lack of senders. Logs go to the journal.
+ExecStart=@BIN_DIR@/gst-snapcast-daemon --grace-secs none
+# "always": if a daemon started by a sender holds the lock, this one exits at once
+# (exit code 0); it then takes over once that one has exited.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

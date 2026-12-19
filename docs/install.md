@@ -12,6 +12,7 @@ What gets installed:
 | `gst-snapcast-session` | a media file as a Snapcast session, started by the daemon ([README](../crates/gst-snapcast-session/README.md)) |
 | `dlna-relay` | DLNA renderers that follow a master ([README](../crates/dlna-relay/README.md)) |
 | `mpd-follower` | a room that plays whenever an MPD partition plays ([README](../crates/mpd-follower/README.md)) |
+| `gst-snapcast-daemon.service` | the daemon's systemd user unit, installed but not enabled ([the daemon as a service](#the-daemon-as-a-service)) |
 
 ## From the source tree
 
@@ -21,7 +22,8 @@ what is missing).
 
 ```sh
 make install            # release build: plugins into ~/.local/share/gstreamer-1.0/plugins,
-                        #   the binaries into ~/.local/bin (no root)
+                        #   the binaries into ~/.local/bin, the daemon's user unit into
+                        #   ~/.config/systemd/user (no root)
 make uninstall
 make release && sudo make install-system    # or system-wide (GStreamer's own plugins dir,
 sudo make uninstall-system                  #   the binaries into /usr/local/bin)
@@ -40,19 +42,40 @@ make dist      # target/dist/gstreamer-snapcast-rs-<version>-<commit>-linux-<arc
 ```
 
 The tarball holds the release plugins, the binaries, `install.sh`, `fetch-snapweb.sh`,
-an example systemd user unit for `dlna-relay`, a short `README.txt`, the `LICENSE` and
+the daemon's systemd user unit, an example one for `dlna-relay`, a short `README.txt`, the `LICENSE` and
 a `BUILD-INFO` (commit, glibc, GStreamer version). On the target machine:
 
 ```sh
 tar xzf gstreamer-snapcast-rs-*.tar.gz && cd gstreamer-snapcast-rs-*/
 ./install.sh                    # for the current user: the same places as make install
-sudo ./install.sh --system      # or system-wide: GStreamer's plugins dir, /usr/local/bin
+sudo ./install.sh --system      # or system-wide: GStreamer's plugins dir, /usr/local/bin,
+                                #   the unit into /etc/systemd/user
 ./install.sh --uninstall        # (add --system for a system install)
 ```
 
 It needs GStreamer 1.22 or newer with gst-plugins-base, the same CPU architecture, and a
 glibc at least as new as the build machine's (the devcontainer: Debian trixie, glibc
-2.41; Fedora 45 is newer). `PLUGIN_DIR` and `BIN_DIR` override the directories.
+2.41; Fedora 45 is newer). `PLUGIN_DIR`, `BIN_DIR` and `UNIT_DIR` override the
+directories.
+
+## The daemon as a service
+
+By default the first sender starts `gst-snapcast-daemon`, and it exits 5 s after its
+last sender. To keep it running (Snapweb and the rooms stay up between senders; with
+MPD's `snapcast_daemon` output under systemd, the daemon isn't stopped with MPD's
+service), enable the installed user unit:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now gst-snapcast-daemon
+journalctl --user -u gst-snapcast-daemon -f     # its log
+loginctl enable-linger                         # optional: also while logged out
+```
+
+It runs `gst-snapcast-daemon --grace-secs none`; senders find it on its socket instead
+of starting their own. Other options: `systemctl --user edit gst-snapcast-daemon`
+(the unit itself is replaced by the next install). `make install-system` doesn't
+install the unit; `install.sh --system` puts it into `/etc/systemd/user` for every user.
 
 ## Snapweb
 
@@ -72,7 +95,8 @@ Everything the plugins and the daemon install, create or read, per user unless n
 | Binaries | `~/.local/bin/` (system: `/usr/local/bin`) | `snapsink` starts the daemon from `PATH`, or from `GST_SNAPCAST_DAEMON` |
 | Daemon socket (Unix stream socket) | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock` | `snapsink` ↔ daemon; removed when the daemon exits |
 | Daemon lock | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.lock` | held while a daemon runs (one per user); the empty file stays |
-| Daemon log | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log` | when started by `snapsink`; truncated at each start. Started by hand: stderr. Level: `GST_SNAPCAST_DAEMON_LOG` |
+| Daemon log | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.log` | when started by `snapsink`; truncated at each start. Started by hand: stderr; as a service: the journal. Level: `GST_SNAPCAST_DAEMON_LOG` |
+| Daemon's user unit | `~/.config/systemd/user/gst-snapcast-daemon.service` (`install.sh --system`: `/etc/systemd/user`) | `make install`, `./install.sh`; not enabled |
 | `snapsrc` instance locks | `$XDG_RUNTIME_DIR/gst-snapcast-engine/instance-<n>.lock` | one per running `snapsrc` (its client instance number); temp dir without `XDG_RUNTIME_DIR` |
 | Snapweb (web UI) files | `~/.local/share/snapweb` | default of `scripts/fetch-snapweb.sh` |
 | GStreamer's plugin cache | `~/.cache/gstreamer-1.0/registry.<arch>.bin` | GStreamer's own; delete it if a new plugin build is not picked up |

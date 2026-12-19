@@ -18,6 +18,9 @@ Contents
   bin/                  gst-snapcast-daemon, gst-snapcast-session, dlna-relay,
                         mpd-follower
   install.sh            installs them (see ./install.sh --help)
+  gst-snapcast-daemon.service
+                        the daemon's systemd user unit; install.sh installs it, not
+                        enabled: systemctl --user enable --now gst-snapcast-daemon
   dlna-relay.service    an example systemd user unit for dlna-relay (see inside)
   fetch-snapweb.sh      downloads Snapweb, the web UI, to ~/.local/share/snapweb; the daemon
                         serves it on port 1780 (or snapsink http-port/snapweb-dir)
@@ -26,6 +29,7 @@ Contents
 Install (no root):      ./install.sh
   plugins   ~/.local/share/gstreamer-1.0/plugins
   binaries  ~/.local/bin   (must be on PATH, or set GST_SNAPCAST_DAEMON)
+  unit      ~/.config/systemd/user
 System-wide:            sudo ./install.sh --system
 Remove:                 ./install.sh --uninstall   (add --system for a system install)
 

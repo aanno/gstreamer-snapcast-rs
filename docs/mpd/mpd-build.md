@@ -147,9 +147,22 @@ Then as a user service: `systemctl --user enable --now mpd.service`. Use either 
 service or `mpd.socket` (socket activation on port 6600 and `%t/mpd/socket`), not
 both; with only `mpd.service`, `bind_to_address` in `mpd.conf` applies.
 
-**Not tried yet** (2026-12-19): the user unit together with `snapcast_daemon`. Two
-things to watch: MPD starts the shared server daemon itself if none runs, and under
-systemd that daemon is then in MPD's cgroup, so it stops when MPD stops (the rooms
-reconnect when it comes back). And the unit's sandbox (`PrivateUsers=yes`,
-`ProtectSystem=yes`) applies to the daemon too. If either gets in the way, start
-`gst-snapcast-daemon` on its own before MPD (e.g. its own user service).
+**Run the shared server daemon as its own service too.** MPD's output starts the
+daemon if none answers, but under systemd that daemon is then part of MPD's service:
+it stops when MPD stops, and MPD's sandbox (`PrivateUsers=yes`, `ProtectSystem=yes`)
+applies to it. `make install` installs a user unit for the daemon; enable it, and
+start MPD after it:
+
+```sh
+systemctl --user enable --now gst-snapcast-daemon
+systemctl --user edit mpd      # add the three lines below, then save
+```
+
+```ini
+[Unit]
+Wants=gst-snapcast-daemon.service
+After=gst-snapcast-daemon.service
+```
+
+Details: [docs/install.md](../install.md#the-daemon-as-a-service). Not tried yet
+(2026-12-19): MPD's user unit together with `snapcast_daemon`.

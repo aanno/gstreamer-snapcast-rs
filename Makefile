@@ -18,6 +18,9 @@ SYSTEM_PLUGIN_DIR ?= $(shell pkg-config --variable=pluginsdir gstreamer-1.0 2>/d
 # Where the daemon goes: snapsink starts it from PATH (or GST_SNAPCAST_DAEMON).
 BIN_DIR ?= $(HOME)/.local/bin
 SYSTEM_BIN_DIR ?= /usr/local/bin
+# The daemon's systemd user unit (installed, not enabled; scripts/gst-snapcast-daemon.service).
+UNIT := gst-snapcast-daemon.service
+UNIT_DIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/systemd/user
 
 # A plain `make` prints the targets: it used to run `setup`, the first target, and
 # looked like a build (host test 31, run 1: the rooms ran an old snapsrc).
@@ -82,8 +85,8 @@ release:
 	cargo build --release -p dlna-relay
 	cargo build --release -p mpd-follower
 
-## A tarball for users: plugins, daemon, session tool, DLNA relay, MPD follower, install.sh, README.txt
-## and an example systemd unit for the relay (target/dist/<name>.tar.gz).
+## A tarball for users: plugins, daemon, session tool, DLNA relay, MPD follower, install.sh, README.txt,
+## the daemon's systemd user unit and an example one for the relay (target/dist/<name>.tar.gz).
 ## Unpack it and run ./install.sh (no root) or sudo ./install.sh --system.
 DIST_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST_COMMIT = $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD -- || echo -dirty)
@@ -98,6 +101,7 @@ dist: release
 	install -m 0755 scripts/fetch-snapweb.sh $(DIST_STAGE)/
 	install -m 0644 scripts/dist-README.txt $(DIST_STAGE)/README.txt
 	install -m 0644 scripts/dlna-relay.service $(DIST_STAGE)/
+	install -m 0644 scripts/$(UNIT) $(DIST_STAGE)/
 	install -m 0644 LICENSE $(DIST_STAGE)/
 	scripts/dist-build-info.sh "$(DIST_VERSION)" "$(DIST_COMMIT)" "$(SNAPSINK_FEATURES)" > $(DIST_STAGE)/BUILD-INFO
 	tar -C $(DIST_DIR) -czf $(DIST_STAGE).tar.gz $(DIST_NAME)
@@ -114,16 +118,19 @@ submodule:
 
 ## Install the release plugins (into PLUGIN_DIR), the shared server daemon, the
 ## session tool and the DLNA relay (into BIN_DIR, which must be on PATH for snapsink
-## to start the daemon) for the current user
+## to start the daemon) for the current user, and the daemon's systemd user unit
+## (into UNIT_DIR, not enabled)
 install: release
-	install -d $(PLUGIN_DIR) $(BIN_DIR)
+	install -d $(PLUGIN_DIR) $(BIN_DIR) $(UNIT_DIR)
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(PLUGIN_DIR)/
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(BINS)) $(BIN_DIR)/
+	sed 's|@BIN_DIR@|$(BIN_DIR)|' scripts/$(UNIT) > $(UNIT_DIR)/$(UNIT)
 	@echo "Installed into $(PLUGIN_DIR) and $(BIN_DIR). Check with: make doctor"
+	@echo "The daemon as a service (optional): systemctl --user daemon-reload && systemctl --user enable --now $(DAEMON)"
 	@case ":$$PATH:" in *":$(BIN_DIR):"*) ;; *) echo "Note: $(BIN_DIR) is not on PATH, so snapsink cannot start $(DAEMON) (extend PATH or set GST_SNAPCAST_DAEMON)";; esac
 
 uninstall:
-	rm -f $(addprefix $(PLUGIN_DIR)/,$(PLUGINS)) $(addprefix $(BIN_DIR)/,$(BINS))
+	rm -f $(addprefix $(PLUGIN_DIR)/,$(PLUGINS)) $(addprefix $(BIN_DIR)/,$(BINS)) $(UNIT_DIR)/$(UNIT)
 
 ## System-wide install. Build as yourself first: make release && sudo make install-system
 install-system:

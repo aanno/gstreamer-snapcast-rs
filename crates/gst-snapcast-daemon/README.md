@@ -15,7 +15,11 @@ stability: [docs/shared-server.md](../../docs/shared-server.md).
   `PATH`, or `GST_SNAPCAST_DAEMON`), with its log in `daemon.log` next to the socket.
 - **One per user:** a lock file next to the socket; a second daemon waits up to 2 s for
   the lock, then exits quietly.
-- **Ends** `--grace-secs` (5 s) after the last sender. A released stream lingers
+- **Or as a service:** the systemd user unit `gst-snapcast-daemon.service`
+  (`make install` and the tarball's `install.sh` install it, not enabled) runs it with
+  `--grace-secs none`, so it stays up; senders find it on its socket
+  ([docs/install.md](../../docs/install.md#the-daemon-as-a-service)).
+- **Ends** `--grace-secs` (5 s) after the last sender (never with `none`). A released stream lingers
   `--stream-linger-secs` (60 s), so a sender that comes back finds its clients.
 - **Senders reconnect** after a crash of the daemon.
 - **Sessions:** on `OpenSession`, it starts and supervises a
@@ -33,7 +37,7 @@ gst-snapcast-daemon [--socket PATH] [--grace-secs S] [--stream-linger-secs S] \
 | Option | Environment | Default | What |
 |---|---|---|---|
 | `--socket` | | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock` | the IPC socket; the lock file is next to it (`.lock`) |
-| `--grace-secs` | `GST_SNAPCAST_DAEMON_GRACE_SECS` | 5 | exit after this long without senders |
+| `--grace-secs` | `GST_SNAPCAST_DAEMON_GRACE_SECS` | 5 | exit after this long without senders; `none`: never (the systemd unit) |
 | `--stream-linger-secs` | `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS` | 60 | remove a released stream after this long; `none`: keep it until the server stops |
 | `--snapweb-dir` | `GST_SNAPCAST_DAEMON_SNAPWEB_DIR` | the first `snapweb/` with an `index.html` in `$XDG_DATA_HOME`, then `$XDG_DATA_DIRS` | Snapweb's files; `none`: no Snapweb (`scripts/fetch-snapweb.sh` downloads them) |
 | `--http-port` | `GST_SNAPCAST_DAEMON_HTTP_PORT` | 1780 if Snapweb was found, else off | Snapweb and JSON-RPC over HTTP, for servers whose first sender asks for no HTTP port; `none`: off |

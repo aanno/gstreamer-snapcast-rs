@@ -202,8 +202,8 @@ in the Android build.
 ## Lifetime
 
 - The daemon counts IPC connections. When the last one closes, it waits a **grace
-  period** (default 5 s, `--grace-secs`) and exits if nobody connected meanwhile. The
-  grace period covers sinks that restart (READY → PAUSED again, an application that
+  period** (default 5 s, `--grace-secs`; `none`: never, for the systemd user unit) and
+  exits if nobody connected meanwhile. The grace period covers sinks that restart (READY → PAUSED again, an application that
   rebuilds its pipeline between tracks), so clients don't lose the server, its stream
   assignment or the control connection.
 - **A pipeline crashes:** the kernel closes its socket; the daemon releases the stream

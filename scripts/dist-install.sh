@@ -4,19 +4,22 @@
 # session tool gst-snapcast-session (a media server's session feeder), and the DLNA
 # relay dlna-relay (renderers follow a master renderer; dlna-relay.service is an
 # example systemd user unit for it, not installed), and mpd-follower (a room that
-# plays whenever an MPD partition plays).
+# plays whenever an MPD partition plays). It also installs gst-snapcast-daemon.service,
+# the daemon's systemd user unit, but doesn't enable it.
 # Packed into the tarball as install.sh; run it from the unpacked directory.
 #
 # Usage: ./install.sh              for the current user (no root):
 #                                    plugins  ~/.local/share/gstreamer-1.0/plugins
 #                                    binaries ~/.local/bin
+#                                    unit     ~/.config/systemd/user
 #        sudo ./install.sh --system  system-wide:
 #                                    plugins  GStreamer's plugins dir (pkg-config, or
-#                                             PLUGIN_DIR=...), binaries /usr/local/bin
+#                                             PLUGIN_DIR=...), binaries /usr/local/bin,
+#                                    unit     /etc/systemd/user (for every user)
 #        ./install.sh --uninstall [--system]   remove what install.sh installed
 #        ./install.sh -h | --help
 #
-# PLUGIN_DIR and BIN_DIR override the directories.
+# PLUGIN_DIR, BIN_DIR and UNIT_DIR override the directories.
 set -euo pipefail
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
@@ -36,6 +39,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 plugins=(libgstsnapsink.so libgstsnapsrc.so)
 daemon=gst-snapcast-daemon
 bins=("$daemon" gst-snapcast-session dlna-relay mpd-follower)
+unit=gst-snapcast-daemon.service
 
 if [ "$system" = 1 ]; then
     if [ -z "${PLUGIN_DIR:-}" ]; then
@@ -47,22 +51,29 @@ if [ "$system" = 1 ]; then
         exit 1
     fi
     BIN_DIR=${BIN_DIR:-/usr/local/bin}
+    UNIT_DIR=${UNIT_DIR:-/etc/systemd/user}
 else
     PLUGIN_DIR=${PLUGIN_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/gstreamer-1.0/plugins}
     BIN_DIR=${BIN_DIR:-$HOME/.local/bin}
+    UNIT_DIR=${UNIT_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
 fi
 
 if [ "$uninstall" = 1 ]; then
     for f in "${plugins[@]}"; do rm -f "$PLUGIN_DIR/$f"; done
     for f in "${bins[@]}"; do rm -f "$BIN_DIR/$f"; done
-    echo "Removed the plugins from $PLUGIN_DIR and ${bins[*]} from $BIN_DIR."
+    rm -f "$UNIT_DIR/$unit"
+    echo "Removed the plugins from $PLUGIN_DIR, ${bins[*]} from $BIN_DIR and $unit from $UNIT_DIR."
     exit 0
 fi
 
-install -d "$PLUGIN_DIR" "$BIN_DIR"
+install -d "$PLUGIN_DIR" "$BIN_DIR" "$UNIT_DIR"
 for f in "${plugins[@]}"; do install -m 0755 "$here/lib/gstreamer-1.0/$f" "$PLUGIN_DIR/"; done
 for f in "${bins[@]}"; do install -m 0755 "$here/bin/$f" "$BIN_DIR/"; done
-echo "Installed the plugins into $PLUGIN_DIR and ${bins[*]} into $BIN_DIR."
+sed "s|@BIN_DIR@|$BIN_DIR|" "$here/$unit" > "$UNIT_DIR/$unit"
+chmod 0644 "$UNIT_DIR/$unit"
+echo "Installed the plugins into $PLUGIN_DIR, ${bins[*]} into $BIN_DIR and $unit into $UNIT_DIR."
+echo "The daemon as a service (optional): systemctl --user daemon-reload &&" \
+    "systemctl --user enable --now $daemon"
 
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
