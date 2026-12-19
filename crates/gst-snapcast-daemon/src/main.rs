@@ -8,7 +8,7 @@
 //!   is next to it, with the extension `.lock`; whoever holds it is the one daemon.
 //!   A second daemon waits up to 2 s for the lock, then exits quietly.
 //! - `--grace-secs`: exit after this long without senders (default 5, or
-//!   `GST_SNAPCAST_DAEMON_GRACE_SECS`).
+//!   `GST_SNAPCAST_DAEMON_GRACE_SECS`; `none`: never, for a daemon run as a service).
 //! - `--stream-linger-secs`: remove a released stream after this long, unless a
 //!   sender acquires it again (default 60, or
 //!   `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS`; `none`: keep it until the server
@@ -42,7 +42,8 @@ const LOCK_WAIT: Duration = Duration::from_secs(2);
 
 struct Args {
     socket: Option<PathBuf>,
-    grace: Duration,
+    /// `None`: never exit (`none`).
+    grace: Option<Duration>,
     stream_linger: Option<Duration>,
     log: Option<PathBuf>,
     /// `None`: not given (the default depends on the Snapweb directory);
@@ -52,12 +53,15 @@ struct Args {
 }
 
 fn parse_args() -> Result<Option<Args>, String> {
-    let grace_secs = |v: &str| -> Result<Duration, String> {
+    let grace_secs = |v: &str| -> Result<Option<Duration>, String> {
+        if v == "none" {
+            return Ok(None);
+        }
         v.parse::<f64>()
             .ok()
             .filter(|s| s.is_finite() && *s >= 0.0)
-            .map(Duration::from_secs_f64)
-            .ok_or_else(|| format!("invalid grace period '{v}'"))
+            .map(|s| Some(Duration::from_secs_f64(s)))
+            .ok_or_else(|| format!("invalid grace period '{v}' (seconds, or none)"))
     };
     let linger_secs = |v: &str| -> Result<Option<Duration>, String> {
         if v == "none" {
@@ -84,7 +88,7 @@ fn parse_args() -> Result<Option<Args>, String> {
         socket: None,
         grace: match std::env::var("GST_SNAPCAST_DAEMON_GRACE_SECS") {
             Ok(v) => grace_secs(&v)?,
-            Err(_) => Duration::from_secs_f64(DEFAULT_GRACE_SECS),
+            Err(_) => Some(Duration::from_secs_f64(DEFAULT_GRACE_SECS)),
         },
         stream_linger: match std::env::var("GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS") {
             Ok(v) => linger_secs(&v)?,
@@ -218,7 +222,7 @@ fn run() -> Result<(), String> {
         "Daemon listening"
     );
     let options = gst_snapcast_daemon::Options {
-        grace: Some(args.grace),
+        grace: args.grace,
         stream_linger: args.stream_linger,
         snapweb: snapweb(args.http_port, args.snapweb_dir),
         ..Default::default()
