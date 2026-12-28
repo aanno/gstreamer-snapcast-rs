@@ -2,7 +2,8 @@
 //! docs and `docs/shared-server.md`.
 //!
 //! Usage: `gst-snapcast-daemon [--socket PATH] [--grace-secs S]
-//! [--stream-linger-secs S] [--http-port PORT] [--snapweb-dir DIR] [--log FILE]`.
+//! [--stream-linger-secs S] [--http-port PORT] [--snapweb-dir DIR] [--log FILE]
+//! [--version] [-h | --help]`.
 //!
 //! - `--socket`: default `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock`. The lock file
 //!   is next to it, with the extension `.lock`; whoever holds it is the one daemon.
@@ -37,6 +38,40 @@ use gst_snapcast_engine::ipc;
 use tracing_subscriber::filter::LevelFilter;
 
 const DEFAULT_GRACE_SECS: f64 = 5.0;
+
+/// `--help`: what the module docs say, for the command line.
+const HELP: &str = "\
+Usage: gst-snapcast-daemon [OPTIONS]
+
+The shared Snapcast server of one user: GStreamer pipelines (snapsink), media
+servers (dms's sessions) and MPD (its snapcast_daemon output) send their streams
+into this one server, so that clients and Snapweb see them all. A sender starts
+it when none runs; one runs per user (a lock file next to the socket).
+
+OPTIONS:
+  --socket PATH             the senders' socket (default:
+                            $XDG_RUNTIME_DIR/gst-snapcast/daemon.sock)
+  --grace-secs S            exit S seconds after the last sender has gone
+                            (default 5, or $GST_SNAPCAST_DAEMON_GRACE_SECS);
+                            none: never (as a service)
+  --stream-linger-secs S    remove a released stream after S seconds, unless a
+                            sender takes it again (default 60, or
+                            $GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS); none: keep it
+  --http-port PORT          Snapweb and JSON-RPC over HTTP, on all interfaces
+                            (default 1780 if Snapweb was found, else off; or
+                            $GST_SNAPCAST_DAEMON_HTTP_PORT); none: off
+  --snapweb-dir DIR         Snapweb's files (default: snapweb in $XDG_DATA_HOME,
+                            i.e. ~/.local/share, then in $XDG_DATA_DIRS; or
+                            $GST_SNAPCAST_DAEMON_SNAPWEB_DIR); none: no Snapweb
+  --log FILE                log into FILE (truncated) instead of stderr; a daemon
+                            a sender starts logs into daemon.log next to the socket
+  --version                 print the version
+  -h, --help                print this help
+
+Log level: $GST_SNAPCAST_DAEMON_LOG (error, warn, info (default), debug, trace).
+Under systemd (gst-snapcast-daemon.service) the log goes to the journal.
+Details: https://github.com/aanno/gstreamer-snapcast-rs/blob/main/crates/gst-snapcast-daemon/README.md
+";
 /// How long a second daemon waits for the lock (the first one may be exiting).
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 
@@ -113,11 +148,18 @@ fn parse_args() -> Result<Option<Args>, String> {
             "--log" => args.log = Some(value()?.into()),
             "--http-port" => args.http_port = Some(http_port(&value()?)?),
             "--snapweb-dir" => args.snapweb_dir = Some(snapweb_dir(&value()?)),
+            "-h" | "--help" => {
+                println!(
+                    "gst-snapcast-daemon {}\n\n{HELP}",
+                    gst_snapcast_daemon::VERSION
+                );
+                return Ok(None);
+            }
             "--version" => {
                 println!("gst-snapcast-daemon {}", gst_snapcast_daemon::VERSION);
                 return Ok(None);
             }
-            other => return Err(format!("unknown argument '{other}'")),
+            other => return Err(format!("unknown argument '{other}' (see --help)")),
         }
     }
     Ok(Some(args))
