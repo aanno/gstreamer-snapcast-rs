@@ -104,8 +104,8 @@ Apps without GStreamer, or other protocols: [README-protocols.md](README-protoco
 All `snapsink` elements of a user share one Snapcast server per port, also across
 processes: the first one starts the daemon `gst-snapcast-daemon`, which ends 5 s after
 the last one (`mode=auto`, the default; `embedded` keeps the server in the pipeline's
-process). With Snapweb installed (`scripts/fetch-snapweb.sh`), the daemon serves it on
-<http://localhost:1780>. The control API has **no authentication**.
+process). With Snapweb installed (`make install` installs it), the daemon serves it on
+port 1780 of every IPv4 interface (<http://localhost:1780>). The control API has **no authentication**.
 Reference: [crates/gst-snapcast-daemon](crates/gst-snapcast-daemon/README.md); design:
 [docs/shared-server.md](docs/shared-server.md).
 

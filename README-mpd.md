@@ -28,7 +28,7 @@ MPD works only partly: [Stock MPD](#stock-mpd-its-own-snapcast-output).
 | Stock MPD | its `snapcast` output (in sync) or `httpd` output (no sync), played by `mpd-follower --fallback-url`; no discovery, no control from Snapcast; not tried on stock MPD yet | | your distribution |
 | `mpd-follower` | ours, shipped with this project | | `make install` or the tarball ([docs/install.md](docs/install.md)) |
 | rmpc | local playback (cargo feature `local_playback`) | not proposed | build the fork: submodule `mpd/rmpc`, branch `aanno/local-playback` |
-| Snapcast controllers | Snapweb: play, pause, seek, skip, the rooms' volumes; others also MPD's volume, repeat and shuffle | | Snapweb: `scripts/fetch-snapweb.sh` |
+| Snapcast controllers | Snapweb: play, pause, seek, skip, the rooms' volumes; others also MPD's volume, repeat and shuffle | | Snapweb: `make install` |
 
 ## Quick start
 
@@ -68,8 +68,9 @@ mpd-follower --mpd musicbox --partition kitchen # or another one
 ```
 
 Press play in any MPD client: every follower plays, in sync. With Snapweb installed
-(`scripts/fetch-snapweb.sh`), <http://localhost:1780> on the MPD machine shows the
-rooms and controls MPD. For
+(`make install` installs it), `http://<the MPD machine>:1780` shows the
+rooms and controls MPD. `mpd-follower` as a service:
+[docs/install.md](docs/install.md#services). For
 rmpc's local playback, build `mpd/rmpc` with `--features local_playback` and add a
 `local_playback` section to its config ([docs/mpd/rmpc-build.md](docs/mpd/rmpc-build.md)).
 

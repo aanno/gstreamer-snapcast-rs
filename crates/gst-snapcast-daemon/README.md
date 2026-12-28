@@ -31,7 +31,7 @@ stability: [docs/shared-server.md](../../docs/shared-server.md).
 
 ```sh
 gst-snapcast-daemon [--socket PATH] [--grace-secs S] [--stream-linger-secs S] \
-    [--http-port PORT] [--snapweb-dir DIR] [--log FILE] [--version]
+    [--http-port PORT] [--snapweb-dir DIR] [--log FILE] [--version] [-h | --help]
 ```
 
 | Option | Environment | Default | What |
@@ -39,16 +39,18 @@ gst-snapcast-daemon [--socket PATH] [--grace-secs S] [--stream-linger-secs S] \
 | `--socket` | | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock` | the IPC socket; the lock file is next to it (`.lock`) |
 | `--grace-secs` | `GST_SNAPCAST_DAEMON_GRACE_SECS` | 5 | exit after this long without senders; `none`: never (the systemd unit) |
 | `--stream-linger-secs` | `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS` | 60 | remove a released stream after this long; `none`: keep it until the server stops |
-| `--snapweb-dir` | `GST_SNAPCAST_DAEMON_SNAPWEB_DIR` | the first `snapweb/` with an `index.html` in `$XDG_DATA_HOME`, then `$XDG_DATA_DIRS` | Snapweb's files; `none`: no Snapweb (`scripts/fetch-snapweb.sh` downloads them) |
-| `--http-port` | `GST_SNAPCAST_DAEMON_HTTP_PORT` | 1780 if Snapweb was found, else off | Snapweb and JSON-RPC over HTTP, for servers whose first sender asks for no HTTP port; `none`: off |
-| `--log` | | stderr | log into this file (truncated) |
+| `--snapweb-dir` | `GST_SNAPCAST_DAEMON_SNAPWEB_DIR` | the first `snapweb/` with an `index.html` in `$XDG_DATA_HOME`, then `$XDG_DATA_DIRS` | Snapweb's files; `none`: no Snapweb (`make install` and `install.sh` install them) |
+| `--http-port` | `GST_SNAPCAST_DAEMON_HTTP_PORT` | 1780 if Snapweb was found, else off | Snapweb and JSON-RPC over HTTP, on all IPv4 interfaces, for servers whose first sender asks for no HTTP port; `none`: off |
+| `--log` | | stderr | log into this file (truncated). A daemon a sender starts gets `--log $XDG_RUNTIME_DIR/gst-snapcast/daemon.log`; the systemd unit logs to the journal |
 | | `GST_SNAPCAST_DAEMON_LOG` | `info` | log level: `error`, `warn`, `info`, `debug`, `trace` |
 
 ## Snapweb
 
-With Snapweb installed (`~/.local/share/snapweb`), open <http://localhost:1780>: rooms
-show their names in groups of their own, and a room moved to another stream follows
-it. No authentication: the control API is reachable by everyone on the network.
+With Snapweb installed (`~/.local/share/snapweb`), open <http://localhost:1780>, or
+`http://<the machine's address>:1780` from another one (the firewall must let port 1780
+in: [docs/install.md](../../docs/install.md#network-ports)): rooms show their names in
+groups of their own, and a room moved to another stream follows it. No
+authentication: the control API is reachable by everyone on the network.
 
 ## MPD
 

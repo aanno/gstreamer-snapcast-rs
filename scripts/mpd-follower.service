@@ -1,0 +1,34 @@
+# A systemd user unit for mpd-follower: this machine is a room that plays whenever an
+# MPD partition plays. `make install` and install.sh put it into ~/.config/systemd/user
+# (not enabled). It runs while you are logged in (or always, with
+# `loginctl enable-linger`), and needs snapsrc installed for Snapcast streams.
+#
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now mpd-follower
+#   journalctl --user -u mpd-follower -f       # its log
+#
+# By default it follows the partition "default" of the MPD on localhost:6600. Another
+# MPD or partition, or other options (crates/mpd-follower/README.md):
+# `systemctl --user edit mpd-follower`, rather than editing this file, which the next
+# install replaces. For example:
+#   [Service]
+#   Environment=MPD_HOST=musicbox
+#   ExecStart=
+#   ExecStart=@BIN_DIR@/mpd-follower --partition kitchen --sink pulsesink
+# A second room on the same machine (another partition) needs a copy of this unit
+# under another name.
+
+[Unit]
+Description=mpd-follower: this room plays whenever an MPD partition plays
+Documentation=https://github.com/aanno/gstreamer-snapcast-rs/blob/main/crates/mpd-follower/README.md
+# The sound server, where there is one (no error if not).
+After=pipewire.service pipewire-pulse.service pulseaudio.service
+
+[Service]
+# It reconnects to MPD by itself; a restart is for crashes.
+ExecStart=@BIN_DIR@/mpd-follower
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

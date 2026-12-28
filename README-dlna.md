@@ -55,9 +55,10 @@ Then pick the server and a room in your control point and play. A second room th
 plays the same item joins the session and is in sync. Options, logs and
 troubleshooting: the forks' own READMEs, `dlna/dms/README-snapcast.md` and
 `dlna/gmrender-resurrect/README-snapcast.md`. Several rooms on one machine (PipeWire):
-[docs/pipewire.md](docs/pipewire.md), section 4. Snapweb (with
-`scripts/fetch-snapweb.sh`): <http://localhost:1780> shows the rooms, and a room moved
-there follows.
+[docs/pipewire.md](docs/pipewire.md), section 4. Snapweb (`make install`
+installs it): `http://<the machine's address>:1780` shows the rooms, and a room moved
+there follows ([firewall](docs/install.md#network-ports)). `dlna-relay` as a service:
+[docs/install.md](docs/install.md#services).
 
 ## `dlna-relay`: every room plays what one room plays
 

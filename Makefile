@@ -1,5 +1,5 @@
 .PHONY: help check-installed setup check fmt fmt-fix clippy test doc build release inspect submodule \
-	dist dlna-build dlna-session install uninstall install-system uninstall-system test-interop test-aloop test-aloop-shared test-endurance test-mdns doctor \
+	dist snapweb dlna-build dlna-session install uninstall install-system uninstall-system test-interop test-aloop test-aloop-shared test-endurance test-mdns doctor \
 	listen-send listen-recv listen-cpp-client listen-cpp-server listen-pair listen-all listen-show
 
 PLUGIN_PATH := $(CURDIR)/target/debug
@@ -18,9 +18,14 @@ SYSTEM_PLUGIN_DIR ?= $(shell pkg-config --variable=pluginsdir gstreamer-1.0 2>/d
 # Where the daemon goes: snapsink starts it from PATH (or GST_SNAPCAST_DAEMON).
 BIN_DIR ?= $(HOME)/.local/bin
 SYSTEM_BIN_DIR ?= /usr/local/bin
-# The daemon's systemd user unit (installed, not enabled; scripts/gst-snapcast-daemon.service).
-UNIT := gst-snapcast-daemon.service
+# The systemd user units (installed, not enabled; scripts/*.service): the daemon, the
+# DLNA relay (a template, the master is the instance) and the MPD follower.
+UNITS := gst-snapcast-daemon.service dlna-relay@.service mpd-follower.service
 UNIT_DIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/systemd/user
+# Snapweb, the web UI the daemon serves (scripts/fetch-snapweb.sh downloads it once
+# into SNAPWEB_BUILD); installed into SNAPWEB_DIR, where the daemon looks first.
+SNAPWEB_BUILD := $(CURDIR)/target/snapweb
+SNAPWEB_DIR ?= $(or $(XDG_DATA_HOME),$(HOME)/.local/share)/snapweb
 
 # A plain `make` prints the targets: it used to run `setup`, the first target, and
 # looked like a build (host test 31, run 1: the rooms ran an old snapsrc).
@@ -85,23 +90,30 @@ release:
 	cargo build --release -p dlna-relay
 	cargo build --release -p mpd-follower
 
-## A tarball for users: plugins, daemon, session tool, DLNA relay, MPD follower, install.sh, README.txt,
-## the daemon's systemd user unit and an example one for the relay (target/dist/<name>.tar.gz).
+## Download Snapweb once (target/snapweb), for 'make install' and 'make dist'
+snapweb: $(SNAPWEB_BUILD)/index.html
+
+$(SNAPWEB_BUILD)/index.html: scripts/fetch-snapweb.sh
+	scripts/fetch-snapweb.sh $(SNAPWEB_BUILD)
+
+## A tarball for users: plugins, daemon, session tool, DLNA relay, MPD follower, Snapweb,
+## the systemd user units, install.sh, uninstall.sh, README.txt (target/dist/<name>.tar.gz).
 ## Unpack it and run ./install.sh (no root) or sudo ./install.sh --system.
 DIST_VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST_COMMIT = $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD -- || echo -dirty)
 DIST_NAME = gstreamer-snapcast-rs-$(DIST_VERSION)-$(DIST_COMMIT)-linux-$(shell uname -m)
 DIST_DIR := $(CURDIR)/target/dist
 DIST_STAGE = $(DIST_DIR)/$(DIST_NAME)
-dist: release
-	install -d $(DIST_STAGE)/lib/gstreamer-1.0 $(DIST_STAGE)/bin
+dist: release snapweb
+	rm -rf $(DIST_STAGE)
+	install -d $(DIST_STAGE)/lib/gstreamer-1.0 $(DIST_STAGE)/bin $(DIST_STAGE)/units $(DIST_STAGE)/share
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(DIST_STAGE)/lib/gstreamer-1.0/
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(BINS)) $(DIST_STAGE)/bin/
 	install -m 0755 scripts/dist-install.sh $(DIST_STAGE)/install.sh
-	install -m 0755 scripts/fetch-snapweb.sh $(DIST_STAGE)/
+	install -m 0755 scripts/dist-uninstall.sh $(DIST_STAGE)/uninstall.sh
 	install -m 0644 scripts/dist-README.txt $(DIST_STAGE)/README.txt
-	install -m 0644 scripts/dlna-relay.service $(DIST_STAGE)/
-	install -m 0644 scripts/$(UNIT) $(DIST_STAGE)/
+	install -m 0644 $(addprefix scripts/,$(UNITS)) $(DIST_STAGE)/units/
+	cp -r $(SNAPWEB_BUILD) $(DIST_STAGE)/share/snapweb
 	install -m 0644 LICENSE $(DIST_STAGE)/
 	scripts/dist-build-info.sh "$(DIST_VERSION)" "$(DIST_COMMIT)" "$(SNAPSINK_FEATURES)" > $(DIST_STAGE)/BUILD-INFO
 	tar -C $(DIST_DIR) -czf $(DIST_STAGE).tar.gz $(DIST_NAME)
@@ -116,21 +128,26 @@ inspect: build
 submodule:
 	git submodule update --init --recursive
 
-## Install the release plugins (into PLUGIN_DIR), the shared server daemon, the
-## session tool and the DLNA relay (into BIN_DIR, which must be on PATH for snapsink
-## to start the daemon) for the current user, and the daemon's systemd user unit
-## (into UNIT_DIR, not enabled)
+## Install the release plugins (into PLUGIN_DIR), the binaries (into BIN_DIR, which
+## must be on PATH for snapsink to start the daemon) for the current user, the systemd
+## user units (into UNIT_DIR, not enabled) and Snapweb (into SNAPWEB_DIR; if the
+## download fails, without it)
 install: release
 	install -d $(PLUGIN_DIR) $(BIN_DIR) $(UNIT_DIR)
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(PLUGINS)) $(PLUGIN_DIR)/
 	install -m 0755 $(addprefix $(RELEASE_DIR)/,$(BINS)) $(BIN_DIR)/
-	sed 's|@BIN_DIR@|$(BIN_DIR)|' scripts/$(UNIT) > $(UNIT_DIR)/$(UNIT)
-	@echo "Installed into $(PLUGIN_DIR) and $(BIN_DIR). Check with: make doctor"
-	@echo "The daemon as a service (optional): systemctl --user daemon-reload && systemctl --user enable --now $(DAEMON)"
+	for u in $(UNITS); do sed 's|@BIN_DIR@|$(BIN_DIR)|g' scripts/$$u > '$(UNIT_DIR)'/$$u || exit 1; done
+	@if $(MAKE) -s --no-print-directory snapweb; then \
+		rm -rf '$(SNAPWEB_DIR)' && mkdir -p "$$(dirname '$(SNAPWEB_DIR)')" && cp -r $(SNAPWEB_BUILD) '$(SNAPWEB_DIR)' && \
+		echo "Snapweb in $(SNAPWEB_DIR): the daemon serves it on port 1780"; \
+	else echo "Note: no Snapweb (the download failed); later: scripts/fetch-snapweb.sh"; fi
+	@echo "Installed into $(PLUGIN_DIR), $(BIN_DIR) and $(UNIT_DIR). Check with: make doctor"
+	@echo "Services (optional; README-dlna.md, README-mpd.md): systemctl --user daemon-reload && systemctl --user enable --now $(DAEMON)"
 	@case ":$$PATH:" in *":$(BIN_DIR):"*) ;; *) echo "Note: $(BIN_DIR) is not on PATH, so snapsink cannot start $(DAEMON) (extend PATH or set GST_SNAPCAST_DAEMON)";; esac
 
 uninstall:
-	rm -f $(addprefix $(PLUGIN_DIR)/,$(PLUGINS)) $(addprefix $(BIN_DIR)/,$(BINS)) $(UNIT_DIR)/$(UNIT)
+	rm -f $(addprefix $(PLUGIN_DIR)/,$(PLUGINS)) $(addprefix $(BIN_DIR)/,$(BINS)) $(addprefix '$(UNIT_DIR)'/,$(UNITS))
+	rm -rf '$(SNAPWEB_DIR)'
 
 ## System-wide install. Build as yourself first: make release && sudo make install-system
 install-system:

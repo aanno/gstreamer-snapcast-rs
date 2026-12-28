@@ -17,21 +17,24 @@ Contents
   lib/gstreamer-1.0/    libgstsnapsink.so, libgstsnapsrc.so
   bin/                  gst-snapcast-daemon, gst-snapcast-session, dlna-relay,
                         mpd-follower
-  install.sh            installs them (see ./install.sh --help)
-  gst-snapcast-daemon.service
-                        the daemon's systemd user unit; install.sh installs it, not
-                        enabled: systemctl --user enable --now gst-snapcast-daemon
-  dlna-relay.service    an example systemd user unit for dlna-relay (see inside)
-  fetch-snapweb.sh      downloads Snapweb, the web UI, to ~/.local/share/snapweb; the daemon
-                        serves it on port 1780 (or snapsink http-port/snapweb-dir)
+  share/snapweb/        Snapweb v0.9.3, the web UI of Snapcast: the daemon serves it on
+                        http://<this machine>:1780/ (GPL-3.0, unchanged; source:
+                        https://github.com/snapcast/snapweb/tree/v0.9.3)
+  units/                systemd user units, installed but not enabled (see inside each):
+    gst-snapcast-daemon.service   the daemon, running all the time
+    dlna-relay@.service           dlna-relay; the instance is the master renderer
+    mpd-follower.service          mpd-follower for the MPD on localhost
+  install.sh            installs all of it (see ./install.sh --help)
+  uninstall.sh          removes it again
   LICENSE               GPL-3.0
 
 Install (no root):      ./install.sh
   plugins   ~/.local/share/gstreamer-1.0/plugins
   binaries  ~/.local/bin   (must be on PATH, or set GST_SNAPCAST_DAEMON)
-  unit      ~/.config/systemd/user
+  units     ~/.config/systemd/user
+  Snapweb   ~/.local/share/snapweb
 System-wide:            sudo ./install.sh --system
-Remove:                 ./install.sh --uninstall   (add --system for a system install)
+Remove:                 ./uninstall.sh   (add --system for a system install)
 
 Needs GStreamer 1.22 or newer (with gst-plugins-base) and a glibc at least as new as
 the build machine's; BUILD-INFO says which (the CPU architecture is in the file name).
@@ -43,5 +46,17 @@ Try it
   gst-launch-1.0 snapsrc ! audioconvert ! autoaudiosink                      # receiver
   dlna-relay list                                                            # renderers
   dlna-relay run "room 1" --all       # every other renderer follows "room 1"
+  gst-snapcast-daemon --help
+
+Services (systemd --user; their log: journalctl --user -u <unit> -f)
+  systemctl --user daemon-reload
+  systemctl --user enable --now gst-snapcast-daemon       # the shared server, always on
+  systemctl --user enable --now "dlna-relay@$(systemd-escape 'room 1')"
+  systemctl --user enable --now mpd-follower              # options: systemctl --user edit mpd-follower
+  loginctl enable-linger                                  # optional: also while logged out
+
+Snapweb from another machine: the daemon listens on all interfaces; a firewall on
+this machine must let TCP 1780 in (Fedora: sudo firewall-cmd --add-port=1780/tcp,
+plus --permanent to keep it). Receivers need 1704/tcp, and mDNS to find the server.
 
 Documentation, paths and troubleshooting: https://github.com/aanno/gstreamer-snapcast-rs

@@ -54,6 +54,29 @@ MPD's built-in snapcast output needs snapcast-rs with the Server Settings fix of
 2026-12-15 (`fix(proto): accept Server Settings with missing fields`); without it
 `snapsrc` can't connect to MPD.
 
+## As a service
+
+`make install` and the tarball's `install.sh` install the systemd user unit
+`mpd-follower.service` (`scripts/`), not enabled. It runs `mpd-follower` with the
+defaults: the MPD on localhost, partition `default`.
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now mpd-follower
+journalctl --user -u mpd-follower -f
+```
+
+Another MPD, partition or sink: `systemctl --user edit mpd-follower`, e.g.
+
+```ini
+[Service]
+Environment=MPD_HOST=musicbox
+ExecStart=
+ExecStart=%h/.local/bin/mpd-follower --partition kitchen --sink pulsesink
+```
+
+A second room on the same machine needs a copy of the unit under another name.
+
 ## Tried by hand (2026-12-15)
 
 Against the fork's MPD (`mpd/MPD`, built in `output/dev`) with an httpd output

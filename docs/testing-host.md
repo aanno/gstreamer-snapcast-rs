@@ -2138,6 +2138,29 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       3. An `httpd` output instead and `--fallback-url 'http://<MPD>:8000/'`: plays,
          not in sync; pause disconnects, play reconnects.
       4. A C++ `snapclient -h <host>` on the `snapcast` output, for comparison.
+33. **The tarball and the user units on a second machine** (2026-12-28; the user's
+    remote DLNA try found Snapweb, the relay unit and the uninstall hard to find;
+    `docs/install.md`, "Services"). `make dist` here, copy the tarball over, nothing
+    compiled there.
+    - **A. Install.** `./install.sh`: the plugins, the binaries, the three units in
+      `~/.config/systemd/user`, Snapweb in `~/.local/share/snapweb`.
+      `gst-snapcast-daemon --help` prints the options.
+    - **B. Snapweb from another machine.** `systemctl --user daemon-reload &&
+      systemctl --user enable --now gst-snapcast-daemon`; a sender (dms or
+      `gst-launch-1.0 audiotestsrc is-live=true ! snapsink`); `ss -ltnp | grep 1780`
+      shows `0.0.0.0:1780` and the daemon. `http://<its address>:1780/` from a third
+      machine: if it fails, `sudo firewall-cmd --list-all` (open it with
+      `--add-port=1780/tcp`), and note which it was.
+    - **C. The relay unit.** `systemctl --user enable --now
+      "dlna-relay@$(systemd-escape '<master>')"`: the followers join (log:
+      `journalctl --user -u 'dlna-relay@*'`). A wrong master name: it exits after 60 s
+      and restarts 10 s later. A drop-in with `--follower` instead of `--all` works.
+    - **D. The follower unit.** `systemctl --user enable --now mpd-follower` with a
+      drop-in `Environment=MPD_HOST=<the MPD machine>`: it plays when MPD plays; after
+      a logout and login it is back; `systemctl --user restart pipewire` doesn't kill
+      it for good.
+    - **E. Uninstall.** Disable the enabled units, `./uninstall.sh`: nothing of ours is
+      left (`~/.local/bin`, the plugin dir, the units, Snapweb).
 
 ## Gotchas
 

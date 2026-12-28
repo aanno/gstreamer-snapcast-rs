@@ -108,14 +108,21 @@ Setup: `dlna/dms/README-snapcast.md`, `dlna/gmrender-resurrect/README-snapcast.m
 
 ## As a service
 
-The tarball has an example systemd user unit, `dlna-relay.service`:
+`make install` and the tarball's `install.sh` install the systemd user unit template
+`dlna-relay@.service` (`scripts/`), not enabled. The instance name is the master; it
+runs `dlna-relay run <master> --all`:
 
 ```sh
-cp dlna-relay.service ~/.config/systemd/user/   # then set the master in ExecStart
 systemctl --user daemon-reload
-systemctl --user enable --now dlna-relay
-journalctl --user -u dlna-relay -f
+systemctl --user enable --now "dlna-relay@$(systemd-escape 'room 1')"
+journalctl --user -u 'dlna-relay@*' -f
 ```
+
+Other followers or options: `systemctl --user edit "dlna-relay@$(systemd-escape 'room 1')"`,
+with an empty `ExecStart=` and then your own, e.g.
+`ExecStart=%h/.local/bin/dlna-relay run "%I" --follower "room 2"` (the unit's comments
+have the details). A master that isn't there is waited for 60 s; then the relay exits
+and systemd starts it again 10 s later.
 
 ## Reading the log
 

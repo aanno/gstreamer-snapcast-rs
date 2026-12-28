@@ -1,0 +1,32 @@
+# A systemd user unit template for dlna-relay: every other DLNA renderer follows the
+# master renderer, the instance name. `make install` and install.sh put it into
+# ~/.config/systemd/user (not enabled). It runs while you are logged in (or always,
+# with `loginctl enable-linger`).
+#
+# 1. Find your renderers' names:  dlna-relay list
+# 2. Start a relay for the master "room 1" (systemd-escape quotes the space):
+#      systemctl --user daemon-reload
+#      systemctl --user enable --now "dlna-relay@$(systemd-escape 'room 1')"
+#      journalctl --user -u 'dlna-relay@*' -f      # its log
+#
+# It runs `dlna-relay run <master> --all`. Other followers or options: override
+# ExecStart with `systemctl --user edit "dlna-relay@$(systemd-escape 'room 1')"`
+# (an empty `ExecStart=` line first, then yours), rather than editing this file,
+# which the next install replaces. For example:
+#   ExecStart=
+#   ExecStart=@BIN_DIR@/dlna-relay run "%I" --follower "room 2" --follower "room 3"
+
+[Unit]
+Description=DLNA relay: renderers follow the master renderer %I
+Documentation=https://github.com/aanno/gstreamer-snapcast-rs/blob/main/crates/dlna-relay/README.md
+
+[Service]
+# %I: the instance name, unescaped ("room 1"). --all: every other renderer follows,
+# except those with --except.
+ExecStart=@BIN_DIR@/dlna-relay run "%I" --all
+# A master that isn't there is waited for 60 s; then the relay exits and starts again.
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
