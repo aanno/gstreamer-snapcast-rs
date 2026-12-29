@@ -10,7 +10,7 @@ use mpd_client::client::{CommandError, ConnectionEvent, Subsystem};
 use mpd_client::{Client, commands, responses};
 use mpd_partition::Backoff;
 pub use mpd_partition::MpdAddress;
-use mpd_stream_player::{Event, PlayState, Player, Settings, Stream, choose};
+use mpd_stream_player::{Event, PlayState, Player, Settings, Stream, choose_playable};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, sleep_until};
 use tracing::{debug, info, warn};
@@ -31,6 +31,9 @@ pub struct Config {
     pub fallback_url: Option<String>,
     /// The player's settings (the room, the sink).
     pub settings: Settings,
+    /// Whether Snapcast streams can play (`snapsrc` is installed); without, an
+    /// httpd stream or the fallback plays instead.
+    pub snapcast: bool,
 }
 
 /// Follows the partition until the future is dropped (which stops the pipeline).
@@ -133,10 +136,11 @@ impl Session<'_> {
             .streams(&partition)
             .await
             .map_err(|e| format!("reading the streams: {e}"))?;
-        let endpoint = choose(
+        let endpoint = choose_playable(
             &streams,
             self.config.mpd.placeholder_host(),
             self.config.fallback_url.as_deref(),
+            self.config.snapcast,
         );
         debug!(?state, %partition, ?streams, ?endpoint, "reconcile");
         let before = (self.player.generation(), self.player.endpoint().cloned());
@@ -148,6 +152,9 @@ impl Session<'_> {
             self.retry_backoff.reset();
             match &after.1 {
                 Some(e) => info!("partition {partition} {state:?}: playing {}", e.uri),
+                None if !self.config.snapcast && state != PlayState::Stop => {
+                    warn!("partition {partition} {state:?}: nothing to play without snapsrc")
+                }
                 None => info!("partition {partition} {state:?}: nothing to play"),
             }
         }

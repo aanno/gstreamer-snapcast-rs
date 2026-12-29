@@ -50,6 +50,9 @@ output, the network) is started again after 1 s, doubling up to 30 s. A lost
 connection to MPD is retried the same way.
 
 **Snapcast:** `snapsrc` must be installed (`make install`, or `GST_PLUGIN_PATH`).
+Without it, the follower warns at startup and skips Snapcast streams: it plays an
+httpd stream of the partition or `--fallback-url` instead (not in sync), or nothing
+(`nothing to play without snapsrc`). It doesn't exit, because those still play.
 MPD's built-in snapcast output needs snapcast-rs with the Server Settings fix of
 2026-12-15 (`fix(proto): accept Server Settings with missing fields`); without it
 `snapsrc` can't connect to MPD.

@@ -166,3 +166,11 @@ After=gst-snapcast-daemon.service
 
 Details: [docs/install.md](../install.md#the-daemon-as-a-service). Not tried yet
 (2026-12-19): MPD's user unit together with `snapcast_daemon`.
+
+**The output's checks at startup** (2026-12-29): MPD refuses to start if the output
+has no socket (no `XDG_RUNTIME_DIR`, e.g. MPD as a system service, and no `socket`
+setting), or if `daemon` (or `GST_SNAPCAST_DAEMON`) names no executable file. If the
+default `gst-snapcast-daemon` isn't in MPD's `PATH`, it only warns: the output then
+works while the daemon service runs. A user service's `PATH` lacks `~/.local/bin`,
+so with the daemon from `make install` either run the daemon's service (above) or
+set `daemon "/home/<you>/.local/bin/gst-snapcast-daemon"` in the output.

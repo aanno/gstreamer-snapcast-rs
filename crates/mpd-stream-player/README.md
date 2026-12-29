@@ -8,7 +8,9 @@ the parts every such client needs, and no MPD library:
 - **The play rule** (`wanted`): `stop` plays nothing, `play` plays, `pause` keeps a
   Snapcast stream running (the server sends silence) and tears any other stream down.
 - **The choice of stream** (`choose`): an enabled Snapcast stream first, then any other
-  enabled stream, then a fallback URL.
+  enabled stream, then a fallback URL. `choose_playable` leaves Snapcast out for a
+  client without `snapsrc` (`snapcast_supported`), so that it plays the httpd stream
+  instead of failing on the Snapcast one.
 - **The host placeholder** (`resolve`): `<MPD>` in a `stream_uri` becomes the host the
   client reached MPD at; IPv6 in brackets.
 - **The player** (`Player`): a `playbin` per endpoint, rebuilt only when the endpoint

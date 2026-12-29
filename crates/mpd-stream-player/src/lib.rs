@@ -21,7 +21,7 @@
 
 mod player;
 
-pub use player::{Error, Event, Player, RoomSettings, Settings, init};
+pub use player::{Error, Event, Player, RoomSettings, Settings, init, snapcast_supported};
 
 /// The host of a `stream_uri` that the client replaces with the host it reached MPD at.
 pub const HOST_PLACEHOLDER: &str = "<MPD>";
@@ -112,7 +112,25 @@ pub fn resolve(uri: &str, mpd_host: &str) -> String {
 ///
 /// `None`: nothing to play.
 pub fn choose(streams: &[Stream], mpd_host: &str, fallback: Option<&str>) -> Option<Endpoint> {
-    let usable = || streams.iter().filter(|s| s.enabled && !s.uri.is_empty());
+    choose_playable(streams, mpd_host, fallback, true)
+}
+
+/// [`choose`], but without Snapcast endpoints unless `snapcast` (whether `snapsrc`
+/// is installed: [`snapcast_supported`]), so that a client without it plays an
+/// httpd stream or `fallback` instead of failing on the Snapcast stream.
+pub fn choose_playable(
+    streams: &[Stream],
+    mpd_host: &str,
+    fallback: Option<&str>,
+    snapcast: bool,
+) -> Option<Endpoint> {
+    let playable = |e: &Endpoint| snapcast || e.kind != Kind::Snapcast;
+    let usable = || {
+        streams
+            .iter()
+            .filter(|s| s.enabled && !s.uri.is_empty())
+            .filter(|s| playable(&Endpoint::new(s.uri.as_str())))
+    };
     let is_snapcast = |s: &Stream| match &s.mime {
         Some(mime) => mime.eq_ignore_ascii_case(SNAPCAST_MIME),
         None => scheme(&s.uri).eq_ignore_ascii_case(SNAPCAST_SCHEME),
@@ -125,6 +143,7 @@ pub fn choose(streams: &[Stream], mpd_host: &str, fallback: Option<&str>) -> Opt
             fallback
                 .filter(|uri| !uri.is_empty())
                 .map(|uri| Endpoint::new(resolve(uri, mpd_host)))
+                .filter(playable)
         })
 }
 
@@ -188,6 +207,30 @@ mod tests {
         let e = choose(&streams, "h", None).unwrap();
         assert_eq!(e, Endpoint::new("http://h:8000/"));
         assert_eq!(e.kind, Kind::Other);
+    }
+
+    #[test]
+    fn choose_playable_skips_snapcast_without_snapsrc() {
+        let streams = [
+            stream("snapcast-tcp://<MPD>:1704/", Some(SNAPCAST_MIME), true),
+            stream("http://<MPD>:8000/", Some("audio/mpeg"), true),
+        ];
+        let e = choose_playable(&streams, "h", None, false).unwrap();
+        assert_eq!(e, Endpoint::new("http://h:8000/"));
+        let snapcast_only = [stream("snapcast-tcp://<MPD>:1704/", None, true)];
+        assert_eq!(choose_playable(&snapcast_only, "h", None, false), None);
+        assert_eq!(
+            choose_playable(&snapcast_only, "h", Some("http://<MPD>:8000/"), false),
+            Some(Endpoint::new("http://h:8000/"))
+        );
+        assert_eq!(
+            choose_playable(&[], "h", Some("snapcast-tcp://<MPD>:1704/"), false),
+            None
+        );
+        assert_eq!(
+            choose_playable(&snapcast_only, "h", None, true),
+            Some(Endpoint::new("snapcast-tcp://h:1704/"))
+        );
     }
 
     #[test]

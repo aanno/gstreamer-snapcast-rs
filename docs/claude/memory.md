@@ -406,6 +406,13 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   `GST_SNAPCAST_DAEMON` names no executable, or neither the daemon binary on `PATH`
   nor a running daemon; a malformed URI exits 78 too (was 2). **The daemon only
   warns** when `gst-snapcast-session` isn't found: senders need no helper.
+  **MPD's `snapcast_daemon`** (fork `61b4e03ea`, the user commits the pointer): MPD
+  refuses to start without a socket path or with a `daemon`/`GST_SNAPCAST_DAEMON`
+  that isn't executable (MPD's way: configuration errors at startup, runtime
+  failures only disable the output, retried every 10 s); the default daemon missing
+  in `PATH` only warns; the spawn fails at once without the binary. **`mpd-follower`
+  doesn't exit without `snapsrc`** (it can still play httpd and `--fallback-url`): a
+  warning, and `choose_playable` skips Snapcast streams (`mpd-stream-player`).
 
 ## Known limitations (open)
 

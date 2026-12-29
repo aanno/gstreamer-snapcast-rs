@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use gst::prelude::*;
 
-use crate::{Endpoint, Kind, PlayState, wanted};
+use crate::{Endpoint, Kind, PlayState, SNAPCAST_SCHEME, wanted};
 
 /// How this client appears as a Snapcast room. Applied to `snapsrc` by property name,
 /// so an older `snapsrc` without one of them still plays.
@@ -113,6 +113,18 @@ impl std::error::Error for Error {}
 /// GStreamer themselves. Calling it again (or after `gst::init()`) is fine.
 pub fn init() -> Result<(), Error> {
     gst::init().map_err(|e| Error(format!("initializing GStreamer: {e}")))
+}
+
+/// Whether GStreamer can play Snapcast streams: an installed source handles
+/// `snapcast-tcp://` URIs (`snapsrc`), as `playbin` would pick it. GStreamer must
+/// be initialized ([`init`]).
+pub fn snapcast_supported() -> bool {
+    gst::Element::make_from_uri(
+        gst::URIType::Src,
+        &format!("{SNAPCAST_SCHEME}://localhost/default"),
+        None,
+    )
+    .is_ok()
 }
 
 struct Running {

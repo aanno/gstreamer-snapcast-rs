@@ -123,6 +123,7 @@ fn parse_args() -> Result<Option<Args>, String> {
             partition,
             fallback_url,
             settings,
+            snapcast: true,
         },
         room,
         verbose,
@@ -159,7 +160,7 @@ fn lock_room(room: &str) -> Result<File, String> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let args = match parse_args() {
+    let mut args = match parse_args() {
         Ok(Some(args)) => args,
         Ok(None) => return ExitCode::SUCCESS,
         Err(e) => {
@@ -183,6 +184,16 @@ async fn main() -> ExitCode {
     if let Err(e) = gst::init() {
         tracing::error!("GStreamer: {e}");
         return ExitCode::FAILURE;
+    }
+    args.config.snapcast = mpd_stream_player::snapcast_supported();
+    if !args.config.snapcast {
+        // Not fatal: an httpd stream or --fallback-url still plays (not in sync).
+        tracing::warn!(
+            "no GStreamer source for snapcast-tcp:// (the snapsrc plugin): Snapcast \
+             streams are skipped, only an httpd stream or --fallback-url plays; \
+             install snapsrc (gstreamer-snapcast-rs: make install), check with \
+             gst-inspect-1.0 snapsrc"
+        );
     }
     let _lock = match lock_room(&args.room) {
         Ok(lock) => lock,
