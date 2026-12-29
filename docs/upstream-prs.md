@@ -7,7 +7,8 @@ plan for what comes next is in `docs/claude/memory.md` (Plan, "Upstream"). This 
 records what happened.
 
 Last checked: 2026-12-05 (GitHub's and GitLab's public APIs; snapcast-rs by comparing
-commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12; gmrender PR #304 on 2026-12-13.
+commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12; gmrender PR #304 on 2026-12-13;
+gmrender PR #302 again on 2026-12-29 (upstream's git history).
 
 | Project | Contribution | State | Outcome |
 |---|---|---|---|
@@ -20,7 +21,7 @@ commits); rupnp issue #20 and gmrender PR #302 on 2026-12-12; gmrender PR #304 o
 | dms | issue #199, Snapcast sessions | open since 2026-11-28 | the maintainer is open to it |
 | dms | PR #205, representations (content negotiation, no Snapcast code) | open since 2026-12-05 | awaiting review; CI not run yet |
 | gmrender-resurrect | issue #301, Snapcast sessions | open since 2026-11-28 | no answer yet |
-| gmrender-resurrect | PR #302, `GetMediaInfo` `PlayMedium` fix (branch `aanno/playmedium`) | open since 2026-12-12 | no answer yet |
+| gmrender-resurrect | PR #302, `GetMediaInfo` `PlayMedium` fix (branch `aanno/playmedium`) | merged 2026-12-13 | in `master` (`ba841b0`), not in a release yet |
 | gmrender-resurrect | PR #303, representations (branch `aanno/representation`, `ab73a07`) | draft since 2026-12-12 | first answers (2026-12-19): rebased, test changed as asked; a setup description for the maintainer drafted |
 | gmrender-resurrect | PR #304, volume levels rounded, not truncated (branch `aanno/rounding`, `65a8de1`; a level shown one lower, e.g. initial −55.2 dB as level 5) | open since 2026-12-13 | no answer yet |
 | gmrender-resurrect | PR #297, the build on Fedora (issue #296) | closed 2026-11-04 | not merged; upstream fixed it its own way (#298) |
@@ -294,11 +295,14 @@ played if the output can play its scheme; no Snapcast code. Plan:
   behind an extension interface, like dms's representations (PR #205): being planned
   (2026-12-12).
 
-### PR #302: "GetMediaInfo: answer PlayMedium with PlaybackStorageMedium" (2026-12-12, open)
+### PR #302: "GetMediaInfo: answer PlayMedium with PlaybackStorageMedium" (2026-12-12, merged 2026-12-13)
 
 <https://github.com/hzeller/gmrender-resurrect/pull/302>, branch `aanno/playmedium`
 (commit `bcd0b62`, one line in `src/upnp_transport.c`), on upstream's `master`
-`8a99c64`. Opened by the user on 2026-12-12; no answer yet (2026-12-12).
+`8a99c64`. Opened by the user on 2026-12-12; **merged** by the maintainer on
+2026-12-13 (merge commit `ba841b0` in upstream's `master`, not in a release yet;
+seen 2026-12-29). Our branches are based on a `master` that has it, so the fork no
+longer carries the fix as a commit of its own.
 
 - **The bug:** `get_media_info()` appends `TRANSPORT_VAR_REC_MEDIA`
   (`PossibleRecordStorageMedia`, `NOT_IMPLEMENTED`) as `PlayMedium`, although the

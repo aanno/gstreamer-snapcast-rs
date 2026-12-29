@@ -493,7 +493,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
      Open: BubbleUPnP resending Pause in run 1 (not seen since); gmrender's kept
      seek (`4842bd7`) not yet needed in a host test. The user moved
      gmrender's pointer to `aanno/snapcast-on-representation` (2026-12-14). The
-     Snapcast parts only if upstream wants them. Already open: gmrender PR #302 (`PlayMedium`, 2026-12-12). **2026-12-05:** the daemon protocol's media-server part is
+     Snapcast parts only if upstream wants them. gmrender PR #302 (`PlayMedium`, opened 2026-12-12) was merged on 2026-12-13. **2026-12-05:** the daemon protocol's media-server part is
      declared stable (`docs/shared-server.md`, "Stability"); the dms interface is
      built on the branch `aanno/representation` (`e13cc83`, from upstream v1.9.1) and
      **posted as dms PR #205** (2026-12-05; `docs/upstream-prs.md`); `-snapcastFeeder`
