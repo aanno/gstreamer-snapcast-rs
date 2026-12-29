@@ -204,6 +204,27 @@ Our fork: `aanno/dms` (the submodule `dlna/dms`). It has these branches:
 - `aanno/snapcast-on-representation`: the Snapcast representation (the package
   `dlna/dms/snapcast`, `-snapcastStream`) on top of `aanno/representation`, the
   next PR's candidate (2026-12-14). `-snapcastFeeder` is gone there.
+- `aanno/upstream-fixes`: browse fixes for large libraries, on upstream's master
+  `9472fa7` (2026-12-29), each commit meant as its own PR (see below).
+
+### Planned: browse fixes from `aanno/upstream-fixes` (2026-12-29, not posted)
+
+The user's library (800 artists, 1,200 albums, 12,000 tracks on a network mount): a
+root Browse took 31 s (`RequestedCount=0`) or 17 s (`RequestedCount=50`), and
+BubbleUPnP gave up. One PR per commit. 1 and 2 apply alone onto master, each built and
+tested alone; 4 needs 3. Only `CHANGELOG.md`'s Unreleased section conflicts between them.
+1. `d548560` "Show the probed resolution of video items": `ffInfo` was shadowed.
+2. `696be20` "Search for playable items without a stat per regular file": 20,400 →
+   7,200 file system calls per root Browse on a generated tree of the same shape.
+3. `6224674` "Keep what browsing a folder finds for a while (-browseCacheTTL)":
+   default 5 minutes; a second root Browse makes 3 calls.
+4. `36d9502` "Refresh expired browse entries in the background" and `a1eef8f` "Probe
+   only the items of the requested page". Either as one PR or as two, both after 3.
+5. A folder watcher (fsnotify; on network mounts the TTL stays): an issue first,
+   draft `docs/upstream/dms-issue-folder-watching.md`.
+
+The user will put the fixes onto `aanno/snapcast-on-representation` on a branch of
+their own.
 
 ### Issue #199: "snapcast in DLNA/Upnp-av" (2026-11-28, open)
 
