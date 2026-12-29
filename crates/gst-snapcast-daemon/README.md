@@ -25,7 +25,8 @@ stability: [docs/shared-server.md](../../docs/shared-server.md).
 - **Sessions:** on `OpenSession`, it starts and supervises a
   [`gst-snapcast-session`](../gst-snapcast-session/README.md) per session (from
   `PATH`, or `GST_SNAPCAST_SESSION`); sessions outlive the media server that opened
-  them.
+  them. If the helper isn't found, the daemon warns at startup (`Session helper not
+  found`) and still serves senders, which need no helper.
 
 ## Command line
 

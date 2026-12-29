@@ -280,7 +280,16 @@ fn run() -> Result<(), String> {
              scripts/fetch-snapweb.sh, --snapweb-dir, --http-port)"
         ),
     }
-    tracing::info!(helper = %std::path::Path::new(&options.session_helper).display(), "Session helper");
+    // Not fatal: senders (snapsink, MPD) need no helper, only media servers'
+    // sessions (dms) do. Each of those would fail with the same reason.
+    match gst_snapcast_daemon::sessions::find_helper(&options.session_helper) {
+        Some(helper) => tracing::info!(helper = %helper.display(), "Session helper"),
+        None => tracing::warn!(
+            helper = %std::path::Path::new(&options.session_helper).display(),
+            "Session helper not found: media servers' sessions (dms) won't open; \
+             install gst-snapcast-session next to the daemon, or set GST_SNAPCAST_SESSION"
+        ),
+    }
     let result = gst_snapcast_daemon::serve(&listener, &options);
     // Remove the socket before the lock is released, so that senders find no
     // daemon (and spawn a new one) rather than a dead socket.

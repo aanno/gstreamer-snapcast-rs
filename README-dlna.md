@@ -51,6 +51,9 @@ target/dlna/gmediarender -f "room 1" -u 6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c01 \
     --snapcast-sessions --gstout-audiopipe 'pulsesink client-name="room 1"'
 ```
 
+Both check at startup that Snapcast sessions can work (gmediarender: `snapsrc` is
+installed; dms: it can start the daemon, or one runs) and otherwise exit with status
+78; their example systemd units don't restart on it.
 Then pick the server and a room in your control point and play. A second room that
 plays the same item joins the session and is in sync. Options, logs and
 troubleshooting: the forks' own READMEs, `dlna/dms/README-snapcast.md` and

@@ -15,8 +15,10 @@
 //! processes.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,6 +51,28 @@ pub fn default_helper() -> OsString {
         .and_then(|exe| exe.parent().map(|dir| dir.join(HELPER_BINARY)))
         .filter(|path| path.is_file())
         .map_or_else(|| HELPER_BINARY.into(), PathBuf::into_os_string)
+}
+
+/// The helper's executable as [`Command`] would run it: `helper` itself if it
+/// contains a `/`, else the first executable file of that name on `PATH`. `None`:
+/// there is none, and every session would fail to start.
+pub fn find_helper(helper: &OsStr) -> Option<PathBuf> {
+    find_executable(helper, std::env::var_os("PATH").as_deref())
+}
+
+fn find_executable(name: &OsStr, path_var: Option<&OsStr>) -> Option<PathBuf> {
+    let executable = |path: &Path| {
+        path.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    if name.as_bytes().contains(&b'/') {
+        let path = Path::new(name);
+        return executable(path).then(|| path.to_path_buf());
+    }
+    std::env::split_paths(path_var?)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join(name))
+        .find(|candidate| executable(candidate))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -303,5 +327,42 @@ fn read_protocol(out: impl std::io::Read, stream: &str, session: &Session) {
 fn log_lines(err: impl std::io::Read, stream: &str) {
     for line in BufReader::new(err).lines().map_while(Result::ok) {
         tracing::info!(stream, helper = %line, "Session");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn find_executable_like_command() {
+        let dir = std::env::temp_dir().join(format!("gst-snapcast-find-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let helper = dir.join(HELPER_BINARY);
+        std::fs::write(&helper, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let plain = dir.join("not-executable");
+        std::fs::write(&plain, "").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let path_var = std::env::join_paths(["/nonexistent".as_ref(), dir.as_path()]).unwrap();
+
+        let name = OsStr::new(HELPER_BINARY);
+        assert_eq!(find_executable(name, Some(&path_var)), Some(helper.clone()));
+        assert_eq!(
+            find_executable(name, Some(OsStr::new("/nonexistent"))),
+            None
+        );
+        assert_eq!(find_executable(name, None), None);
+        assert_eq!(
+            find_executable(helper.as_os_str(), None),
+            Some(helper.clone())
+        );
+        assert_eq!(find_executable(plain.as_os_str(), Some(&path_var)), None);
+        assert_eq!(
+            find_executable(OsStr::new("not-executable"), Some(&path_var)),
+            None
+        );
+        assert_eq!(find_executable(dir.as_os_str(), None), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
