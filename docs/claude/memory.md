@@ -406,13 +406,19 @@ Short form; dates and reasons in the archives. CLAUDE.md has the coding rules.
   `GST_SNAPCAST_DAEMON` names no executable, or neither the daemon binary on `PATH`
   nor a running daemon; a malformed URI exits 78 too (was 2). **The daemon only
   warns** when `gst-snapcast-session` isn't found: senders need no helper.
-  **MPD's `snapcast_daemon`** (fork `61b4e03ea`, the user commits the pointer): MPD
+  **MPD's `snapcast_daemon`** (fork `7daab11e9`, the user commits the pointer): MPD
   refuses to start without a socket path or with a `daemon`/`GST_SNAPCAST_DAEMON`
   that isn't executable (MPD's way: configuration errors at startup, runtime
   failures only disable the output, retried every 10 s); the default daemon missing
   in `PATH` only warns; the spawn fails at once without the binary. **`mpd-follower`
   doesn't exit without `snapsrc`** (it can still play httpd and `--fallback-url`): a
   warning, and `choose_playable` skips Snapcast streams (`mpd-stream-player`).
+  **The MPD branches rebased** onto upstream's `acbc58d6f` (the user, 2026-12-29):
+  `HttpdOutputPlugin.cxx` kept both sides of a conflict with upstream's Zeroconf
+  commit and didn't compile; fixed in the httpd commit (now `7cecaf9b0`), every
+  commit of both branches built (with httpd, snapcast, Zeroconf), MPD's 28 tests
+  pass. Old tips kept as `backup/stream-attributes-2026-12-29`,
+  `backup/snapcast-daemon-2026-12-29`.
 
 ## Known limitations (open)
 

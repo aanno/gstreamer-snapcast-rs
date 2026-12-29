@@ -4,14 +4,14 @@ For discussion with the user first; the user writes and posts the final text (a
 feature request issue or a GitHub Discussion, before any pull request). Design
 background: `docs/claude/mpd-design.md` (Spec A), `docs/gstreamer-plugins/mpd-snapcast.md`
 (rounds 2 and 3, phase 2). The implementation: branch `aanno/stream-attributes` in
-the fork `aanno/MPD` (submodule `mpd/MPD`), four commits on `master` (6c78945fb):
+the fork `aanno/MPD` (submodule `mpd/MPD`), four commits on `master` (`acbc58d6f`, rebased 2026-12-29; first on `6c78945fb`):
 
 | Commit | Subject |
 |---|---|
-| 09ff583ed | output/httpd: publish the attributes "stream_uri" and "stream_mime" |
-| cf657ed12 | output/snapcast: publish the attributes "stream_uri" and "stream_mime" |
-| 891141083 | command/output: refuse "outputset" on the reserved "stream_*" attributes |
-| 3dc10d990 | command: add "streams" |
+| 7cecaf9b0 | output/httpd: publish the attributes "stream_uri" and "stream_mime" |
+| 3f1e63a2c | output/snapcast: publish the attributes "stream_uri" and "stream_mime" |
+| 67b5c92d6 | command/output: refuse "outputset" on the reserved "stream_*" attributes |
+| a66239b29 | command: add "streams" |
 
 Built with `--werror`; the test suite passes (28 tests, one new: `TestOutput`, the
 URI builder); tried by hand with two httpd outputs (TCP and a local socket), a
