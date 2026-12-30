@@ -211,8 +211,9 @@ in the Android build.
 - **The daemon crashes:** every sink's next write fails. The sink reconnects once
   (which respawns the daemon) and re-acquires its stream; if that fails, it posts an
   element error. Snapcast clients reconnect by themselves (snapsrc and the C++ client
-  both do), but their group assignments are lost with the daemon's state (no
-  persistence, as today).
+  both do), and go back into their groups: the daemon keeps each server's state in
+  its state directory (`--state-dir`, since 2026-12-30), saved at most 250 ms after a
+  change.
 - **Released streams** stay on the server, unclaimed, for a linger time (default
   60 s), so a restarting sender keeps its clients. Then the server removes them,
   unless a sender acquired them again (groups playing a removed stream are left

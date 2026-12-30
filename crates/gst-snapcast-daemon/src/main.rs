@@ -2,8 +2,8 @@
 //! docs and `docs/shared-server.md`.
 //!
 //! Usage: `gst-snapcast-daemon [--socket PATH] [--grace-secs S]
-//! [--stream-linger-secs S] [--http-port PORT] [--snapweb-dir DIR] [--log FILE]
-//! [--version] [-h | --help]`.
+//! [--stream-linger-secs S] [--state-dir DIR] [--http-port PORT] [--snapweb-dir DIR]
+//! [--log FILE] [--version] [-h | --help]`.
 //!
 //! - `--socket`: default `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock`. The lock file
 //!   is next to it, with the extension `.lock`; whoever holds it is the one daemon.
@@ -14,6 +14,11 @@
 //!   sender acquires it again (default 60, or
 //!   `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS`; `none`: keep it until the server
 //!   stops).
+//! - `--state-dir`: where the servers keep the rooms' names, volumes, latencies
+//!   and groups across restarts, one file `server-<port>.json` per server
+//!   (default `$XDG_STATE_HOME/gst-snapcast-daemon`, i.e.
+//!   `~/.local/state/gst-snapcast-daemon`, or `GST_SNAPCAST_DAEMON_STATE_DIR`;
+//!   `none`: only in memory).
 //! - `--snapweb-dir`: Snapweb's files (or `GST_SNAPCAST_DAEMON_SNAPWEB_DIR`;
 //!   `none`: no Snapweb). Default: the first `snapweb` directory with an
 //!   `index.html` in `$XDG_DATA_HOME` (`~/.local/share`, where
@@ -57,6 +62,11 @@ OPTIONS:
   --stream-linger-secs S    remove a released stream after S seconds, unless a
                             sender takes it again (default 60, or
                             $GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS); none: keep it
+  --state-dir DIR           keep the rooms' names, volumes, latencies and groups
+                            across restarts, in DIR/server-<port>.json (default:
+                            gst-snapcast-daemon in $XDG_STATE_HOME, i.e.
+                            ~/.local/state; or $GST_SNAPCAST_DAEMON_STATE_DIR);
+                            none: only in memory
   --http-port PORT          Snapweb and JSON-RPC over HTTP, on all interfaces
                             (default 1780 if Snapweb was found, else off; or
                             $GST_SNAPCAST_DAEMON_HTTP_PORT); none: off
@@ -85,6 +95,8 @@ struct Args {
     /// `Some(None)`: `none`.
     http_port: Option<Option<u16>>,
     snapweb_dir: Option<Option<PathBuf>>,
+    /// `None`: `none` (or no home to put it in).
+    state_dir: Option<PathBuf>,
 }
 
 fn parse_args() -> Result<Option<Args>, String> {
@@ -119,6 +131,7 @@ fn parse_args() -> Result<Option<Args>, String> {
             .ok_or_else(|| format!("invalid HTTP port '{v}' (1-65535, or none)"))
     };
     let snapweb_dir = |v: &str| -> Option<PathBuf> { (v != "none").then(|| v.into()) };
+    let state_dir = |v: &str| -> Option<PathBuf> { (v != "none").then(|| v.into()) };
     let mut args = Args {
         socket: None,
         grace: match std::env::var("GST_SNAPCAST_DAEMON_GRACE_SECS") {
@@ -137,6 +150,10 @@ fn parse_args() -> Result<Option<Args>, String> {
         snapweb_dir: std::env::var("GST_SNAPCAST_DAEMON_SNAPWEB_DIR")
             .ok()
             .map(|v| snapweb_dir(&v)),
+        state_dir: match std::env::var("GST_SNAPCAST_DAEMON_STATE_DIR") {
+            Ok(v) => state_dir(&v),
+            Err(_) => gst_snapcast_daemon::default_state_dir(),
+        },
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -148,6 +165,7 @@ fn parse_args() -> Result<Option<Args>, String> {
             "--log" => args.log = Some(value()?.into()),
             "--http-port" => args.http_port = Some(http_port(&value()?)?),
             "--snapweb-dir" => args.snapweb_dir = Some(snapweb_dir(&value()?)),
+            "--state-dir" => args.state_dir = state_dir(&value()?),
             "-h" | "--help" => {
                 println!(
                     "gst-snapcast-daemon {}\n\n{HELP}",
@@ -259,6 +277,7 @@ fn run() -> Result<(), String> {
         socket = %socket.display(),
         grace = ?args.grace,
         stream_linger = ?args.stream_linger,
+        state_dir = ?args.state_dir,
         version = gst_snapcast_daemon::VERSION,
         pid = std::process::id(),
         "Daemon listening"
@@ -267,6 +286,7 @@ fn run() -> Result<(), String> {
         grace: args.grace,
         stream_linger: args.stream_linger,
         snapweb: snapweb(args.http_port, args.snapweb_dir),
+        state_dir: args.state_dir,
         ..Default::default()
     };
     match &options.snapweb {

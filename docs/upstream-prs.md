@@ -113,9 +113,10 @@ Compared on 2026-12-05: `root..aanno/fixes` (14 commits) against `root..main` of
 | `fdfcab9` | fix(proto): accept Server Settings with missing fields, as the C++ client does | not offered yet; a good small PR (2026-12-15): without it no snapcast-rs client can connect to MPD's built-in Snapcast server, which sends only `bufferMs` |
 | `df784eb` | fix(server): report a stream's status, playing or idle, as the C++ server does | not offered yet (2026-12-15): every stream was `idle`, playing or not; now `playing` while non-silent audio arrives, `idle` 100 ms after silence or no data, each change a `Stream.OnUpdate` |
 | `c08cfdb` | fix(control): accept Stream.SetProperty as specified and forward it to the stream | not offered yet (2026-12-15): the specified `{id, property, value}`, checked like the C++ server, becomes `ServerEvent::StreamSetProperty` for the stream's owner (as `Stream.Control` does); the old `properties` form stays |
+| `bdf4596` | feat(server): emit StateChanged when a client connects or disconnects | not offered yet (2026-12-30), a good small PR: an embedder persisting `StateChanged` (the 0.17 contract) missed clients that only connected; test `snapcast-tests/tests/state_events.rs` |
 
-So: 6 of the 16 commits are in upstream, as 5 adapted commits. 1 is in PR #97, 3
-are in design issues (#98, #99), and 6 have not been offered yet.
+So: 6 of the 17 commits are in upstream, as 5 adapted commits. 1 is in PR #97, 3
+are in design issues (#98, #99), and 7 have not been offered yet.
 
 **What follows for the fork:** `aanno/fixes` still holds our original versions of the
 six merged commits. When it is rebased on upstream 0.18.2 (fork `main` is at 0.18.1,

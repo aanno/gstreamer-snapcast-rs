@@ -27,20 +27,24 @@ stability: [docs/shared-server.md](../../docs/shared-server.md).
   `PATH`, or `GST_SNAPCAST_SESSION`); sessions outlive the media server that opened
   them. If the helper isn't found, the daemon warns at startup (`Session helper not
   found`) and still serves senders, which need no helper.
-- **Forgets the rooms when it ends** (2026-12-30): the server's state lives only in
-  memory. After a restart (a new login, `make install`, a crash, the grace time
-  running out) the rooms' names, volumes, latencies and groups are back to their
-  defaults: names set in Snapweb are gone, and each room gets the name its program
-  gives a new room (`mpd-follower --name`, rmpc's `name:`, `snapsrc`'s
-  `display-name`). The C++ snapserver keeps them in `server.json`. Until the daemon
-  does too: set the names in the programs, and run the daemon as a service with
-  `--grace-secs none`, so it ends less often.
+- **Keeps the rooms across restarts** (2026-12-30): each server saves its state, the
+  rooms' names, volumes, latencies and groups, in `--state-dir`
+  (`~/.local/state/gst-snapcast-daemon/server-<port>.json`), as the C++ snapserver
+  does in `server.json`. A name set in Snapweb stays after a new login, `make
+  install` or a crash. The file is written after every change (at most every
+  250 ms; a temporary file renamed over it), so a crash loses at most the last
+  quarter second. Streams aren't kept: they come back with their senders, and a room
+  goes back into its saved group. A file that can't be read is moved aside
+  (`server-<port>.json.bad`) and the server starts without it. To start from
+  scratch: stop the daemon and delete the file. Ephemeral ports (`port=0`) keep no
+  state.
 
 ## Command line
 
 ```sh
 gst-snapcast-daemon [--socket PATH] [--grace-secs S] [--stream-linger-secs S] \
-    [--http-port PORT] [--snapweb-dir DIR] [--log FILE] [--version] [-h | --help]
+    [--state-dir DIR] [--http-port PORT] [--snapweb-dir DIR] [--log FILE] \
+    [--version] [-h | --help]
 ```
 
 | Option | Environment | Default | What |
@@ -48,6 +52,7 @@ gst-snapcast-daemon [--socket PATH] [--grace-secs S] [--stream-linger-secs S] \
 | `--socket` | | `$XDG_RUNTIME_DIR/gst-snapcast/daemon.sock` | the IPC socket; the lock file is next to it (`.lock`) |
 | `--grace-secs` | `GST_SNAPCAST_DAEMON_GRACE_SECS` | 5 | exit after this long without senders; `none`: never (the systemd unit) |
 | `--stream-linger-secs` | `GST_SNAPCAST_DAEMON_STREAM_LINGER_SECS` | 60 | remove a released stream after this long; `none`: keep it until the server stops |
+| `--state-dir` | `GST_SNAPCAST_DAEMON_STATE_DIR` | `$XDG_STATE_HOME/gst-snapcast-daemon` (`~/.local/state/gst-snapcast-daemon`) | where each server keeps its rooms (names, volumes, latencies, groups) across restarts, in `server-<port>.json`; `none`: only in memory |
 | `--snapweb-dir` | `GST_SNAPCAST_DAEMON_SNAPWEB_DIR` | the first `snapweb/` with an `index.html` in `$XDG_DATA_HOME`, then `$XDG_DATA_DIRS` | Snapweb's files; `none`: no Snapweb (`make install` and `install.sh` install them) |
 | `--http-port` | `GST_SNAPCAST_DAEMON_HTTP_PORT` | 1780 if Snapweb was found, else off | Snapweb and JSON-RPC over HTTP, on all IPv4 interfaces, for servers whose first sender asks for no HTTP port; `none`: off |
 | `--log` | | stderr | log into this file (truncated). A daemon a sender starts gets `--log $XDG_RUNTIME_DIR/gst-snapcast/daemon.log`; the systemd unit logs to the journal |

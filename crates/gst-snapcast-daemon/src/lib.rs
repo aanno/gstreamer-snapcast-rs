@@ -70,6 +70,10 @@ pub struct Options {
     /// Snapweb for servers whose first sender asks for no HTTP port (`None`:
     /// only what the senders ask for).
     pub snapweb: Option<Snapweb>,
+    /// Where the servers keep their state (names, volumes, latencies, groups),
+    /// one file per port: [`state_file`] (`None`: only in memory, lost when a
+    /// server stops). The daemon's setting, not the senders'.
+    pub state_dir: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -79,6 +83,7 @@ impl Default for Options {
             stream_linger: Some(server::DEFAULT_STREAM_LINGER),
             session_helper: sessions::default_helper(),
             snapweb: None,
+            state_dir: None,
         }
     }
 }
@@ -111,6 +116,22 @@ pub fn find_snapweb(data_home: Option<&Path>, data_dirs: &[PathBuf]) -> Option<P
         .find(|dir| dir.join("index.html").is_file())
 }
 
+/// The state file of the server on `port` in `state_dir`; none for an
+/// ephemeral port, which is another one on every start.
+pub fn state_file(state_dir: &Path, port: u16) -> Option<PathBuf> {
+    (port != 0).then(|| state_dir.join(format!("server-{port}.json")))
+}
+
+/// The default [`Options::state_dir`]: `gst-snapcast-daemon` in
+/// `$XDG_STATE_HOME` (by default `~/.local/state`); `None` without a home.
+pub fn default_state_dir() -> Option<PathBuf> {
+    let non_empty = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    non_empty("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| non_empty("HOME").map(|home| Path::new(&home).join(".local/state")))
+        .map(|dir| dir.join("gst-snapcast-daemon"))
+}
+
 /// [`find_snapweb`] with this process's XDG environment.
 pub fn find_snapweb_from_env() -> Option<PathBuf> {
     let non_empty = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
@@ -130,6 +151,7 @@ struct Context {
     linger: Option<Duration>,
     sessions: Arc<Sessions>,
     snapweb: Option<Snapweb>,
+    state_dir: Option<PathBuf>,
 }
 
 /// How many senders are connected, and whether the daemon is shutting down.
@@ -169,6 +191,7 @@ pub fn serve(listener: &UnixListener, options: &Options) -> std::io::Result<()> 
         linger: options.stream_linger,
         sessions: Sessions::new(options.session_helper.clone()),
         snapweb: options.snapweb.clone(),
+        state_dir: options.state_dir.clone(),
     };
     let shared: Shared = Arc::new((
         Mutex::new(Lifetime {
@@ -329,9 +352,14 @@ fn handle_connection(stream: UnixStream, context: &Context) -> std::io::Result<(
         None => return Ok(()),
     };
     // Mode::Embedded: the server runs here, in the daemon.
+    let settings = server_settings.to_options();
     let asked = server::ServerOptions {
         stream_linger: context.linger,
-        ..server_settings.to_options()
+        state_file: context
+            .state_dir
+            .as_deref()
+            .and_then(|dir| state_file(dir, settings.port)),
+        ..settings
     };
     let stream_options = stream_settings.to_options();
     let with_snapweb = with_snapweb(&asked, context.snapweb.as_ref());

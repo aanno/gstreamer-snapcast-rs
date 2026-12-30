@@ -544,3 +544,78 @@ fn a_taken_snapweb_port_leaves_the_server_without_it() {
     drop(taken);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A room's name survives its server: saved in the daemon's state directory
+/// when it is set, loaded when the server on that port starts again.
+#[test]
+fn a_rooms_name_survives_a_restart_of_its_server() {
+    let state_dir = std::env::temp_dir().join(format!(
+        "gst-snapcast-daemon-state-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let socket = start_daemon_with(gst_snapcast_daemon::Options {
+        state_dir: Some(state_dir.clone()),
+        ..Default::default()
+    });
+    let port = free_port();
+    let control = free_port();
+    let status = || {
+        rpc(
+            control,
+            r#"{"jsonrpc":"2.0","id":1,"method":"Server.GetStatus"}"#,
+        )
+    };
+    let room = |status: &serde_json::Value| -> Option<serde_json::Value> {
+        status["result"]["server"]["groups"]
+            .as_array()?
+            .iter()
+            .filter_map(|g| g["clients"].as_array())
+            .flatten()
+            .find(|c| c["id"] == "daemon-state-test")
+            .cloned()
+    };
+    let wait = |what: &str, mut ready: Box<dyn FnMut() -> bool>| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready() {
+            assert!(Instant::now() < deadline, "timed out: {what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+
+    let (sender, answer) = Sender::acquire_with_control(&socket, port, "state", Some(control));
+    acquired(answer);
+    let player = client::connect(&client::ClientOptions {
+        port,
+        host_id: "daemon-state-test".into(),
+        log_id: "test-client".into(),
+        ..client::ClientOptions::default()
+    })
+    .unwrap();
+    wait("the room connects", Box::new(|| room(&status()).is_some()));
+    rpc(
+        control,
+        r#"{"jsonrpc":"2.0","id":2,"method":"Client.SetName","params":{"id":"daemon-state-test","name":"Kitchen"}}"#,
+    );
+    let file = gst_snapcast_daemon::state_file(&state_dir, port).unwrap();
+    wait(
+        "the name is saved",
+        Box::new(|| std::fs::read_to_string(&file).is_ok_and(|s| s.contains("\"Kitchen\""))),
+    );
+
+    // The last sender goes: the server stops.
+    drop(player);
+    drop(sender);
+    wait(
+        "the server stops",
+        Box::new(|| std::net::TcpStream::connect(("127.0.0.1", control)).is_err()),
+    );
+
+    // Started again on the same port, it knows the room, not connected yet.
+    let (_sender, answer) = Sender::acquire_with_control(&socket, port, "state", Some(control));
+    acquired(answer);
+    let again = room(&status()).expect("the saved room");
+    assert_eq!(again["config"]["name"], "Kitchen");
+    assert_eq!(again["connected"], false);
+    let _ = std::fs::remove_dir_all(&state_dir);
+}
