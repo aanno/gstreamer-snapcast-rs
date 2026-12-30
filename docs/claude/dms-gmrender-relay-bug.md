@@ -1,4 +1,4 @@
-# Next track with dlna-relay: silence or noise (plan, 2026-12-30)
+# dms, gmrender and dlna-relay: the next track is silent or noise (plan, 2026-12-30)
 
 Status: **planned, not investigated yet.** To reproduce and fix in a later session.
 
