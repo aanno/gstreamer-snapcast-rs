@@ -35,7 +35,7 @@ mpd-follower --mpd /run/mpd/socket --fallback-url 'http://<MPD>:8000/'
 | `--partition NAME` | `default` | The partition to follow. If it doesn't exist yet, the follower waits for it |
 | `--fallback-url URI` | none | What to play when MPD publishes no stream (stock MPD with httpd). `<MPD>` in it becomes MPD's host |
 | `--room ID` | `HOSTNAME-mpd-PARTITION` | The room's Snapcast host id, so it keeps its name and volume on the server. One follower per room and machine (a lock file in `$XDG_RUNTIME_DIR`) |
-| `--name NAME` | `HOSTNAME`, plus `(PARTITION)` if not default | The room's name in Snapcast controllers, if it has none there yet (only with a stream name in the URI, i.e. our Snapcast server) |
+| `--name NAME` | `HOSTNAME (follower)`, or `HOSTNAME (follower, PARTITION)` if not default | The room's name in Snapcast controllers, if it has none there yet (only with a stream name in the URI, i.e. our Snapcast server). A room named before keeps its name: rename it in Snapweb |
 | `--sink DESC` | `autoaudiosink` | The audio sink in `gst-launch` syntax, e.g. `pulsesink` |
 | `--latency-ms N` | 0 | Extra local output latency to compensate (Snapcast) |
 | `-v` | | Log every decision |

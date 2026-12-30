@@ -30,7 +30,8 @@ OPTIONS:
   --room ID          the room's Snapcast host id (default: HOSTNAME-mpd-PARTITION);
                      one follower per room on this machine
   --name NAME        the room's name in Snapcast controllers, if it has none yet
-                     (default: HOSTNAME, plus the partition if not default)
+                     (default: HOSTNAME (follower), or
+                     HOSTNAME (follower, PARTITION) if not default)
   --sink DESC        the audio sink, gst-launch syntax (default: autoaudiosink)
   --latency-ms N     extra local output latency to compensate (Snapcast)
   -v, --verbose      log every decision
@@ -49,6 +50,15 @@ fn hostname() -> String {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "localhost".into())
+}
+
+/// The room's name in controllers: the host and that it is a follower, so it
+/// differs from other rooms on the same machine (e.g. rmpc's).
+fn default_name(host: &str, partition: Option<&str>) -> String {
+    match partition {
+        Some(p) if p != "default" => format!("{host} (follower, {p})"),
+        _ => format!("{host} (follower)"),
+    }
 }
 
 fn parse_args() -> Result<Option<Args>, String> {
@@ -100,10 +110,7 @@ fn parse_args() -> Result<Option<Args>, String> {
     let host = hostname();
     let shown = partition.as_deref().unwrap_or("default");
     let room = room.unwrap_or_else(|| format!("{host}-mpd-{shown}"));
-    let name = name.unwrap_or_else(|| match &partition {
-        Some(p) if p != "default" => format!("{host} ({p})"),
-        _ => host.clone(),
-    });
+    let name = name.unwrap_or_else(|| default_name(&host, partition.as_deref()));
     let mut settings = Settings {
         room: RoomSettings {
             host_id: Some(room.clone()),
@@ -221,4 +228,19 @@ async fn main() -> ExitCode {
     }
     // Leaving the select dropped `run`, and with it the pipeline.
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_name;
+
+    #[test]
+    fn the_default_name_says_follower_and_the_partition() {
+        assert_eq!(default_name("box", None), "box (follower)");
+        assert_eq!(default_name("box", Some("default")), "box (follower)");
+        assert_eq!(
+            default_name("box", Some("kitchen")),
+            "box (follower, kitchen)"
+        );
+    }
 }

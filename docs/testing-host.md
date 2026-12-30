@@ -2123,7 +2123,8 @@ The daemon's process name is cut to 15 characters, so `pgrep`/`pkill` need
       1. `cargo install --locked --path rmpc --features local_playback`, the
          `local_playback` section in `config.ron`.
       2. Press play: the `[zxcvH]` box shows `H` highlighted, the room
-         `<hostname>-rmpc` appears in Snapweb and plays in sync with the followers.
+         `<hostname> (rmpc)` (id `<hostname>-rmpc`) appears in Snapweb and plays in sync
+         with the followers (`<hostname> (follower)`).
          `H` switches it off and on.
       3. Pause in rmpc: the room stays joined (silence), play resumes without a
          reconnect.

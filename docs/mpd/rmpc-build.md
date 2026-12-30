@@ -65,5 +65,6 @@ All fields and the header display: `mpd/rmpc/README.md`, "Local playback". Chang
 `local_playback` take effect when rmpc starts again.
 
 **Check:** start rmpc, press play. The header's `[zxcvH]` box shows `H` highlighted, and
-the room appears in Snapweb (`<hostname>-rmpc`). With our MPD fork the stream is found
+the room appears in Snapweb as `<hostname> (rmpc)` (id `<hostname>-rmpc`; an
+mpd-follower on the same machine is `<hostname> (follower)`). With our MPD fork the stream is found
 by itself; nothing plays with stock MPD unless `fallback_url` is set.

@@ -245,7 +245,7 @@ two commits, `(AI-assisted)` as rmpc's rules ask):
    ```ron
    local_playback: (
        room: "kitchen",          // host-id; default <hostname>-rmpc
-       name: "Kitchen",          // display-name for a new room; default the hostname
+       name: "Kitchen",          // display-name for a new room; default "<hostname> (rmpc)"
        sink: "autoaudiosink",    // gst-launch description
        latency_ms: 0,
        fallback_url: None,       // e.g. MPD's httpd output on a stock MPD
