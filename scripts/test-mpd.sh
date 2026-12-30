@@ -6,7 +6,6 @@ set -euo pipefail -x
 cd "$(dirname "$0")/.."
 mkdir -p target/dlna-logs
 
-# terminal 1: dms, the media server (MUSIC: the folder with your music)
 export MPD=/usr/bin/mpd
 
 mkdir -p ~/.config/mpd/playlists ~/.cache/mpd ~/.local/state/mpd || true
