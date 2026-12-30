@@ -35,6 +35,8 @@
 //! groups and volumes. It belongs to the shared server: the first acquirer of a port
 //! configures it, and it stops with the server.
 
+mod state_file;
+
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
@@ -85,6 +87,13 @@ pub struct ServerOptions {
     /// `None`: until the server stops). The shared server daemon uses its own
     /// setting (`--stream-linger-secs`), not the sender's.
     pub stream_linger: Option<std::time::Duration>,
+    /// Where the server keeps its state: the clients' names, volumes and
+    /// latencies and the groups (default `None`: only in memory, lost when the
+    /// server stops). Loaded when the server starts, saved after every change
+    /// (at most every 250 ms, atomically); a file that isn't a state is moved
+    /// aside (`.bad`). The shared server daemon uses its own setting
+    /// (`--state-dir`), not the sender's.
+    pub state_file: Option<std::path::PathBuf>,
 }
 
 /// Where the server of an acquisition runs.
@@ -110,6 +119,7 @@ impl Default for ServerOptions {
             control: ControlOptions::default(),
             mode: Mode::default(),
             stream_linger: Some(DEFAULT_STREAM_LINGER),
+            state_file: None,
         }
     }
 }
@@ -914,22 +924,26 @@ fn start_server(
     #[cfg(feature = "control")]
     let control = ControlListeners::bind(&server.control)?;
 
-    let config = ServerConfig {
-        buffer_ms: server.buffer_ms,
-        codec: stream.codec.clone(),
-        sample_format: stream.format.to_string(),
-        ..ServerConfig::default()
-    };
-    let (mut snap, events) = SnapServer::new(config);
-    let tx = snap.add_stream_with_config(&stream.name, stream_config(stream));
-    let cmd_tx = snap.command_sender();
-
     // The server outlives the sink that started it: its own span, not the caller's.
     let span = tracing::info_span!(
         parent: None,
         "snapcast_server",
         log_id = %format!("snapserver:{local_port}")
     );
+    let initial_state = server
+        .state_file
+        .as_deref()
+        .and_then(|path| span.in_scope(|| state_file::load(path)));
+    let config = ServerConfig {
+        buffer_ms: server.buffer_ms,
+        codec: stream.codec.clone(),
+        sample_format: stream.format.to_string(),
+        initial_state,
+        ..ServerConfig::default()
+    };
+    let (mut snap, events) = SnapServer::new(config);
+    let tx = snap.add_stream_with_config(&stream.name, stream_config(stream));
+    let cmd_tx = snap.command_sender();
     let rt = runtime();
     let listener = {
         let _guard = rt.enter();
@@ -964,8 +978,12 @@ fn start_server(
     // The event channel is bounded; drain it so the server never stalls.
     let handlers = CommandHandlers::default();
     let listeners = Arc::new(ListenerWatch::default());
+    let saver = server
+        .state_file
+        .clone()
+        .map(|path| state_file::Saver::spawn(path, &span));
     rt.spawn(
-        drain_events(events, Arc::clone(&handlers), Arc::clone(&listeners))
+        drain_events(events, Arc::clone(&handlers), Arc::clone(&listeners), saver)
             .instrument(span.clone()),
     );
     let counter =
@@ -1011,14 +1029,20 @@ fn start_server(
 }
 
 /// Logs the server's events until it stops, hands `Stream.Control` and
-/// `Stream.SetProperty` commands to the handler of their stream, and has the listeners counted again when they may
-/// have changed.
+/// `Stream.SetProperty` commands to the handler of their stream, has the
+/// listeners counted again when they may have changed, and gives the state's
+/// snapshots to `saver` (dropped, and so saving the last one, when the server
+/// stops).
 async fn drain_events(
     mut events: mpsc::Receiver<ServerEvent>,
     handlers: CommandHandlers,
     listeners: Arc<ListenerWatch>,
+    saver: Option<state_file::Saver>,
 ) {
     while let Some(event) = events.recv().await {
+        if let (Some(saver), ServerEvent::StateChanged(state)) = (&saver, &event) {
+            saver.changed(state.clone());
+        }
         tracing::debug!(?event, "Snapcast server event");
         if matches!(
             event,

@@ -73,7 +73,7 @@ groups and persistence out of the box is `snapserver`.
    device and does not have this problem.
 2. **Weight:** the GStreamer runtime is far bigger than a single client binary.
 3. **A building block, not a product:** several streams per port only within one
-   process, no persistence. An application has to provide what snapserver provides as a daemon.
+   process; the room state is kept only by the shared server daemon (`--state-dir`). An application has to provide what snapserver provides as a daemon.
 4. **Lifecycle:** the server lives in the application's process. If the application
    crashes or the pipeline stops, the server or its stream goes with it.
 5. **Two moving upstreams:** gstreamer-rs has a breaking minor release once or twice a
@@ -234,7 +234,7 @@ cost on weak senders; or dropping symphonia from the receiver for its own sake.
 | Thread | Created by | Runs |
 |---|---|---|
 | GStreamer streaming threads | GStreamer | element code; calls into the engine (`acquire_stream`, `send_pcm`, `connect`, `recv` with a bound) |
-| `gst-snapcast-engine` (tokio, multi-threaded) | `gst_snapcast_engine::runtime()`, on first use | snapcast-rs server and client tasks, engine event tasks (per server: the event loop, and the listener count, `GetStatus` after events and every 2 s) |
+| `gst-snapcast-engine` (tokio, multi-threaded) | `gst_snapcast_engine::runtime()`, on first use | snapcast-rs server and client tasks, engine event tasks (per server: the event loop, the listener count, `GetStatus` after events and every 2 s, and with a state file the saving task, its writes in `spawn_blocking`) |
 | one per stream | snapcast-rs `SnapServer::serve` | the stream's encoder, on its own current-thread runtime |
 | mdns-sd daemon | `mdns-sd` | announcement (snapsink) and discovery (snapsrc) |
 | one per connection (daemon only) | `gst-snapcast-daemon` | reads a sender's frames and feeds its stream (`send_pcm` blocks: backpressure) |
