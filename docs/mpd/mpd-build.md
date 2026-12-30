@@ -164,8 +164,20 @@ Wants=gst-snapcast-daemon.service
 After=gst-snapcast-daemon.service
 ```
 
-Details: [docs/install.md](../install.md#the-daemon-as-a-service). Not tried yet
-(2026-12-19): MPD's user unit together with `snapcast_daemon`.
+A whole unit with these lines: [mpd-user.service](mpd-user.service) (MPD's own
+user unit plus the daemon). For MPD as a system service:
+[mpd.service](mpd.service), MPD's system unit run as your user (`User=`, with
+`XDG_RUNTIME_DIR` set and lingering, since the daemon is per user). Their headers
+say how to install them. Details:
+[docs/install.md](../install.md#the-daemon-as-a-service). Not tried yet
+(2026-12-30): MPD's user unit together with `snapcast_daemon`.
+
+**Where the daemon finds MPD** (2026-12-30): without `mpd_address`, the output
+tells the daemon where this MPD listens: `localhost:<port>` with `bind_to_address
+"any"` or none, else the first address MPD is bound to, else its local socket;
+with `mpd.socket`, the sockets systemd passes. MPD logs it when the stream is
+acquired (`the daemon controls MPD at ...`). Set `mpd_address` only to pick
+another one.
 
 **The output's checks at startup** (2026-12-29): MPD refuses to start if the output
 has no socket (no `XDG_RUNTIME_DIR`, e.g. MPD as a system service, and no `socket`

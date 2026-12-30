@@ -1,0 +1,78 @@
+# An example systemd SYSTEM unit for MPD (our fork, branch aanno/snapcast-daemon)
+# with the snapcast_daemon output. It is MPD's own system unit
+# (mpd/MPD/systemd/system/mpd.service.in), changed so that MPD runs as YOUR user.
+# For a user unit (systemctl --user), see mpd-user.service; that one is simpler.
+# Not tried yet under systemd (2026-12-30).
+#
+# Why your user, not "mpd": the shared Snapcast server (gst-snapcast-daemon) is
+# per user, with its socket in $XDG_RUNTIME_DIR (/run/user/<uid>). A system
+# service has no XDG_RUNTIME_DIR, so the output would refuse to start without
+# one (or without its "socket" setting). /run/user/<uid> exists only while you
+# are logged in, or always with lingering:
+#
+#   loginctl enable-linger <you>       # your user manager runs from boot
+#   systemctl --user enable --now gst-snapcast-daemon   # as <you>: the daemon
+#
+# Install (replace <you> and 1000 below with your user name and uid, "id -u"):
+#
+#   sudo cp docs/mpd/mpd.service /etc/systemd/system/mpd.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now mpd
+#   journalctl -u mpd -f                                  # MPD's log
+#
+# /etc/systemd/system takes precedence over a packaged
+# /usr/lib/systemd/system/mpd.service. Don't enable the package's mpd.socket
+# with it, nor a user unit of MPD at the same time (both want port 6600).
+#
+# Details: docs/mpd/mpd-build.md, "Running it".
+
+[Unit]
+Description=Music Player Daemon
+Documentation=man:mpd(1) man:mpd.conf(5)
+After=network.target sound.target
+# ours: your user manager (with lingering), where gst-snapcast-daemon runs as a
+# user service, and /run/user/1000 with it. A system unit can't order itself
+# after a user unit; if MPD comes first, its output starts a daemon itself, and
+# the service's daemon takes over once that one exits.
+Wants=user@1000.service
+After=user@1000.service
+
+[Service]
+Type=notify
+# ours: your user instead of "mpd"; HOME is then yours, so mpd.conf's "~" paths
+# and ~/.config/mpd/mpd.conf work.
+User=<you>
+ExecStart=/usr/bin/mpd /home/<you>/.config/mpd/mpd.conf
+# ours: the daemon's socket. A system service doesn't get it; set it by hand.
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+# ours: only needed if MPD should start the daemon from "make install" itself
+# (system services don't have ~/.local/bin in PATH); the output's "daemon"
+# setting does the same.
+#Environment=GST_SNAPCAST_DAEMON=/home/<you>/.local/bin/gst-snapcast-daemon
+
+# Enable this setting to ask systemd to watch over MPD, see
+# systemd.service(5).  This is disabled by default because it causes
+# periodic wakeups which are unnecessary if MPD is not playing.
+#WatchdogSec=120
+
+# allow MPD to use real-time priority 40
+LimitRTPRIO=40
+LimitRTTIME=infinity
+
+# for io_uring
+LimitMEMLOCK=64M
+
+# disallow writing to /usr, /bin, /sbin, ...
+ProtectSystem=yes
+
+# more paranoid security settings
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+# AF_UNIX: also the daemon's socket in /run/user/1000
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+
+[Install]
+WantedBy=multi-user.target

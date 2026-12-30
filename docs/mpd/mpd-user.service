@@ -1,0 +1,69 @@
+# An example systemd user unit for MPD (our fork, branch aanno/snapcast-daemon)
+# with the snapcast_daemon output. It is MPD's own user unit
+# (mpd/MPD/systemd/user/mpd.service.in) plus the shared Snapcast server daemon.
+# Installed under the name mpd.service. For a system unit (MPD started at boot,
+# as your user), see mpd.service next to this file.
+# Not tried yet under systemd (2026-12-30).
+#
+# Your MPD package or "ninja install" may already have installed MPD's unit
+# (/usr/lib/systemd/user/mpd.service, or ~/.config/systemd/user with
+# -Dsystemd_user_unit_dir). Pick one of these:
+#   - keep that unit, and add only the [Unit] lines marked "ours" below with
+#     "systemctl --user edit mpd" (a drop-in);
+#   - or copy it: cp docs/mpd/mpd-user.service ~/.config/systemd/user/mpd.service
+#     (takes precedence over the one in /usr/lib).
+#
+#   systemctl --user enable --now gst-snapcast-daemon   # make install's unit
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now mpd
+#   journalctl --user -u mpd -f                        # MPD's log
+#
+# Use this unit or MPD's mpd.socket (socket activation), not both. The
+# snapcast_daemon output finds MPD's address either way: from bind_to_address
+# and port in mpd.conf, or from the sockets systemd passes.
+#
+# Details: docs/mpd/mpd-build.md, "Running it".
+
+[Unit]
+Description=Music Player Daemon
+Documentation=man:mpd(1) man:mpd.conf(5)
+After=network.target sound.target
+# ours: the shared Snapcast server runs as its own service. Without it the
+# output starts the daemon itself, which then belongs to this service: it
+# stops with MPD, and the sandbox below applies to it.
+Wants=gst-snapcast-daemon.service
+After=gst-snapcast-daemon.service
+
+[Service]
+Type=notify
+# Reads ~/.config/mpd/mpd.conf (docs/mpd/mpd.conf). Another file:
+#ExecStart=/usr/bin/mpd %h/.config/mpd/rooms.conf
+ExecStart=/usr/bin/mpd
+
+# ours: a user service's PATH lacks ~/.local/bin. Only needed if MPD should be
+# able to start the daemon from "make install" itself (without the service
+# above); the output's "daemon" setting does the same.
+#Environment=GST_SNAPCAST_DAEMON=%h/.local/bin/gst-snapcast-daemon
+
+# allow MPD to use real-time priority 40
+LimitRTPRIO=40
+LimitRTTIME=infinity
+
+# for io_uring
+LimitMEMLOCK=64M
+
+# Required in order for ProtectSystem= (and other sandboxing) to work
+PrivateUsers=yes
+# disallow writing to /usr, /bin, /sbin, ...
+ProtectSystem=yes
+
+# more paranoid security settings
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+# AF_UNIX: also the daemon's socket in $XDG_RUNTIME_DIR
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+
+[Install]
+WantedBy=default.target
