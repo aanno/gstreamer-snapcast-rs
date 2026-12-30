@@ -456,6 +456,7 @@ Fixed ones are in the archives (L1–L5, L7–L10, L12, L13).
 | L6 | Sink input is only S16LE/S32LE; no S24_32LE | `snapsink` | `audioconvert` upstream | When finishing snapsink |
 | L11 | snapcast-rs cannot serve **audio** over WebSocket (C++ snapserver: `/stream` on port 1780, used by Snapweb's in-browser player) | snapcast-rs server | — | Only if a WebSocket audio client must work; a separate snapcast-rs change |
 | L14 | `snapsink` and `snapsrc` **in one pipeline** never reach PLAYING (preroll) | both elements | `async=false` on one sink; `docs/pipelines.md` 5.4 | Won't fix (2026-11-21): a rare setup |
+| L15 | The daemon **forgets the rooms** (names, volumes, latencies, groups) when it ends; snapcast-rs leaves persistence to the embedder (`ServerConfig.initial_state`, `ServerEvent::StateChanged`), and the engine uses neither | engine (`server`), daemon | names in the programs (`--name`, `name:`, `display-name`), the daemon as a service (`crates/gst-snapcast-daemon/README.md`, "Lifetime") | Planned (2026-12-30): a state file per server in the engine, the daemon names it |
 | — | No authentication on the control API (snapcast-control has `auth`, off) | `snapsink`, daemon | opt-in ports, local network | Later, if needed |
 
 ## Plan

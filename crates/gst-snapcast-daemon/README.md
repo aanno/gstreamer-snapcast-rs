@@ -27,6 +27,14 @@ stability: [docs/shared-server.md](../../docs/shared-server.md).
   `PATH`, or `GST_SNAPCAST_SESSION`); sessions outlive the media server that opened
   them. If the helper isn't found, the daemon warns at startup (`Session helper not
   found`) and still serves senders, which need no helper.
+- **Forgets the rooms when it ends** (2026-12-30): the server's state lives only in
+  memory. After a restart (a new login, `make install`, a crash, the grace time
+  running out) the rooms' names, volumes, latencies and groups are back to their
+  defaults: names set in Snapweb are gone, and each room gets the name its program
+  gives a new room (`mpd-follower --name`, rmpc's `name:`, `snapsrc`'s
+  `display-name`). The C++ snapserver keeps them in `server.json`. Until the daemon
+  does too: set the names in the programs, and run the daemon as a service with
+  `--grace-secs none`, so it ends less often.
 
 ## Command line
 
