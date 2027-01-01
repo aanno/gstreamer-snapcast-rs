@@ -5,9 +5,10 @@
 # room 1 on the left, room 2 on the right, which is recorded; the devcontainer
 # analyses the recording and the logs (scripts/relaybug/analyze.py).
 #
-# Usage: scripts/test-relaybug-host.sh        (stop with Ctrl-C)
+# Usage: scripts/test-relaybug-host.sh [LISTEN=1] [IFACE=X]     (stop with Ctrl-C)
 #   LISTEN=1   also hear the null sink on the default output (both rooms mixed)
 #   IFACE=X    the network interface for dms and gmrender (default: theirs)
+# Both also work as environment variables (LISTEN=1 scripts/test-relaybug-host.sh).
 #
 # Needs: make install (daemon, session tool, plugins, dlna-relay) and make dlna-build
 # (target/dlna/dms, target/dlna/gmediarender); for every UPnP request in the room
@@ -33,6 +34,13 @@ GMR=$ROOT/target/dlna/gmediarender
 SINK=relaybug
 
 die() { echo "test-relaybug-host: $*" >&2; exit 1; }
+for arg in "$@"; do
+    case $arg in
+        LISTEN=* | IFACE=*) export "${arg?}" ;;
+        -h | --help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown argument '$arg' (LISTEN=1, IFACE=X; --help)" ;;
+    esac
+done
 [ -d "$MUSIC" ] && ls "$MUSIC"/*.flac >/dev/null 2>&1 || die "no test tracks in $MUSIC"
 [ -x "$DMS" ] && [ -x "$GMR" ] || die "no $DMS or $GMR: run make dlna-build"
 for tool in gst-snapcast-daemon dlna-relay pactl parecord python3; do

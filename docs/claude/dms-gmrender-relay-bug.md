@@ -69,7 +69,7 @@ BubbleUPnP (BU) on a phone is the control point the bug was seen with; the
 devcontainer's renderers can't be seen from the phone (below). So the rooms run on
 the host, and the devcontainer analyses what they wrote into `target/` (shared).
 
-**Start** (the user, on the host): `scripts/test-relaybug-host.sh` (`LISTEN=1` to hear
+**Start** (the user, on the host): `scripts/test-relaybug-host.sh [LISTEN=1] [IFACE=…]` (`LISTEN=1` to hear
 both rooms mixed, `IFACE=…` to pick the interface). It starts:
 
 - dms "dms relaybug" on port 1339, serving the test tracks in `target/relaybug/music`;
