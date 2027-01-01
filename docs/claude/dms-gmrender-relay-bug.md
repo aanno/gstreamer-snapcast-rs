@@ -17,6 +17,29 @@ the gapless hang wasn't hit); "Recognize external Stop" on. So the difference mu
 in the setup where it failed (the computer "unke", a Bluetooth speaker, the versions
 installed there): to find out next.
 
+**Run on unke 2027-01-01** (`target/relaybug/20270101-164719`; an i3-5010U, 2 cores,
+4 threads; the same four rounds, all installed up to date): **every track played in
+both rooms, the right tone, but worse:**
+
+- **Pitch bends.** In every round, seconds in the middle of tracks read as `NOISE`.
+  A close-up (50 ms windows) shows the tone falling from 440 to about 412 Hz (−6 %)
+  for about 1.5 s, then coming back over another second: the audio sink correcting a
+  large timing error by resampling (`snapsrc` sets `slave-method=resample` on
+  `pulsesink`). Often in both rooms at the same moment (50.45 and 50.55 s), sometimes
+  in one. That sounds like "noise" and may be the user's report, or half of it.
+- **The rooms drift apart** while it happens: offsets within a track up to ±25 ms,
+  single clicks up to +83 ms (this host: medians within ±2.5 ms).
+- **Not from `snapsrc`'s timeline:** 32 resyncs (two per track, at its start), none
+  over 2 ms; the rooms' only warnings are the usual underflow at each track's end.
+  So the bends come after `snapsrc`: the sink's slaving, or PipeWire's timing.
+- **unke was busy elsewhere:** owntone (another media server) at 15–45 % CPU and an
+  I/O wait of about 18 % (dm-crypt writes) during the rounds, both gone between
+  rounds 3 and 4; the CPU was otherwise 65–75 % idle.
+- The next track was never silent; BU sent no `SetNextAVTransportURI` in round 4.
+
+Next: the same run on unke with owntone stopped (is the load the cause?), then
+`pulsesink` with `slave-method=skew` or `none` on one room (is it `resample`?).
+
 ## What the user saw (2026-12-30, another computer)
 
 - dms and gmrender from our forks, Snapcast sessions on, BubbleUPnP (BU) as the
@@ -96,15 +119,27 @@ Your usual dms and rooms can keep running. For every UPnP request BU sends in th
 room logs, build gmrender with `make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING`
 first (not during a host test; a plain `make dlna-build` undoes it).
 
-**Run:** in BU, pick the media server "dms relaybug" and the renderer "relaybug 1",
-and play a1, a2, b1, b2 in a row. At the prompt, type a note after each step ("play
-a1", "send of events on"), which goes into `events.txt` with the time. Ctrl-C at the
-end. Then the same again with one BU option of "relaybug 1" changed at a time:
+**Run** (the procedure of 2027-01-01, four rounds in one run of the script):
 
-1. all defaults (the case of 2026-12-30);
-2. "Use Send of Events" on;
-3. "Recognize external Stop" on;
-4. "Gapless Play" on (expected to hang: `docs/claude/gapless-todo.md`).
+- **Before:** in BU, pick the media server "dms relaybug" and the renderer
+  "relaybug 1" (the master). Set all of the renderer's BU options to their defaults
+  (`docs/dlna/dlna-controllers.md`, "Its renderer options"). Too loud with
+  `LISTEN=1`? Turn down the computer's output, not BU's volume: BU's volume reaches
+  both rooms and lowers the recording too (the analysis copes down to about −60 dB).
+- **Each round:** type `start round N (<option>)` at the prompt, set the option in
+  BU, put a1, a2, b1, b2 into BU's queue and start a1; type a note for anything odd
+  at once (`a2 silent, BU shows playing`); let the queue play through (about 1.5
+  minutes) without touching BU; type `end round N`; set the option back to its
+  default.
+- **The rounds:**
+  1. all defaults (the case of 2026-12-30);
+  2. "Use Send of Events" on;
+  3. "Recognize external Stop" on;
+  4. "Gapless Play" on (the gapless hang, `docs/claude/gapless-todo.md`, if BU sends
+     `SetNextAVTransportURI`; so far it didn't).
+- **After:** Ctrl-C. Each note in `events.txt` has the local time; `analyze.py`
+  prints the same local time if the analysis runs with the recording machine's time
+  zone (`TZ=Europe/Berlin`; the devcontainer's is UTC).
 
 **Output:** `target/relaybug/<date-time>/`: `rec.wav` and `rec.start`, `room1.log`,
 `room2.log`, `dms.log`, `relay.log`, `status.jsonl`, `events.txt`, `info.txt` (CPUs,
