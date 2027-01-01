@@ -5,9 +5,13 @@
 # room 1 on the left, room 2 on the right, which is recorded; the devcontainer
 # analyses the recording and the logs (scripts/relaybug/analyze.py).
 #
-# Usage: scripts/test-relaybug-host.sh [LISTEN=1] [IFACE=X]     (stop with Ctrl-C)
+# Usage: scripts/test-relaybug-host.sh [LISTEN=1] [IFACE=X] [SLAVE1=M] [SLAVE2=M]
 #   LISTEN=1   also hear the null sink on the default output (both rooms mixed)
 #   IFACE=X    the network interface for dms and gmrender (default: theirs)
+#   SLAVE1=M, SLAVE2=M  pulsesink's slave-method in room 1 or 2: none or resample
+#              (default: skew, which snapsrc turns into resample; it leaves the
+#              others alone). SLAVE2=none against room 1's resample: an A/B test.
+#   (Stop with Ctrl-C.)
 # Both also work as environment variables (LISTEN=1 scripts/test-relaybug-host.sh).
 #
 # Needs: make install (daemon, session tool, plugins, dlna-relay) and make dlna-build
@@ -19,8 +23,9 @@
 # seconds), dms.log, room1.log, room2.log, relay.log, status.jsonl (Server.GetStatus
 # every 2 s), daemon.log (if this script started the daemon), events.txt (the
 # notes you type while it runs: press Enter, type what you just did in BubbleUPnP),
-# info.txt (the machine: CPUs, load, what is installed) and top.txt (the busiest
-# processes every 5 s: a slow machine's CPU at the track changes).
+# info.txt (the machine: CPUs, load, what is installed), top.txt (the busiest
+# processes every 5 s: a slow machine's CPU at the track changes) and pwtop.txt
+# (pw-top every 30 s: PipeWire's quantum, rates, drivers and errors).
 #
 # The rooms, "relaybug 1" and "relaybug 2", have their own UUIDs and ports (49511,
 # 49512), the dms "dms relaybug" its own port (1339): your usual rooms and dms can
@@ -38,10 +43,13 @@ SINK=relaybug
 die() { echo "test-relaybug-host: $*" >&2; exit 1; }
 for arg in "$@"; do
     case $arg in
-        LISTEN=* | IFACE=*) export "${arg?}" ;;
-        -h | --help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) die "unknown argument '$arg' (LISTEN=1, IFACE=X; --help)" ;;
+        LISTEN=* | IFACE=* | SLAVE1=* | SLAVE2=*) export "${arg?}" ;;
+        -h | --help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown argument '$arg' (LISTEN=1, IFACE=X, SLAVE1=M, SLAVE2=M; --help)" ;;
     esac
+done
+for v in "${SLAVE1:-}" "${SLAVE2:-}"; do
+    case $v in "" | none | resample | skew) ;; *) die "slave-method '$v': none, resample or skew" ;; esac
 done
 [ -d "$MUSIC" ] && ls "$MUSIC"/*.flac >/dev/null 2>&1 || die "no test tracks in $MUSIC"
 [ -x "$DMS" ] && [ -x "$GMR" ] || die "no $DMS or $GMR: run make dlna-build"
@@ -54,6 +62,7 @@ done
 mkdir -p "$OUT"
 {
     echo "$(date -Is) $(uname -a)"
+    echo "SLAVE1=${SLAVE1:-} SLAVE2=${SLAVE2:-} LISTEN=${LISTEN:-}"
     echo "CPUs: $(nproc)  load: $(cut -d' ' -f1-3 /proc/loadavg)"
     grep -m1 'model name' /proc/cpuinfo || true
     echo; scripts/check-installed.sh 2>&1 || true
@@ -107,13 +116,14 @@ pids+=($!)
 # room N SIDE: a room playing into the null sink on one channel only (the mix
 # matrix: rows are the output channels, columns the input ones).
 room() {
-    local n=$1 m
+    local n=$1 m slave_var="SLAVE$1" slave=""
+    if [ -n "${!slave_var:-}" ]; then slave="slave-method=${!slave_var}"; fi
     if [ "$2" = left ]; then m='<<(float)0.5,(float)0.5>,<(float)0.0,(float)0.0>>'
     else m='<<(float)0.0,(float)0.0>,<(float)0.5,(float)0.5>>'; fi
     GST_DEBUG_NO_COLOR=1 GST_DEBUG='snapsrc:5,snapcast*:4,2' "$GMR" -f "relaybug $n" \
         -u "6a1c4e2f-5b3d-4c7a-9e10-2f8b6d4a1c1$n" -p "4951$n" "${iface[@]}" \
         --snapcast-sessions --logfile stdout \
-        --gstout-audiopipe "audioconvert ! audio/x-raw,channels=2 ! audioconvert mix-matrix=\"$m\" ! audio/x-raw,channels=2 ! pulsesink device=$SINK client-name=\"relaybug $n\"" \
+        --gstout-audiopipe "audioconvert ! audio/x-raw,channels=2 ! audioconvert mix-matrix=\"$m\" ! audio/x-raw,channels=2 ! pulsesink device=$SINK $slave client-name=\"relaybug $n\"" \
         > "$OUT/room$n.log" 2>&1 &
     pids+=($!)
 }
@@ -132,6 +142,12 @@ top -b -d 5 -w 200 | while IFS= read -r line; do
     if [ "$n" -le 22 ]; then printf '%s\n' "$line"; fi
 done > "$OUT/top.txt" &
 pids+=($!)
+
+# PipeWire's view every 30 s: each node's quantum, rate, driver and errors (xruns).
+if command -v pw-top >/dev/null; then
+    while :; do date +%T; pw-top -b -n 2 2>&1; sleep 30; done > "$OUT/pwtop.txt" &
+    pids+=($!)
+fi
 
 # Server.GetStatus every 2 s (port 1705; nothing until a session runs).
 python3 -I - "$OUT/status.jsonl" <<'EOF' &

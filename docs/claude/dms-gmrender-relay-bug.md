@@ -37,8 +37,25 @@ both rooms, the right tone, but worse:**
   rounds 3 and 4; the CPU was otherwise 65–75 % idle.
 - The next track was never silent; BU sent no `SetNextAVTransportURI` in round 4.
 
-Next: the same run on unke with owntone stopped (is the load the cause?), then
-`pulsesink` with `slave-method=skew` or `none` on one room (is it `resample`?).
+**unke without owntone, 2027-01-01** (`target/relaybug/20270101-173541`, round 1
+only; the user paused a1 once): **the same bends**, at a load of 0.1, the CPU 80–97 %
+idle and no I/O wait. So the load isn't the cause. A 50 ms trace of a2 shows the
+shape: the 660 Hz tone wanders between about 648 and 670 Hz (±1.5 %) as a sawtooth,
+rising for about 2 s and dropping abruptly, again and again. On this host the same
+track stays at 660 ± 2 Hz (183 of 200 windows exactly 660). That's `pulsesink`'s
+`resample` slaving hunting: the stream position it gets from PipeWire on unke must be
+coarse or jumpy.
+
+- **Not real-time priority:** PipeWire's `data-loop.0` threads on unke run
+  `SCHED_RR` 20 (RTKit grants it; `ps -eLo pid,tid,cls,rtprio,ni,comm`), in
+  `pipewire`, `pipewire-pulse` and `wireplumber`.
+- **Not only a rate mismatch:** b2 (48 kHz, PipeWire's rate) bends too, by −1 to −5 %.
+- **Next:** an A/B run, `scripts/test-relaybug-host.sh SLAVE2=none` (room 1 keeps
+  `resample`, room 2 doesn't slave; `snapsrc` leaves a sink alone that isn't at
+  `skew`), with `pwtop.txt` (PipeWire's quantum, rates, drivers and errors every
+  30 s). If room 2 is clean, the fix is in the slaving: another method, or tuning
+  `resample` for PipeWire (or the `alignment-threshold`, `drift-tolerance`). Then
+  compare `pw-top` on unke with this host's.
 
 ## What the user saw (2026-12-30, another computer)
 
