@@ -9,8 +9,10 @@ start of every second). Header sizes are ignored (a recording cut off by a kill 
 wrong ones).
 
 Prints, per window (default 1 s) and room: silence ("-"), the dominant tone, or
-NOISE (sound without a clean tone: stutter, wrong decoding). Only changes are
-printed, unless --all. Then the clicks: for each run of clicks in both rooms, the
+NOISE (sound without a clean tone: stutter, wrong decoding), with the level (0 dB:
+the tone at full volume; the rooms' volume lowers it). Only changes of what plays
+are printed, unless --all. Below about -60 dB the tone is a few LSB and may read as
+NOISE. Then the clicks: for each run of clicks in both rooms, the
 offset room 2 - room 1 (median, min, max) and clicks only one room played.
 --start EPOCH (the recording's start, seconds since 1970, e.g. from
 `date +%s.%N`) adds the wall-clock time, to find the moment in the logs.
@@ -23,7 +25,15 @@ import sys
 import time
 
 TONES = (440, 660)
-CLICK_LEVEL = 15000  # above the tone (0.3 FS), below the click (0.9 FS)
+# The level depends on the rooms' volume (PipeWire applies it before the null sink),
+# so the thresholds follow the tone: its amplitude is about median(|x|) / 0.707, and
+# the click is 3 times the tone (0.9 vs 0.3 FS). Digital silence is 0.
+SILENCE_RMS = 0.7
+
+
+def click_level(x):
+    a = sorted(abs(v) for v in x)[len(x) // 2] / 0.707
+    return max(2 * a, 3)
 
 
 def read_wav(path):
@@ -56,9 +66,10 @@ def goertzel(x, f, rate):
 def label(x, rate):
     # The tone is judged on the longest stretch without a click: cutting the click
     # out would leave a phase jump that looks like noise.
+    level = click_level(x)
     segs, cur = [], []
     for v in x:
-        if abs(v) >= CLICK_LEVEL:
+        if abs(v) >= level:
             if cur:
                 segs.append(cur)
             cur = []
@@ -69,18 +80,29 @@ def label(x, rate):
     if len(x) < rate // 25:
         return "click"
     rms = math.sqrt(sum(v * v for v in x) / len(x))
-    if rms < 100:
+    if rms < SILENCE_RMS:
         return "-"
-    # A pure tone's magnitude is its amplitude, rms * sqrt 2.
-    best, f = max((goertzel(x, f, rate), f) for f in TONES)
+    # A pure tone's magnitude is its amplitude, rms * sqrt 2. Judged per 0.1 s and
+    # averaged: a resampling sink (PipeWire, slave-method=resample) moves the tone
+    # a fraction of a hertz, which over a whole second lowers the magnitude a lot.
+    step = rate // 10
+    parts = [x[i : i + step] for i in range(0, len(x) - step + 1, step)] or [x]
+    best, f = max(
+        (sum(goertzel(p, f, rate) for p in parts) / len(parts), f) for f in TONES
+    )
     q = best / (rms * math.sqrt(2))
-    return f"{f}" if q > 0.7 else "NOISE"
+    db = 20 * math.log10(rms * math.sqrt(2) / 32768 / 0.3)  # 0 dB: the track's tone
+    return f"{f if q > 0.7 else 'NOISE'} {db:+4.0f}dB"
 
 
 def clicks(x, rate):
-    out, k = [], 0
+    # The threshold per second of audio, from that second's tone.
+    out, k, level, block = [], 0, None, -1
     while k < len(x):
-        if abs(x[k]) > CLICK_LEVEL:
+        if k // rate != block:
+            block = k // rate
+            level = click_level(x[block * rate : (block + 1) * rate])
+        if abs(x[k]) > level:
             out.append(k / rate)
             k += rate // 2
         else:
@@ -115,14 +137,17 @@ def main():
         return f"{t:7.1f} {wall}"
 
     print(f"{path}: {len(left) / rate:.1f} s at {rate} Hz")
-    print(f"{'t':>7}{' wall' if start is not None else ''}  room1  room2")
+    print(f"{'t':>7}{' wall' if start is not None else ''}  {'room1':>11}  {'room2':>11}"
+          "   (level: 0 dB = the track's tone at full volume)")
     w = int(win * rate)
     prev = None
     for s in range(0, len(left) - w + 1, w):
         row = (label(left[s : s + w], rate), label(right[s : s + w], rate))
-        if show_all or row != prev:
-            print(f"{when(s / rate)}  {row[0]:>5}  {row[1]:>5}")
-        prev = row
+        # Only changes of what plays; the level is printed, not compared.
+        key = tuple(r.split()[0] for r in row)
+        if show_all or key != prev:
+            print(f"{when(s / rate)}  {row[0]:>11}  {row[1]:>11}")
+        prev = key
 
     cl, cr = clicks(left, rate), clicks(right, rate)
     print(f"clicks: room1 {len(cl)}, room2 {len(cr)}")

@@ -6,8 +6,16 @@ with the relay, with a rate change (44.1 → 48 kHz) and with a 400 ms sink buff
 both rooms within about ±1 ms. Hypothesis 3 (format change) is ruled out for that
 path. Gapless (`SetNextAVTransportURI`) hangs gmrender, also without the relay
 (`docs/claude/gapless-todo.md`), but BubbleUPnP's "Gapless Play" is off by default.
-Next: BubbleUPnP itself on two rooms the phone can see, and its options "Use Send of
-Events" and "Recognize external Stop".
+
+**Host run 2027-01-01** (`target/relaybug/20270101-152519`, the user's BU on the
+phone, `scripts/test-relaybug-host.sh`, four rounds of a1, a2, b1, b2): **not
+reproduced either.** In every round every track played in both rooms, the right
+tone, the clicks a few ms apart (medians within ±2.5 ms). The rounds: defaults; "Use
+Send of Events" on (BU then also subscribed to AVTransport, and kept polling
+`GetPositionInfo`); "Gapless Play" on (BU sent **no** `SetNextAVTransportURI`, so
+the gapless hang wasn't hit); "Recognize external Stop" on. So the difference must be
+in the setup where it failed (the computer "unke", a Bluetooth speaker, the versions
+installed there): to find out next.
 
 ## What the user saw (2026-12-30, another computer)
 
