@@ -5,6 +5,13 @@ relay's silent next track (`docs/claude/dms-gmrender-relay-bug.md`). It's probab
 not that bug: BubbleUPnP's "Gapless Play" is off by default, and the user didn't
 switch it on.
 
+**Who hits it** (updated 2027-01-01, after the host run with BubbleUPnP): not
+BubbleUPnP. Even with its "Gapless Play" on, it sent gmrender no
+`SetNextAVTransportURI` (`docs/dlna/dlna-controllers.md`, "Its renderer options").
+So it takes a control point that does send it (none of ours so far), or `dlna-relay`
+passing on a master's next item to a follower. The fix isn't urgent, but the hang
+is silent and looks like playing, so it stays a todo.
+
 ## What happens
 
 A control point that sends `SetNextAVTransportURI` during a track (gapless) leaves

@@ -24,6 +24,7 @@ one control point per room (`docs/dlna/dlna-tests.md` finding 3).
 | Session resource of an unknown MIME type | refused, silently | not tried | not tried |
 | Play/Pause before a track is set | not seen | sends them (errors 704, 701) | not seen |
 | Browsing dms | all items | showed only one item | not checked |
+| Gapless (`SetNextAVTransportURI`) | not sent, even with its "Gapless Play" on (2027-01-01) | not seen | not seen |
 
 ## BubbleUPnP
 
@@ -38,6 +39,31 @@ Android, the control point the PoC is built and tested with.
 | **May reach dms over IPv6** | tests 2026-11-27 | dms must answer with an address the Snapcast server listens on | dms prefers the interface's IPv4 address |
 | **Sends its volume on every Play** | finding 6 | Overwrote a volume set in Snapweb at each track | Solved with `pulsesink`: one volume per room (finding 12), Play sends nothing |
 | **Resume after a long pause failed** (it offered a restart, which worked) | host test 18, 2026-11-29 | Not BubbleUPnP's fault: `session-sender` closed the paused session after `--idle-exit` | Fixed: `--pause-exit`, default 30 min |
+
+### Its renderer options
+
+BubbleUPnP has options per renderer (the renderer's settings in the app; the names
+as the user's app shows them). Tested on 2027-01-01 with the relay and Snapcast
+sessions (`scripts/test-relaybug-host.sh`, `docs/claude/dms-gmrender-relay-bug.md`):
+four tracks in a row on the master, one option changed per round. In every round
+every track played in both rooms, in sync (medians within ±2.5 ms).
+
+| Option | Default | What we saw (2027-01-01) | Recommended with dlna-relay and sessions |
+|---|---|---|---|
+| Use Send of Events | Off | On: BubbleUPnP also subscribes to the renderer's AVTransport events and still polls `GetPositionInfo` (about once a second while playing) and `GetTransportInfo`. Worked both ways | Off (the default); On works too |
+| Recognize external Stop | Off | No visible difference; worked both ways. The relay sends the master nothing, so the master's stops are its own | Off (the default) |
+| Gapless Play | Off | On: still **no** `SetNextAVTransportURI`; the next track came after `STOPPED` as usual. gmrender would hang on gapless into a session (`docs/claude/gapless-todo.md`) | **Off** (the default), until gapless into a session is fixed |
+| Audio Format | Auto | not tested | Auto. LPCM or WAV would make BubbleUPnP convert the audio itself and hand the renderer its own URL, not dms's: no session (expected, not tested) |
+| Max. Samplerate (kHz) | Unlimited | not tested | Unlimited, for the same reason (a limit means converting) |
+| Mixdown multi channel to stereo | Off | not tested | Off (converting) |
+| 24 Bit to 16 Bit | Off | not tested | Off (converting). The session is 16 bit anyway (`S16LE`, `docs/dlna/dlna-design.md`) |
+| Volume Limit | 100 | not tested | 100; the room's volume is the Snapcast client's (finding 12) |
+| Supports Shoutcast | On | not tested | On; not about dms's files |
+| Mime-Type Check | On | not tested | On (the default); the session is negotiated on the ordinary URL and MIME type (`docs/dlna/dlna-snapcast-protocol.md`) |
+| Use Proxy for Qobuz Tracks | Off | not tested | Off; not about dms's files |
+
+In short: **BubbleUPnP's defaults are right for the relay with sessions.** What to
+avoid is anything that makes BubbleUPnP convert or proxy the audio, and gapless.
 
 ## tutonaut
 

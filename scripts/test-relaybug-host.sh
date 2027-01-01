@@ -17,8 +17,10 @@
 #
 # Writes into target/relaybug/<date-time>/: rec.wav, rec.start (its start, epoch
 # seconds), dms.log, room1.log, room2.log, relay.log, status.jsonl (Server.GetStatus
-# every 2 s), daemon.log (if this script started the daemon) and events.txt (the
-# notes you type while it runs: press Enter, type what you just did in BubbleUPnP).
+# every 2 s), daemon.log (if this script started the daemon), events.txt (the
+# notes you type while it runs: press Enter, type what you just did in BubbleUPnP),
+# info.txt (the machine: CPUs, load, what is installed) and top.txt (the busiest
+# processes every 5 s: a slow machine's CPU at the track changes).
 #
 # The rooms, "relaybug 1" and "relaybug 2", have their own UUIDs and ports (49511,
 # 49512), the dms "dms relaybug" its own port (1339): your usual rooms and dms can
@@ -50,6 +52,12 @@ for port in 1339 49511 49512; do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then die "port $port is in use"; fi
 done
 mkdir -p "$OUT"
+{
+    echo "$(date -Is) $(uname -a)"
+    echo "CPUs: $(nproc)  load: $(cut -d' ' -f1-3 /proc/loadavg)"
+    grep -m1 'model name' /proc/cpuinfo || true
+    echo; scripts/check-installed.sh 2>&1 || true
+} > "$OUT/info.txt"
 
 pids=() modules=()
 cleanup() {
@@ -114,6 +122,15 @@ room 2 right
 sleep 2
 
 dlna-relay run "relaybug 1" --follower "relaybug 2" -v > "$OUT/relay.log" 2>&1 &
+pids+=($!)
+
+# The 15 busiest processes every 5 s (the session helpers come and go with the tracks).
+# (A read loop, not awk: mawk buffers its input.)
+top -b -d 5 -w 200 | while IFS= read -r line; do
+    case $line in "top -"*) n=0 ;; esac
+    n=$((n + 1))
+    if [ "$n" -le 22 ]; then printf '%s\n' "$line"; fi
+done > "$OUT/top.txt" &
 pids+=($!)
 
 # Server.GetStatus every 2 s (port 1705; nothing until a session runs).

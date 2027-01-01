@@ -107,8 +107,15 @@ end. Then the same again with one BU option of "relaybug 1" changed at a time:
 4. "Gapless Play" on (expected to hang: `docs/claude/gapless-todo.md`).
 
 **Output:** `target/relaybug/<date-time>/`: `rec.wav` and `rec.start`, `room1.log`,
-`room2.log`, `dms.log`, `relay.log`, `status.jsonl`, `events.txt` and, if the script
-started the daemon, `daemon.log`.
+`room2.log`, `dms.log`, `relay.log`, `status.jsonl`, `events.txt`, `info.txt` (CPUs,
+load, `scripts/check-installed.sh`), `top.txt` (the busiest processes every 5 s)
+and, if the script started the daemon, `daemon.log`.
+
+**On another machine** (e.g. unke, 2 cores): the repository there with
+`make install` and `make dlna-build`, and the test tracks copied over (`target/` is
+not in git): `rsync -a target/relaybug/music <machine>:<repo>/target/relaybug/`.
+Afterwards copy the run's folder back into this checkout's `target/relaybug/` (the
+whole folder; `rec.wav` is about 11 MB a minute) for the analysis.
 
 **Analysis** (the devcontainer):
 
