@@ -74,11 +74,12 @@ extreme case of that open item.
 
 **Solved? Not yet.** What's open, in order:
 
-1. **Fix the silent room in snapcast-rs** (`aanno/fixes`, upstreamable): register
-   the routing sender under the state lock and start `session_loop` from the routing
-   the client was given, so any later change is a stream switch with a codec header.
-   A test that changes the group's stream before the loop runs. Then the pointer bump
-   and a rerun on unke (the saved state makes it likely).
+1. ~~Fix the silent room in snapcast-rs~~: done 2027-01-01, `aanno/fixes` `fb5506a`
+   (`fix(server): a client whose group changes stream at connect stays silent`; a
+   test that fails without it). **Still to do: rerun on unke** after `make install`
+   there (`scripts/check-installed.sh` must say up to date), with the saved state
+   left as it is, `SLAVE2=none` or the defaults, `LISTEN=1`: both rooms must play
+   every track. Then an upstream PR candidate for metaneutrons/snapcast-rs.
 2. ~~Confirm the combined sink on unke~~: done, room 1 clean without it. Still to do:
    once with the config back, to see `snapsrc`'s warning.
    The Bluetooth speaker test (2026-12-30 had one) stays worth a run after the fix.
