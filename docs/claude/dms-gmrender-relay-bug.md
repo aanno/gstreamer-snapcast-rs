@@ -1,6 +1,59 @@
-# dms, gmrender and dlna-relay: the next track is silent or noise (plan, 2026-12-30)
+# dms, gmrender and dlna-relay: the next track is silent or noise (2026-12-30 – 2027-01-01)
 
-Status (2027-01-01): **not reproduced yet.** In the devcontainer, with
+## Summary (2027-01-01)
+
+Status: **the silent next track is not reproduced; the "noise" probably is.** The
+cause found so far isn't the relay, the track change or Snapcast's timeline but the
+audio sink's clock slaving on a PipeWire graph with a coarse, changing clock.
+
+1. **The next track works** in every setup tried: the devcontainer
+   (`scripts/upnp-ctl.sh`), this host and unke (BubbleUPnP on the phone, four rounds
+   of its renderer options each). Every track played in both rooms, the right one.
+   The silence of 2026-12-30 is still unexplained; the one way found to get it is
+   gapless, below.
+2. **Gapless into a session hangs gmrender** (silent, reports `PLAYING`), with or
+   without the relay: `docs/claude/gapless-todo.md`. BubbleUPnP doesn't trigger it:
+   even with its "Gapless Play" on it sent no `SetNextAVTransportURI`.
+3. **BubbleUPnP's defaults are right** for the relay with sessions; its options
+   "Use Send of Events" and "Recognize external Stop" change nothing that matters
+   (`docs/dlna/dlna-controllers.md`, "Its renderer options").
+4. **On unke the pitch bends**, in both rooms: the tone sags by up to 6 % for a
+   second or two, or wanders ±1.5 % as a sawtooth, and the rooms drift up to ±25 ms
+   apart. That sounds like the reported noise. Not on this host (660 ± 2 Hz, the
+   rooms within ±2.5 ms).
+5. **It's `pulsesink`'s `resample` slaving** (set by `snapsrc`, `adjust-sink`): with
+   `slave-method=none` the same room on unke played clean (the user: "much better").
+   `snapsrc`'s own timeline had no jumps.
+6. **Not the load, not real-time priority, not only the rate:** the same bends with
+   owntone stopped (load 0.1); PipeWire's data loops already run `SCHED_RR`; the
+   48 kHz track bends too.
+7. **Likely the graph's clock on unke:** `pw-top` shows the null sink `relaybug` in a
+   `combined_sink` with the snd-aloop card and HDMI, the graph driven by
+   `alsa_output.platform-snd_aloop`, its quantum changing (2048, then 256) and the
+   drivers' error counts growing (3 → 6). The rooms' stream clock then comes from the
+   aloop card's coarse timer and jumps when the quantum changes; `resample` slaving
+   chases it. Also two `relaybug` nodes (one left from an earlier run).
+8. **`none` isn't the fix by itself:** without slaving, room 2 stayed a constant
+   16.4 ms behind room 1 (the start isn't aligned), and on a real card it would drift
+   with the card's clock error.
+
+**Next:**
+
+- On unke, without the `combined_sink` (or with the null sink outside it), the same
+  A/B run: if `resample` is clean then, it's the graph's clock. Compare `pw-top` of
+  this host (`SLAVE2=none` run here too).
+- In `snapsrc`: a slaving that stays on the Snapcast timeline without chasing a
+  jumpy sink clock. Candidates: `skew` with a larger `drift-tolerance`, or
+  `resample` with a smoothed clock, or leaving the sink at `none` and correcting the
+  drift in `snapsrc`'s own alignment (it already inserts and drops single frames) from
+  the sink's reported delay. To decide with measurements (the aloop tests of
+  `make test-aloop` for the timing; `docs/architecture.md`, "Audio sink slaving").
+- The real Bluetooth speaker of 2026-12-30: its own clock and large latency, the same
+  test with one room on it.
+
+## Runs
+
+**Devcontainer 2027-01-01:** **not reproduced.** With
 `scripts/upnp-ctl.sh` as the control point and no gapless, the next track works:
 with the relay, with a rate change (44.1 → 48 kHz) and with a 400 ms sink buffer,
 both rooms within about ±1 ms. Hypothesis 3 (format change) is ruled out for that
@@ -56,6 +109,17 @@ coarse or jumpy.
   30 s). If room 2 is clean, the fix is in the slaving: another method, or tuning
   `resample` for PipeWire (or the `alignment-threshold`, `drift-tolerance`). Then
   compare `pw-top` on unke with this host's.
+
+**A/B run on unke, 2027-01-01** (`target/relaybug/20270101-174701`,
+`SLAVE2=none LISTEN=1`, round 1; room 1 left the recording at 17:48:10, when the user
+moved it to the loopback card to hear room 2 alone): **room 2 (`none`) clean** in all
+four tracks, every 50 ms window of a1, a2 and b2 at the track's frequency; the user:
+"room 2 is _much_ better!". Room 1 (`resample`) was clean in a1 this time, its only
+full track in the recording. Room 2 stayed a constant +16.4 ms behind room 1
+through a1 (no drift in 18 s). `pwtop.txt`: the graph driven by
+`alsa_output.platform-snd_aloop.0.analog-stereo` (quantum 2048, later 256; ERR 3,
+later 6; HDMI the same), `relaybug` inside a `combined_sink`, the stream
+`relaybug 1` at quantum 4320.
 
 ## What the user saw (2026-12-30, another computer)
 
