@@ -197,7 +197,8 @@ What works, with the tests that cover it (details in the archives and in
   - the session URIs per transport published by `snapsink` or the daemon, so that dms
     needs no `-snapcastStream`;
   - an ffmpeg `SessionFeeder` in dms (maybe);
-  - gapless `SetNextAVTransportURI` into a session;
+  - gapless `SetNextAVTransportURI` into a session: hangs gmrender (silent, reports
+    `PLAYING`; reproduced 2027-01-01, fix direction in `docs/claude/gapless-todo.md`);
   - a room moved in Snapweb onto a paused (unheard) stream needs Play in Snapweb;
   - the user's "tutonaut" control point (outside git, `dlna/tutonaut-upnp-control`)
     showed only one dms item; cause unknown.

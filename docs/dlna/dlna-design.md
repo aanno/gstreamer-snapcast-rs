@@ -419,8 +419,9 @@ more code than dms: `dlna/gmrender-resurrect/README-snapcast.md`.
 
 Known limits:
 
-- Gapless `SetNextAVTransportURI` into a session isn't handled (playbin's
-  `about-to-finish` path). The next track starts after `stopped` instead.
+- Gapless `SetNextAVTransportURI` into a session **hangs gmrender**: silent on the
+  next track while it reports `PLAYING` (2027-01-01, `docs/claude/gapless-todo.md`).
+  Without gapless (BubbleUPnP's default), the next track starts after `stopped`.
 - Pause and seek take effect after up to the Snapcast buffer ("Latency of control").
 - The level sounds a little different in a session than with gmrender's own volume.
   gmrender maps 0..100 to −60…0 dB; `snapsrc` uses the C++ snapclient's curve

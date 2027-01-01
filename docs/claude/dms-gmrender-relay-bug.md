@@ -1,6 +1,13 @@
 # dms, gmrender and dlna-relay: the next track is silent or noise (plan, 2026-12-30)
 
-Status: **planned, not investigated yet.** To reproduce and fix in a later session.
+Status (2027-01-01): **not reproduced yet.** In the devcontainer, with
+`scripts/upnp-ctl.sh` as the control point and no gapless, the next track works:
+with the relay, with a rate change (44.1 → 48 kHz) and with a 400 ms sink buffer,
+both rooms within about ±1 ms. Hypothesis 3 (format change) is ruled out for that
+path. Gapless (`SetNextAVTransportURI`) hangs gmrender, also without the relay
+(`docs/claude/gapless-todo.md`), but BubbleUPnP's "Gapless Play" is off by default.
+Next: BubbleUPnP itself on two rooms the phone can see, and its options "Use Send of
+Events" and "Recognize external Stop".
 
 ## What the user saw (2026-12-30, another computer)
 

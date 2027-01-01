@@ -7,6 +7,7 @@
 #   HOST:PORT  the renderer's address, e.g. 192.168.1.2:49500. gmrender logs it at
 #              startup ("Registered IPv4 192.168.1.2:49500").
 #   ACTION     uri URL    SetAVTransportURI (URL: an item's http:// URL, e.g. from dms)
+#              next URL   SetNextAVTransportURI: the item after this one (gapless)
 #              play       Play
 #              pause      Pause
 #              stop       Stop
@@ -19,7 +20,7 @@
 #   scripts/upnp-ctl.sh "$ROOM1" pause && scripts/upnp-ctl.sh "$ROOM1" state
 set -euo pipefail
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [ $# -ge 2 ] || usage
 addr=$1 action=$2 arg=${3:-}
 timeout=${TIMEOUT:-5}
@@ -30,6 +31,9 @@ case $action in
   uri)   [ -n "$arg" ] || usage
          name=SetAVTransportURI
          args="<CurrentURI>$(printf '%s' "$arg" | xml_escape)</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>" ;;
+  next)  [ -n "$arg" ] || usage
+         name=SetNextAVTransportURI
+         args="<NextURI>$(printf '%s' "$arg" | xml_escape)</NextURI><NextURIMetaData></NextURIMetaData>" ;;
   play)  name=Play;  args="<Speed>1</Speed>" ;;
   pause) name=Pause; args="" ;;
   stop)  name=Stop;  args="" ;;
