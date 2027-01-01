@@ -2,8 +2,8 @@
 
 ## Summary (2027-01-01)
 
-Status: **the silent next track is not reproduced; the "noise" probably is, with a likely cause (a combined sink on unke), not yet confirmed.** The
-cause found so far isn't the relay, the track change or Snapcast's timeline but the
+Status (2027-01-01, evening): **both reproduced on unke. The silent room: a race in snapcast-rs's server when a client's group changes stream right at connect (below, run 20270101-182226). The bends: a combined sink on unke, confirmed.** The
+bends' cause isn't the relay, the track change or Snapcast's timeline but the
 audio sink's clock slaving on a PipeWire graph with a coarse, changing clock.
 
 1. **The next track works** in every setup tried: the devcontainer
@@ -74,14 +74,14 @@ extreme case of that open item.
 
 **Solved? Not yet.** What's open, in order:
 
-1. **Confirm the cause on unke:** the A/B run (`SLAVE2=none`) with the combined sink
-   gone (after restarting PipeWire; `make doctor` shows it). If room 1 (`resample`) is
-   clean then, the combined sink was the cause of the bends. Then once with the config
-   back: they should return, and `snapsrc` should warn.
-2. **The silence of 2026-12-30 is still unexplained.** That run had a Bluetooth
-   speaker, and the combined sink would have linked it in as well (with
-   `combine.latency-compensate`). So the next test: the rooms on unke, one on the
-   Bluetooth speaker, without the combined sink.
+1. **Fix the silent room in snapcast-rs** (`aanno/fixes`, upstreamable): register
+   the routing sender under the state lock and start `session_loop` from the routing
+   the client was given, so any later change is a stream switch with a codec header.
+   A test that changes the group's stream before the loop runs. Then the pointer bump
+   and a rerun on unke (the saved state makes it likely).
+2. ~~Confirm the combined sink on unke~~: done, room 1 clean without it. Still to do:
+   once with the config back, to see `snapsrc`'s warning.
+   The Bluetooth speaker test (2026-12-30 had one) stays worth a run after the fix.
 3. **Make `resample` robust on PipeWire** (the real fix against such setups): a
    measured experiment, as the open item "snapsrc wander" already planned: the sink
    clock's `window-size`/`timeout`, or the sink at `none` with `snapsrc`'s aligner
@@ -161,6 +161,27 @@ through a1 (no drift in 18 s). `pwtop.txt`: the graph driven by
 `alsa_output.platform-snd_aloop.0.analog-stereo` (quantum 2048, later 256; ERR 3,
 later 6; HDMI the same), `relaybug` inside a `combined_sink`, the stream
 `relaybug 1` at quantum 4320.
+
+**unke without the combined sink, 2027-01-01** (`target/relaybug/20270101-182226`,
+`SLAVE2=none`, round 1, PipeWire restarted without `combined-sink.conf`): `pw-top`
+shows no `combined_sink` and no errors; `relaybug` drives itself (quantum 256).
+**Room 1 (`resample`) clean:** every 50 ms window of all four tracks within the
+tracker's ±2 Hz of the tone (before: sags of up to −6 %), its resyncs all "off by 0".
+So the combined sink caused the bends. **Room 2 was silent all run**, while its
+gmrender said `PLAYING`: the silent room, reproduced. Cause, from `daemon.log`: the
+server loaded the saved state (`--state-dir`), in which room 2's group still had the
+old session stream `dms-b824e8a08333`; room 2 connected on it ("No codec header
+registered for stream"), and 0.4 ms later the engine's join moved its group to
+`dms-bfb24a2a7469` (`GroupStreamChanged`). Room 1 got "Stream switch" and the codec
+header; room 2 didn't, and stayed without a codec (no audio, typefind "not enough
+data" after 20 s, and so on for each track). A race in snapcast-rs's
+`snapcast-server/src/session.rs` `handle_client`: (a) `session_loop` starts with
+`routing_rx.borrow()`, so a change between the initial codec header and the loop is
+taken as the current routing and never switches (no codec header for the new stream);
+(b) the routing sender is registered only after the state lock is released, so a
+change in that gap isn't delivered at all. It doesn't need the saved state: any client
+whose group is on another stream when the session joins can hit it, as every
+session's `snapsrc` does on each track.
 
 ## What the user saw (2026-12-30, another computer)
 
