@@ -3,6 +3,7 @@ use gst::prelude::*;
 
 mod align;
 mod imp;
+mod sinkclock;
 mod uri;
 
 glib::wrapper! {

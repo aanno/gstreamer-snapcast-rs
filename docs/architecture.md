@@ -289,6 +289,18 @@ receiver must not do. So the adjustment is on by default.
 - snapsrc can't tell an explicit `slave-method=skew` from the default. If you set `skew`
   on purpose, also set `adjust-sink=false`. Other values (`none`, `resample`, `custom`)
   are left alone.
+- **Watching it** (2027-01-01): `resample` plays at the rate of the sink clock's
+  calibration (`rate_num/rate_denom`). snapsrc reads it once a second
+  (`snapsrc/sinkclock.rs`; DEBUG: "… clock rate +2 ppm") and warns when it is more
+  than 0.5 % off, once a minute, the first time also on the bus (`CoreError::Clock`):
+  no card drifts that much, so the clock the sink gets is jumpy. Seen on a host whose
+  PipeWire graph ran on another card's clock through a combined sink (the pitch sagged
+  by up to 6 %, the rooms drifted ±25 ms; `docs/claude/dms-gmrender-relay-bug.md`). On
+  the aloop card the rate settles within ±30 ppm.
+- **Measured only with `alsasink`:** `pulsesink` on PipeWire gets a position that
+  moves in quantum-sized steps, and a quantum change or another driver moves it more.
+  How `resample` copes there, and whether a smoothed clock (below) or the sink at
+  `none` with snapsrc's aligner correcting would be better, is open.
 - `resample` costs a little CPU, and its rate estimate is sometimes restless: single runs
   showed tick-to-tick jitter of ±0.7 ms (memory.md, "Open items"). Smoother slaving via
   the sink clock's `window-size`/`timeout` would be possible, at the cost of slower

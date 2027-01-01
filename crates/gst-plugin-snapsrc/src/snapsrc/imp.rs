@@ -339,6 +339,8 @@ struct Active {
     /// `adjust-sink`: an audio sink was found (adjusted or left alone), and the tries.
     sink_adjusted: bool,
     sink_tries: u32,
+    /// The sink's slaving rate, read once a second (see `super::sinkclock`).
+    sink_clock: super::sinkclock::SinkClockWatch,
 }
 
 /// Convention 9: the room's volume, kept in sync between the server (this client's
@@ -1268,6 +1270,51 @@ impl SnapSrc {
         true
     }
 
+    /// Reads the rate the audio sink's slaving applies (its clock's calibration),
+    /// once a second, and warns when it is beyond any card's drift: the clock the
+    /// sink gets is jumpy, and the pitch bends (see `super::sinkclock`). Runs on the
+    /// streaming thread; the clock calls don't block.
+    fn watch_sink_clock(&self, active: &mut Active) {
+        use super::sinkclock::{LIMIT_PPM, rate_ppm};
+        let now = std::time::Instant::now();
+        if !active.sink_adjusted || !active.sink_clock.due(now) {
+            return;
+        }
+        let Some(sink) = self.downstream_audio_sink() else {
+            return;
+        };
+        let Some(clock) = sink.provide_clock() else {
+            return;
+        };
+        let (_, _, num, denom) = clock.calibration();
+        let Some(ppm) = rate_ppm(num, denom) else {
+            return;
+        };
+        gst::debug!(
+            CAT,
+            imp = self,
+            "{}'s clock rate {ppm:+.0} ppm",
+            sink.name()
+        );
+        let Some(swing) = active.sink_clock.observe(now, ppm) else {
+            return;
+        };
+        let text = format!(
+            "The audio sink {} corrects its clock by {:+.2} … {:+.2} % (a sound card \
+             drifts less than {:.1} %): the clock it gets is jumpy, so the pitch bends \
+             and rooms drift apart. On PipeWire check the graph's driver and quantum \
+             (pw-top), e.g. a combined sink that links this sink to another card",
+            sink.name(),
+            swing.min_ppm / 1e4,
+            swing.max_ppm / 1e4,
+            LIMIT_PPM / 1e4,
+        );
+        gst::warning!(CAT, imp = self, "{text}");
+        if active.sink_clock.warnings == 1 {
+            gst::element_imp_warning!(self, gst::CoreError::Clock, ["{}", text]);
+        }
+    }
+
     /// `adjust-sink` from the streaming thread, after each of the first buffers, until
     /// a sink is found: inside playbin the source is linked only once data flows, so
     /// `start()` found none, and every gmrender room ran its sink at `skew`, up to
@@ -1769,6 +1816,7 @@ impl BaseSrcImpl for SnapSrc {
             room_volume_found: false,
             sink_adjusted,
             sink_tries: 0,
+            sink_clock: super::sinkclock::SinkClockWatch::new(std::time::Instant::now()),
         });
         Ok(())
     }
@@ -1902,6 +1950,7 @@ impl PushSrcImpl for SnapSrc {
         let buffer = self.next_buffer(active)?;
         self.follow_group_position(active, &buffer);
         self.adjust_sink_late(active);
+        self.watch_sink_clock(active);
         self.find_room_volume(active);
         Ok(CreateSuccess::NewBuffer(buffer))
     }

@@ -100,7 +100,11 @@ sets its part of `uri`, and `uri` sets all four.
 The output is timestamped from Snapcast server time, never from network arrival. The
 pipeline latency is compensated, and the audio sink follows the pipeline clock with
 `slave-method=resample` (set for you, `adjust-sink`), so a drifting sound card stays
-on the Snapcast timeline. Between streams `snapsrc` outputs silence (GAP buffers) on a
+on the Snapcast timeline. If the sink's slaving corrects by more than 0.5 % (no
+sound card drifts that much: the clock the sink gets is jumpy, e.g. a PipeWire graph
+driven by another card through a combined sink), `snapsrc` warns once a minute in its
+log (and once on the bus), since the pitch then bends; `GST_DEBUG=snapsrc:5` logs the
+rate every second. Between streams `snapsrc` outputs silence (GAP buffers) on a
 continuous timeline; it reconnects after a server restart. Measured: within about
 1 ms of the server timeline ([docs/evaluation.md](../../docs/evaluation.md)).
 
