@@ -2,7 +2,7 @@
 
 ## Summary (2027-01-01)
 
-Status: **the silent next track is not reproduced; the "noise" probably is.** The
+Status: **the silent next track is not reproduced; the "noise" probably is, with a likely cause (a combined sink on unke), not yet confirmed.** The
 cause found so far isn't the relay, the track change or Snapcast's timeline but the
 audio sink's clock slaving on a PipeWire graph with a coarse, changing clock.
 
@@ -45,19 +45,52 @@ audio sink's clock slaving on a PipeWire graph with a coarse, changing clock.
    16.4 ms behind room 1 (the start isn't aligned), and on a real card it would drift
    with the card's clock error.
 
-**Next:**
+**Why `resample` at all** (the project's history, checked 2027-01-01): L12
+(2026-11-19). A real card drifts from the system clock (a few to hundreds of ppm);
+with the default `skew` the output followed the card, up to 40 ms off before the sink
+jumped; `resample` kept it within about 1 ms (measured on a −300 ppm card). `none`
+passes the card's drift straight through, so it's no option for real cards (on unke
+it was clean because the null sink has no crystal of its own). But `resample` was
+measured only with `alsasink`, whose position is fine-grained; `pulsesink` on PipeWire
+moves in quantum steps. And its rate estimate was already known to be "sometimes
+restless" (the open item "snapsrc wander", ±1.5…3 ms in one run of four), with a
+remedy noted then: smoothing the sink clock's regression (`window-size`/`timeout`),
+or the card clock as pipeline clock with `snapsrc`'s aligner correcting. Unke is the
+extreme case of that open item.
 
-- On unke, without the `combined_sink` (or with the null sink outside it), the same
-  A/B run: if `resample` is clean then, it's the graph's clock. Compare `pw-top` of
-  this host (`SLAVE2=none` run here too).
-- In `snapsrc`: a slaving that stays on the Snapcast timeline without chasing a
-  jumpy sink clock. Candidates: `skew` with a larger `drift-tolerance`, or
-  `resample` with a smoothed clock, or leaving the sink at `none` and correcting the
-  drift in `snapsrc`'s own alignment (it already inserts and drops single frames) from
-  the sink's reported delay. To decide with measurements (the aloop tests of
-  `make test-aloop` for the timing; `docs/architecture.md`, "Audio sink slaving").
-- The real Bluetooth speaker of 2026-12-30: its own clock and large latency, the same
-  test with one room on it.
+**Built 2027-01-01** (items 2–4 of the plan):
+
+- `snapsrc` reads the sink's slaving rate once a second (its clock's calibration,
+  `snapsrc/sinkclock.rs`) and warns when it is more than 0.5 % off: once a minute in
+  its log, the first time also on the bus. On the devcontainer's aloop card the rate
+  settles within ±30 ppm (no warning); on unke it would have warned.
+- `make doctor`, section "PipeWire graph": a combine-stream that matches every
+  `Audio/Sink`, a `module-combine-sink`, and nodes with errors (`pw-top`).
+- `scripts/test-relaybug-host.sh LOCKQ=1`: both rooms ask PipeWire not to change the
+  quantum while they play (`pulsesink stream-properties`, `node.lock-quantum`). An
+  experiment: whether pipewire-pulse takes it from there is unverified
+  (`pw-dump | grep lock-quantum` while it plays).
+- A gotcha row in `docs/testing-host.md`.
+
+**Solved? Not yet.** What's open, in order:
+
+1. **Confirm the cause on unke:** the A/B run (`SLAVE2=none`) with the combined sink
+   gone (after restarting PipeWire; `make doctor` shows it). If room 1 (`resample`) is
+   clean then, the combined sink was the cause of the bends. Then once with the config
+   back: they should return, and `snapsrc` should warn.
+2. **The silence of 2026-12-30 is still unexplained.** That run had a Bluetooth
+   speaker, and the combined sink would have linked it in as well (with
+   `combine.latency-compensate`). So the next test: the rooms on unke, one on the
+   Bluetooth speaker, without the combined sink.
+3. **Make `resample` robust on PipeWire** (the real fix against such setups): a
+   measured experiment, as the open item "snapsrc wander" already planned: the sink
+   clock's `window-size`/`timeout`, or the sink at `none` with `snapsrc`'s aligner
+   correcting the drift from the sink's delay. Measure with `make test-aloop` and on
+   unke with the combined sink back as the reproducer (the user kept the file).
+4. **`LOCKQ=1`:** try it on unke with the combined sink back; if it helps and
+   pipewire-pulse honours it, consider setting it from `snapsrc` or in the rooms'
+   recommended sinks.
+5. Gapless into a session: `docs/claude/gapless-todo.md` (not urgent).
 
 ## Runs
 

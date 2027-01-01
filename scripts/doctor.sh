@@ -108,4 +108,39 @@ else
 fi
 if command -v aplay >/dev/null; then ok "alsa-utils (aplay/arecord/amixer)"; else warn "alsa-utils not installed"; fi
 if command -v pw-cli >/dev/null || command -v pactl >/dev/null; then ok "PipeWire/Pulse tools present"; else warn "no pw-cli/pactl (normal inside the devcontainer)"; fi
+
+# The PipeWire graph's timing: what made snapsrc's sink slaving bend the pitch on a host
+# (2027-01-01, docs/claude/dms-gmrender-relay-bug.md): a combined sink matching every
+# sink, which links each new sink (a room's, a Bluetooth speaker's) into one graph
+# driven by another card, and drivers with errors.
+section "PipeWire graph (timing of the rooms' sinks)"
+if command -v pw-dump >/dev/null && command -v python3 >/dev/null && pw-dump >/dev/null 2>&1; then
+    pw-dump 2>/dev/null | python3 -I -c '
+import json, re, sys
+combined = []
+for o in json.load(sys.stdin):
+    info = o.get("info") or {}
+    if o.get("type", "").endswith("Module") and info.get("name") == "libpipewire-module-combine-stream":
+        args = "\n".join(l for l in str(info.get("args") or "").splitlines() if not l.strip().startswith("#"))
+        name = re.search(r"node\.name\s*=\s*\"?([^\"\s]+)", args)
+        every = re.search(r"media\.class\s*=\s*\"?Audio/Sink", args) and "node.name" not in args.split("stream.rules", 1)[-1]
+        combined.append(((name.group(1) if name else "?"), bool(every)))
+for name, every in combined:
+    if every:
+        print("warn combine-stream \x27%s\x27 matches every Audio/Sink: each new sink (a room, a Bluetooth speaker) joins its graph and clock, and snapsrc'"'"'s resample slaving may bend the pitch; match the wanted sinks by node.name" % name)
+    else:
+        print("ok combine-stream \x27%s\x27 (matches chosen sinks)" % name)
+if not combined:
+    print("ok no combine-stream module")
+' | while read -r level text; do "$level" "$text"; done
+    if command -v pactl >/dev/null && pactl list short modules 2>/dev/null | grep -q module-combine-sink; then
+        warn "module-combine-sink loaded (pactl): without slaves= it combines every sink, as above"
+    fi
+    if command -v pw-top >/dev/null; then
+        errs=$(pw-top -b -n 2 2>/dev/null | awk '$1 == "R" && $9 ~ /^[0-9]+$/ && $9 > 0 { print $NF " (" $9 ")" }' | sort -u | paste -sd, -)
+        if [ -n "$errs" ]; then warn "PipeWire nodes with errors (xruns, pw-top ERR): $errs"; else ok "no PipeWire node with errors (pw-top)"; fi
+    fi
+else
+    ok "no PipeWire running (or no pw-dump): nothing to check"
+fi
 echo

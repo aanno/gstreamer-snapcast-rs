@@ -11,8 +11,11 @@
 #   SLAVE1=M, SLAVE2=M  pulsesink's slave-method in room 1 or 2: none or resample
 #              (default: skew, which snapsrc turns into resample; it leaves the
 #              others alone). SLAVE2=none against room 1's resample: an A/B test.
+#   LOCKQ=1    both rooms ask PipeWire not to change the graph's quantum while
+#              they play (pulsesink stream-properties node.lock-quantum; an
+#              experiment: check with pw-dump that the node has it)
 #   (Stop with Ctrl-C.)
-# Both also work as environment variables (LISTEN=1 scripts/test-relaybug-host.sh).
+# All also work as environment variables (LISTEN=1 scripts/test-relaybug-host.sh).
 #
 # Needs: make install (daemon, session tool, plugins, dlna-relay) and make dlna-build
 # (target/dlna/dms, target/dlna/gmediarender); for every UPnP request in the room
@@ -43,9 +46,9 @@ SINK=relaybug
 die() { echo "test-relaybug-host: $*" >&2; exit 1; }
 for arg in "$@"; do
     case $arg in
-        LISTEN=* | IFACE=* | SLAVE1=* | SLAVE2=*) export "${arg?}" ;;
-        -h | --help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) die "unknown argument '$arg' (LISTEN=1, IFACE=X, SLAVE1=M, SLAVE2=M; --help)" ;;
+        LISTEN=* | IFACE=* | SLAVE1=* | SLAVE2=* | LOCKQ=*) export "${arg?}" ;;
+        -h | --help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown argument '$arg' (LISTEN=1, IFACE=X, SLAVE1=M, SLAVE2=M, LOCKQ=1; --help)" ;;
     esac
 done
 for v in "${SLAVE1:-}" "${SLAVE2:-}"; do
@@ -62,7 +65,7 @@ done
 mkdir -p "$OUT"
 {
     echo "$(date -Is) $(uname -a)"
-    echo "SLAVE1=${SLAVE1:-} SLAVE2=${SLAVE2:-} LISTEN=${LISTEN:-}"
+    echo "SLAVE1=${SLAVE1:-} SLAVE2=${SLAVE2:-} LOCKQ=${LOCKQ:-} LISTEN=${LISTEN:-}"
     echo "CPUs: $(nproc)  load: $(cut -d' ' -f1-3 /proc/loadavg)"
     grep -m1 'model name' /proc/cpuinfo || true
     echo; scripts/check-installed.sh 2>&1 || true
@@ -118,6 +121,7 @@ pids+=($!)
 room() {
     local n=$1 m slave_var="SLAVE$1" slave=""
     if [ -n "${!slave_var:-}" ]; then slave="slave-method=${!slave_var}"; fi
+    if [ "${LOCKQ:-0}" = 1 ]; then slave="$slave stream-properties=\"props,node.lock-quantum=(string)true\""; fi
     if [ "$2" = left ]; then m='<<(float)0.5,(float)0.5>,<(float)0.0,(float)0.0>>'
     else m='<<(float)0.0,(float)0.0>,<(float)0.5,(float)0.5>>'; fi
     GST_DEBUG_NO_COLOR=1 GST_DEBUG='snapsrc:5,snapcast*:4,2' "$GMR" -f "relaybug $n" \
