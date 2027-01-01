@@ -33,6 +33,14 @@ audio sink's clock slaving on a PipeWire graph with a coarse, changing clock.
    drivers' error counts growing (3 → 6). The rooms' stream clock then comes from the
    aloop card's coarse timer and jumps when the quantum changes; `resample` slaving
    chases it. Also two `relaybug` nodes (one left from an earlier run).
+   **Where the `combined_sink` came from:** the user's
+   `~/.config/pipewire/pipewire.conf.d/combined-sink.conf`, a
+   `libpipewire-module-combine-stream` (`combine.mode = sink`,
+   `combine.latency-compensate = true`) whose `stream.rules` match
+   `media.class = "Audio/Sink"`: every sink, so also each new one such as
+   `relaybug` (or a Bluetooth speaker's), which links them all into one graph with
+   one driver. Removed on unke 2027-01-01 (moving the file, then restarting
+   PipeWire); to keep such a sink, match the wanted sinks by `node.name` instead.
 8. **`none` isn't the fix by itself:** without slaving, room 2 stayed a constant
    16.4 ms behind room 1 (the start isn't aligned), and on a real card it would drift
    with the card's clock error.
