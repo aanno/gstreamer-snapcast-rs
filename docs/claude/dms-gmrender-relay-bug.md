@@ -63,42 +63,89 @@ Events" and "Recognize external Stop".
    session is already running then, so a late joiner should be in sync at once; a
    timeout (dms 10 s, gmrender 15 s) would play the plain file instead.
 
-## What to collect on the host (next run)
+## Test setup on the host (2027-01-01)
 
-`target/dlna-logs/`, or wherever the run logs: `daemon.log` (next to the socket,
-with `GST_SNAPCAST_DAEMON_LOG=debug`), dms, both gmrenders with
-`GST_DEBUG=snapsrc:5,snapcast*:4`, and the relay with `-v`. Also `Server.GetStatus`
-(port 1705) once before and once just after the track change: which clients there
-are, their instances, groups and streams, and the sessions' status.
+BubbleUPnP (BU) on a phone is the control point the bug was seen with; the
+devcontainer's renderers can't be seen from the phone (below). So the rooms run on
+the host, and the devcontainer analyses what they wrote into `target/` (shared).
 
-## Reproduce in the devcontainer
+**Start** (the user, on the host): `scripts/test-relaybug-host.sh` (`LISTEN=1` to hear
+both rooms mixed, `IFACE=…` to pick the interface). It starts:
 
-- **Setup:** the daemon, dms (`-snapcastStream`), two gmrenders
-  (`--snapcast-sessions`), and `dlna-relay` with room 1 as the master, as in
-  `scripts/test-term*.sh`. Don't run `dlna-build` during a host test
-  (`docs/testing-host.md`).
-- **Control point:** `scripts/upnp-ctl.sh` in place of BU: `uri` and `play` for track
-  1, then at `STOPPED` the next `uri` and `play`. That's what the dms and gmrender logs
-  of the host run should show BU doing; check them. If BU sends
-  `SetNextAVTransportURI` instead, add a `next URL` action.
-- **Recording instead of listening:** each gmrender gets
-  `--gstout-audiopipe "audioconvert ! audio/x-raw,format=S16LE ! wavenc ! filesink location=…"`.
-  `wavenc` doesn't slave, so the recording doesn't show the sink's adjustment; for
-  that, record from the `snd-aloop` card as `make test-aloop` does.
-- **Test tracks:** generated with GStreamer, 20 s each. Track 1 is 440 Hz and track 2
-  is 660 Hz, so the recording shows which track plays. Add a short click every
-  second, for the offset between the rooms. One pair at the same rate, and one pair
-  with 44.1 kHz then 48 kHz, for hypothesis 3.
-- **Analysis without a byte comparison** (Snapcast drops, stretches and pads, so bytes
-  won't match). Per 50 ms window:
-  - the level (RMS): silence or sound;
-  - the strongest of the expected tones (Goertzel, pure Python: numpy isn't in the
-    container), to see which track plays, or noise when neither tone dominates;
-  - the times of the clicks in both recordings, which give the sync offset between
-    the rooms and how it settles in the first seconds.
+- dms "dms relaybug" on port 1339, serving the test tracks in `target/relaybug/music`;
+- two gmrenders, "relaybug 1" and "relaybug 2" (ports 49511 and 49512, their own
+  UUIDs), with `--snapcast-sessions`, both into one PipeWire null sink `relaybug`:
+  room 1 on the left channel, room 2 on the right (an `audioconvert mix-matrix`);
+- `dlna-relay run "relaybug 1" --follower "relaybug 2" -v`;
+- a recording of the null sink's monitor (`parecord`, 48 kHz S16LE stereo), so both
+  rooms have one time base;
+- `Server.GetStatus` every 2 s (port 1705), for the clients' instances, groups and
+  streams before and after a track change;
+- the Snapcast daemon only if none runs (then with a debug log); a running one is
+  used, and it keeps the two test rooms in its state file afterwards (harmless).
 
-  Pass: both rooms play track 2's tone within a few seconds of the change, with
-  clicks less than about 5 ms apart.
+Your usual dms and rooms can keep running. For every UPnP request BU sends in the
+room logs, build gmrender with `make dlna-build GMR_CPPFLAGS=-DENABLE_ACTION_LOGGING`
+first (not during a host test; a plain `make dlna-build` undoes it).
+
+**Run:** in BU, pick the media server "dms relaybug" and the renderer "relaybug 1",
+and play a1, a2, b1, b2 in a row. At the prompt, type a note after each step ("play
+a1", "send of events on"), which goes into `events.txt` with the time. Ctrl-C at the
+end. Then the same again with one BU option of "relaybug 1" changed at a time:
+
+1. all defaults (the case of 2026-12-30);
+2. "Use Send of Events" on;
+3. "Recognize external Stop" on;
+4. "Gapless Play" on (expected to hang: `docs/claude/gapless-todo.md`).
+
+**Output:** `target/relaybug/<date-time>/`: `rec.wav` and `rec.start`, `room1.log`,
+`room2.log`, `dms.log`, `relay.log`, `status.jsonl`, `events.txt` and, if the script
+started the daemon, `daemon.log`.
+
+**Analysis** (the devcontainer):
+
+```sh
+D=target/relaybug/<date-time>
+python3 -I scripts/relaybug/analyze.py $D/rec.wav --start "$(cat $D/rec.start)"
+python3 -I scripts/relaybug/spectrum.py $D/rec.wav 38 39 0   # a closer look
+```
+
+`analyze.py` prints, per second and room, silence (`-`), the tone (440 or 660 Hz:
+which track plays) or `NOISE` (sound without a clean tone: stutter, wrong decoding),
+only where that changes; then the offset room 2 − room 1 per run of clicks (median,
+min, max) and clicks only one room played. `NOISE` in the first or last second of a
+track is the track's edge, not a fault. The wall-clock times match the logs and
+`events.txt`. Pass: both rooms play each track's tone within a few seconds of the
+change, clicks less than about 5 ms apart.
+
+**Why not the devcontainer's rooms from the phone:** rootless Podman's network
+(pasta) passes no SSDP multicast to the LAN, and the container's ports aren't
+published. SSDP re-announcers such as `dlnapass` (Go, MIT) or `dlnaproxy` (Rust,
+GPL-3.0) only send the `alive` messages for a device; the phone would still need to
+reach gmrender's description, SOAP and event URLs directly. That would mean
+publishing the rooms' ports in the devcontainer's `runArgs` (a rebuild) plus the
+re-announcer on the host. Not worth it while the host can run the rooms itself.
+
+## The devcontainer setup (2027-01-01)
+
+What found the gapless hang, with `scripts/upnp-ctl.sh` as the control point:
+
+- **gmrender** built out of tree in a scratch directory (`target/dlna`'s is linked
+  against the host's libupnp, `docs/testing-devcontainer.md`), on `-I eno1`.
+- **Recording:** both rooms play `alsasink device=default` (the dmix on loopback
+  subdevice 2) through the same mix matrix as on the host, recorded with
+  `arecord -D hw:Loopback,1,2 -f S16_LE -r 48000 -c 2`. `alsasink` slaves as a real
+  sink does, so the recording shows the sink's adjustment too.
+- **Control:** `uri` and `play` for track 1; at `STOPPED`, `uri` and `play` for track
+  2 (what BU did in host test 31: `EndOfTrack`, then `SetUri` about 1 s later). For
+  gapless: `next URL` 5 s into track 1.
+- **Test tracks:** `scripts/relaybug/gen-track.py` (20 s, a 440 or 660 Hz tone and a
+  click every second), encoded to FLAC with `flacenc`: `a1-440-44k`, `a2-660-44k`,
+  `b1-440-44k`, `b2-660-48k` (the second pair for hypothesis 3).
+- **Analysis without a byte comparison** (Snapcast drops, stretches and pads):
+  `scripts/relaybug/analyze.py`, pure Python (numpy isn't in the container).
+
+Results: see Status at the top.
 
 ## A "client reset" command?
 

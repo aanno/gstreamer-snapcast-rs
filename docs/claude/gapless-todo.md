@@ -55,8 +55,8 @@ the rooms start the next session together anyway.
 
 ## Reproduce
 
-The devcontainer setup of `docs/claude/dms-gmrender-relay-bug.md` ("Reproduce in
-the devcontainer"), then with `scripts/upnp-ctl.sh`:
+The devcontainer setup of `docs/claude/dms-gmrender-relay-bug.md` ("The devcontainer
+setup"), then with `scripts/upnp-ctl.sh`:
 
 ```sh
 scripts/upnp-ctl.sh "$ROOM1" uri  "http://<host>:1338/res?path=a1.flac"
